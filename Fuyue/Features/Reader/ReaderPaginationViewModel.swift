@@ -112,6 +112,13 @@ final class ReaderPaginationViewModel {
         currentPageIndex = min(max(0, index), pages.count - 1)
     }
 
+    func goToAnchor(_ offset: Int) {
+        guard let index = ReadingAnchorMap(text: "", pages: pages).pageIndex(forAnchorOffset: offset) else {
+            return
+        }
+        goToPage(index)
+    }
+
     func advance() -> ReaderPageTurn {
         guard !pages.isEmpty else {
             return .none
