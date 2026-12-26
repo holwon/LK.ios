@@ -1,11 +1,21 @@
 import SwiftUI
 
+enum ReaderDisplayMode: String, CaseIterable, Sendable {
+    case paged
+    case scroll
+}
+
 struct ReaderView: View {
     let target: ReaderTarget
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var viewModel: ReaderViewModel
+    @State private var pagination = ReaderPaginationViewModel()
+    @State private var displayMode: ReaderDisplayMode = .paged
+    @State private var isChromeVisible = true
+    @State private var pageSize: CGSize = .zero
+    @State private var pendingEntry: ReaderChapterEntry = .start
 
     init(target: ReaderTarget) {
         self.target = target
@@ -13,15 +23,24 @@ struct ReaderView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            Divider()
-            content
+        Group {
+            switch displayMode {
+            case .paged:
+                pagedReader
+            case .scroll:
+                scrollReader
+            }
         }
         .background(theme.backgroundColor.ignoresSafeArea())
         .preferredColorScheme(theme == .dark ? .dark : .light)
         .task {
             await viewModel.loadIfNeeded(api: environment.api)
+        }
+        .onChange(of: viewModel.document) { _, _ in
+            rebuildPagination()
+        }
+        .onChange(of: viewModel.settings) { _, _ in
+            rebuildPagination()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reader-screen")
@@ -31,7 +50,72 @@ struct ReaderView: View {
         viewModel.settings.theme
     }
 
-    private var topBar: some View {
+    private var pagedReader: some View {
+        ZStack(alignment: .top) {
+            pagedContent
+            if isChromeVisible {
+                topBar(overlay: true)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
+                bottomBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: isChromeVisible)
+    }
+
+    private var scrollReader: some View {
+        VStack(spacing: 0) {
+            topBar(overlay: false)
+            Divider()
+            content
+        }
+    }
+
+    private var pagedContent: some View {
+        GeometryReader { proxy in
+            let size = ReaderPageMetrics.layoutSize(for: proxy.size)
+            Group {
+                switch viewModel.phase {
+                case .loaded:
+                    if pagination.pageCount > 0 {
+                        ReaderPagerView(
+                            chapterID: pagination.chapterID ?? viewModel.currentChapterID ?? 0,
+                            layoutVersion: pagination.layoutVersion,
+                            pages: pagination.pages,
+                            currentPageIndex: pagination.currentPageIndex,
+                            settings: viewModel.settings,
+                            theme: theme,
+                            canGoPreviousChapter: pagination.canGoPreviousChapter,
+                            canGoNextChapter: pagination.canGoNextChapter,
+                            imageCache: environment.imageCache,
+                            onPageChanged: { pagination.goToPage($0) },
+                            onBoundary: handleBoundary,
+                            onToggleChrome: toggleChrome
+                        )
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("reader-pager")
+                    } else {
+                        ProgressView("正在排版…")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                default:
+                    content
+                }
+            }
+            .onAppear {
+                updatePageSize(size)
+            }
+            .onChange(of: size) { _, newValue in
+                updatePageSize(newValue)
+            }
+        }
+    }
+
+    private func topBar(overlay: Bool) -> some View {
         HStack(spacing: 12) {
             Button {
                 dismiss()
@@ -52,9 +136,21 @@ struct ReaderView: View {
                     .accessibilityIdentifier("reader-chapter-title")
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
             Button {
+                displayMode = displayMode == .paged ? .scroll : .paged
+                isChromeVisible = true
+            } label: {
+                Text(displayMode == .paged ? "滚动" : "分页")
+                    .font(.footnote.weight(.medium))
+                    .frame(height: 32)
+            }
+            .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
+            .accessibilityIdentifier("reader-mode-toggle")
+
+            Button {
+                pendingEntry = .start
                 Task {
                     await viewModel.goToPrevious(api: environment.api)
                 }
@@ -68,6 +164,7 @@ struct ReaderView: View {
             .accessibilityIdentifier("reader-prev-button")
 
             Button {
+                pendingEntry = .start
                 Task {
                     await viewModel.goToNext(api: environment.api)
                 }
@@ -82,7 +179,43 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(theme.backgroundColor)
+        .background {
+            if overlay {
+                Rectangle().fill(.ultraThinMaterial)
+            } else {
+                theme.backgroundColor
+            }
+        }
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(pagination.pageNumberText)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(theme.textColor)
+                    .accessibilityIdentifier("reader-page-label")
+                Spacer()
+                Text("\(Int((pagination.progress * 100).rounded()))%")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Slider(
+                value: Binding(
+                    get: { pagination.sliderValue },
+                    set: { pagination.goToPage(Int($0.rounded())) }
+                ),
+                in: pagination.sliderRange,
+                step: 1
+            )
+            .tint(FuyueColor.accent)
+            .disabled(pagination.pageCount <= 1)
+            .accessibilityLabel("阅读进度")
+            .accessibilityIdentifier("reader-progress-slider")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial)
     }
 
     @ViewBuilder
@@ -152,6 +285,7 @@ struct ReaderView: View {
                 .padding(.top, 24)
             if viewModel.canGoNext {
                 Button {
+                    pendingEntry = .start
                     Task {
                         await viewModel.goToNext(api: environment.api)
                     }
@@ -225,6 +359,56 @@ struct ReaderView: View {
             return
         }
         openURL(url)
+    }
+
+    private func updatePageSize(_ size: CGSize) {
+        guard size != pageSize else {
+            return
+        }
+        pageSize = size
+        rebuildPagination()
+    }
+
+    private func rebuildPagination() {
+        guard let document = viewModel.document,
+              pageSize.width > 1,
+              pageSize.height > 1 else {
+            return
+        }
+        let pages = CoreTextPaginator().paginate(
+            document: document,
+            settings: viewModel.settings,
+            size: pageSize
+        )
+        let entry: ReaderChapterEntry = pagination.chapterID == document.id
+            ? .preserve
+            : pendingEntry
+        pagination.configure(
+            pages: pages,
+            chapterID: document.id,
+            canGoPreviousChapter: viewModel.canGoPrevious,
+            canGoNextChapter: viewModel.canGoNext,
+            entry: entry
+        )
+        pendingEntry = .start
+    }
+
+    private func handleBoundary(_ direction: ReaderChapterDirection) {
+        pendingEntry = direction == .next ? .start : .end
+        Task {
+            switch direction {
+            case .next:
+                await viewModel.goToNext(api: environment.api)
+            case .previous:
+                await viewModel.goToPrevious(api: environment.api)
+            }
+        }
+    }
+
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isChromeVisible.toggle()
+        }
     }
 }
 
