@@ -38,8 +38,13 @@ final class ReaderViewModel {
     private(set) var nextChapterID: Int?
     private(set) var restoreEntry: ReaderRestoreEntry?
     private(set) var anchorMap: ReadingAnchorMap?
+    private(set) var isOfflineContent = false
+    private(set) var bookmarks: [Bookmark] = []
     private var pendingRestore: ReadingProgress?
     private var hasLoaded = false
+    private var chapterCache: ChapterCache?
+    private var bookmarkStore: BookmarkStore?
+    private var volumeTitles: [Int: String] = [:]
 
     init(target: ReaderTarget) {
         bookID = target.bookID
@@ -68,14 +73,23 @@ final class ReaderViewModel {
         api: any APIClient,
         settingsStore: ReaderSettingsStore,
         progressStore: ProgressStore,
+        bookmarkStore: BookmarkStore,
+        chapterCache: ChapterCache,
         isLoggedIn: Bool
     ) async {
+        configure(bookmarkStore: bookmarkStore, chapterCache: chapterCache)
+        await loadBookmarks()
         await loadSettings(store: settingsStore, api: api, isLoggedIn: isLoggedIn)
         guard !hasLoaded else {
             return
         }
         let resume = try? await progressStore.progress(bookID: bookID)
         await load(api: api, resume: resume)
+    }
+
+    func configure(bookmarkStore: BookmarkStore?, chapterCache: ChapterCache?) {
+        self.bookmarkStore = bookmarkStore
+        self.chapterCache = chapterCache
     }
 
     func loadIfNeeded(api: any APIClient) async {
@@ -135,12 +149,27 @@ final class ReaderViewModel {
         }
     }
 
-    func loadChapter(chapterID: Int, api: any APIClient) async {
+    func loadChapter(
+        chapterID: Int,
+        api: any APIClient,
+        restore: ReaderRestoreEntry? = nil
+    ) async {
         phase = .loading
         document = nil
         anchorMap = nil
         restoreEntry = nil
+        isOfflineContent = false
         currentChapterID = chapterID
+
+        var cached: CachedChapter?
+        if let chapterCache {
+            cached = try? await chapterCache.chapter(bookID: bookID, chapterID: chapterID)
+        }
+        if let cached, !cached.isExpired {
+            apply(cached: cached, restore: restore)
+            return
+        }
+
         do {
             let detail = try await api.chapterDetail(bookID: bookID, chapterID: chapterID)
             self.detail = detail
@@ -155,16 +184,37 @@ final class ReaderViewModel {
             let loaded = try await api.chapterParagraphs(bookID: paragraphBookID, chapterID: chapterID)
             document = loaded
             anchorMap = ReadingAnchorMap(document: loaded)
-            restoreEntry = Self.makeRestoreEntry(document: loaded, progress: pendingRestore)
+            restoreEntry = restore ?? Self.makeRestoreEntry(document: loaded, progress: pendingRestore)
             hasLoaded = true
             phase = .loaded
+            if let chapterCache {
+                try? await chapterCache.store(bookID: bookID, detail: detail, document: loaded)
+            }
         } catch APIError.cancelled {
             return
-        } catch let error as APIError {
-            phase = .failed(error.userMessage)
         } catch {
-            phase = .failed("加载失败，请稍后重试")
+            if let cached {
+                apply(cached: cached, restore: restore)
+                return
+            }
+            if let apiError = error as? APIError {
+                phase = .failed(apiError.userMessage)
+            } else {
+                phase = .failed("加载失败，请稍后重试")
+            }
         }
+    }
+
+    private func apply(cached: CachedChapter, restore: ReaderRestoreEntry?) {
+        detail = cached.detail
+        previousChapterID = cached.detail.previousChapterID
+        nextChapterID = cached.detail.nextChapterID
+        document = cached.document
+        anchorMap = ReadingAnchorMap(document: cached.document)
+        restoreEntry = restore ?? Self.makeRestoreEntry(document: cached.document, progress: pendingRestore)
+        isOfflineContent = cached.isExpired
+        hasLoaded = true
+        phase = .loaded
     }
 
     func goToPrevious(api: any APIClient) async {
@@ -287,6 +337,78 @@ final class ReaderViewModel {
 
     func anchorOffset(forBlockIndex index: Int) -> Int? {
         anchorMap?.block(at: index)?.anchorRange.lowerBound
+    }
+
+    func loadBookmarks() async {
+        guard let bookmarkStore else {
+            return
+        }
+        bookmarks = (try? await bookmarkStore.bookmarks(bookID: bookID)) ?? []
+    }
+
+    func bookmark(in range: Range<Int>) -> Bookmark? {
+        guard let currentChapterID else {
+            return nil
+        }
+        return bookmarks.first {
+            $0.chapterID == currentChapterID && range.contains($0.absoluteTextOffset)
+        }
+    }
+
+    func addBookmark(
+        anchorOffset: Int,
+        progressPercent: Double,
+        api: any APIClient
+    ) async -> Bool {
+        guard let document, let bookmarkStore else {
+            return false
+        }
+        guard !bookmarks.contains(where: {
+            $0.chapterID == document.id && $0.absoluteTextOffset == anchorOffset
+        }) else {
+            return false
+        }
+        let bookmark = Bookmark(
+            id: UUID(),
+            bookID: bookID,
+            chapterID: document.id,
+            chapterTitle: document.title,
+            volumeTitle: await volumeTitle(for: document.volumeID, api: api),
+            absoluteTextOffset: anchorOffset,
+            progressPercent: min(max(progressPercent.isFinite ? progressPercent : 0, 0), 100),
+            createdAt: .now
+        )
+        do {
+            try await bookmarkStore.save(bookmark)
+            await loadBookmarks()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func deleteBookmark(id: UUID) async {
+        guard let bookmarkStore else {
+            return
+        }
+        try? await bookmarkStore.remove(id: id)
+        await loadBookmarks()
+    }
+
+    private func volumeTitle(for volumeID: Int, api: any APIClient) async -> String {
+        guard volumeID != 0 else {
+            return ""
+        }
+        if let title = volumeTitles[volumeID] {
+            return title
+        }
+        guard let page = try? await api.bookVolumes(bookID: bookID, page: 1, pageSize: 100) else {
+            return ""
+        }
+        for volume in page.volumes {
+            volumeTitles[volume.id] = volume.title
+        }
+        return volumeTitles[volumeID] ?? ""
     }
 
     static func makeRestoreEntry(

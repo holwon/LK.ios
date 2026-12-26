@@ -20,6 +20,8 @@ struct ReaderView: View {
     @State private var pendingEntry: ReaderChapterEntry = .start
     @State private var scrollPosition: Int?
     @State private var visibleAnchorOffset: Int?
+    @State private var isContentsPresented = false
+    @State private var toastMessage: String?
 
     init(target: ReaderTarget) {
         self.target = target
@@ -42,6 +44,8 @@ struct ReaderView: View {
                 api: environment.api,
                 settingsStore: environment.settingsStore,
                 progressStore: environment.progressStore,
+                bookmarkStore: environment.bookmarkStore,
+                chapterCache: environment.chapterCache,
                 isLoggedIn: environment.session != nil
             )
         }
@@ -81,6 +85,34 @@ struct ReaderView: View {
                 )
             }
         }
+        .sheet(isPresented: $isContentsPresented) {
+            ReaderContentsSheet(viewModel: viewModel) { bookmark in
+                isContentsPresented = false
+                jump(to: bookmark)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.78), in: Capsule())
+                    .padding(.bottom, 96)
+                    .accessibilityIdentifier("reader-bookmark-toast")
+                    .task(id: toastMessage) {
+                        try? await Task.sleep(for: .seconds(1.6))
+                        guard !Task.isCancelled else {
+                            return
+                        }
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            self.toastMessage = nil
+                        }
+                    }
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: toastMessage)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reader-screen")
     }
@@ -92,9 +124,16 @@ struct ReaderView: View {
     private var pagedReader: some View {
         ZStack(alignment: .top) {
             pagedContent
-            if isChromeVisible {
-                topBar(overlay: true)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            if isChromeVisible || viewModel.isOfflineContent {
+                VStack(spacing: 0) {
+                    if isChromeVisible {
+                        topBar(overlay: true)
+                    }
+                    if viewModel.isOfflineContent {
+                        offlineBanner
+                    }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .overlay(alignment: .bottom) {
@@ -109,6 +148,9 @@ struct ReaderView: View {
     private var scrollReader: some View {
         VStack(spacing: 0) {
             topBar(overlay: false)
+            if viewModel.isOfflineContent {
+                offlineBanner
+            }
             Divider()
             content
         }
@@ -155,7 +197,7 @@ struct ReaderView: View {
     }
 
     private func topBar(overlay: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 dismiss()
             } label: {
@@ -176,6 +218,27 @@ struct ReaderView: View {
             }
 
             Spacer(minLength: 4)
+
+            Button {
+                toggleBookmark()
+            } label: {
+                Image(systemName: isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 32, height: 32)
+            }
+            .disabled(viewModel.phase != .loaded)
+            .accessibilityLabel(isCurrentPageBookmarked ? "取消书签" : "添加书签")
+            .accessibilityIdentifier("reader-bookmark-button")
+
+            Button {
+                isContentsPresented = true
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 32, height: 32)
+            }
+            .accessibilityLabel("目录")
+            .accessibilityIdentifier("reader-contents-button")
 
             Button {
                 isSettingsPresented = true
@@ -329,7 +392,7 @@ struct ReaderView: View {
                     .textSelection(.enabled)
             }
         case .image(let image):
-            ReaderImageView(image: image)
+            ReaderImageView(image: image, imageCache: environment.imageCache)
                 .padding(.vertical, 8)
         }
     }
@@ -474,6 +537,122 @@ struct ReaderView: View {
         }
     }
 
+    private var currentLocation: ReaderLocation? {
+        guard let document = viewModel.document else {
+            return nil
+        }
+        switch displayMode {
+        case .paged:
+            guard let page = pagination.currentPage else {
+                return nil
+            }
+            let percent = textPercent(offset: page.anchorRange.lowerBound, document: document)
+                ?? pagination.progress * 100
+            return ReaderLocation(
+                anchorOffset: page.anchorRange.lowerBound,
+                progressPercent: percent,
+                anchorRange: page.anchorRange
+            )
+        case .scroll:
+            let index = scrollPosition ?? 0
+            guard let block = viewModel.anchorMap?.block(at: index) else {
+                return nil
+            }
+            let percent = textPercent(offset: block.anchorRange.lowerBound, document: document) ?? 0
+            return ReaderLocation(
+                anchorOffset: block.anchorRange.lowerBound,
+                progressPercent: percent,
+                anchorRange: block.anchorRange
+            )
+        }
+    }
+
+    private var isCurrentPageBookmarked: Bool {
+        guard let range = currentLocation?.anchorRange else {
+            return false
+        }
+        return viewModel.bookmark(in: range) != nil
+    }
+
+    private func textPercent(offset: Int, document: ChapterDocument) -> Double? {
+        guard let anchor = document.anchor, anchor.charCount > 0 else {
+            return nil
+        }
+        let clamped = min(max(offset, 0), anchor.charCount)
+        return Double(clamped) / Double(anchor.charCount) * 100
+    }
+
+    private func toggleBookmark() {
+        guard let location = currentLocation else {
+            return
+        }
+        if let existing = viewModel.bookmark(in: location.anchorRange) {
+            Task {
+                await viewModel.deleteBookmark(id: existing.id)
+                showToast("已取消书签")
+            }
+            return
+        }
+        Task {
+            let added = await viewModel.addBookmark(
+                anchorOffset: location.anchorOffset,
+                progressPercent: location.progressPercent,
+                api: environment.api
+            )
+            showToast(added ? "已添加书签" : "书签保存失败")
+        }
+    }
+
+    private func showToast(_ message: String) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            toastMessage = message
+        }
+    }
+
+    private func jump(to bookmark: Bookmark) {
+        let restore = ReaderRestoreEntry(
+            chapterID: bookmark.chapterID,
+            anchorOffset: bookmark.absoluteTextOffset,
+            progressPercent: bookmark.progressPercent
+        )
+        if viewModel.currentChapterID == bookmark.chapterID, viewModel.document != nil {
+            switch displayMode {
+            case .paged:
+                pagination.goToAnchor(bookmark.absoluteTextOffset)
+            case .scroll:
+                if let index = viewModel.anchorMap?.blockIndex(forAnchorOffset: bookmark.absoluteTextOffset) {
+                    scrollPosition = index
+                    visibleAnchorOffset = bookmark.absoluteTextOffset
+                }
+            }
+            return
+        }
+        pendingEntry = .restore(
+            anchorOffset: bookmark.absoluteTextOffset,
+            progressPercent: bookmark.progressPercent
+        )
+        Task {
+            await viewModel.loadChapter(
+                chapterID: bookmark.chapterID,
+                api: environment.api,
+                restore: restore
+            )
+        }
+    }
+
+    private var offlineBanner: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "wifi.slash")
+            Text("离线内容")
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial)
+        .accessibilityIdentifier("reader-offline-banner")
+    }
+
     private func scheduleProgressSave() {
         guard let document = viewModel.document else {
             return
@@ -560,26 +739,20 @@ struct ReaderView: View {
     }
 }
 
+private struct ReaderLocation {
+    let anchorOffset: Int
+    let progressPercent: Double
+    let anchorRange: Range<Int>
+}
+
 private struct ReaderImageView: View {
     let image: ImageBlock
+    let imageCache: ImageCache?
 
     var body: some View {
         ZStack {
             placeholder
-            AsyncImage(url: imageURL) { phase in
-                switch phase {
-                case .success(let loaded):
-                    loaded
-                        .resizable()
-                        .scaledToFit()
-                case .failure:
-                    EmptyView()
-                case .empty:
-                    ProgressView()
-                @unknown default:
-                    EmptyView()
-                }
-            }
+            CachedAsyncImage(url: imageURL, cache: imageCache)
         }
         .aspectRatio(aspectRatio, contentMode: .fit)
         .frame(maxWidth: .infinity)

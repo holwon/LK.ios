@@ -2,30 +2,17 @@ import SwiftUI
 
 struct BookCoverView: View {
     let url: URL?
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(FuyueColor.coverPlaceholder)
 
+            placeholder
+
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    case .failure:
-                        placeholder
-                    case .empty:
-                        ProgressView()
-                            .tint(.secondary)
-                    @unknown default:
-                        placeholder
-                    }
-                }
-            } else {
-                placeholder
+                CachedAsyncImage(url: url, cache: environment?.imageCache, contentMode: .fill)
             }
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)

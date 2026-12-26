@@ -17,7 +17,9 @@ actor BookmarkStore {
     }
 
     func bookmarks(bookID: Int) throws -> [Bookmark] {
-        try all().filter { $0.bookID == bookID }
+        try all()
+            .filter { $0.bookID == bookID }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     func save(_ bookmark: Bookmark) throws {

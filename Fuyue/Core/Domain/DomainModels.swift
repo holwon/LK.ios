@@ -83,7 +83,7 @@ struct Volume: Identifiable, Hashable, Sendable {
     }
 }
 
-enum ChapterAccess: Hashable, Sendable {
+enum ChapterAccess: Hashable, Sendable, Codable {
     case publicAccess
     case braveRequired
     case coin(price: Int, unlocked: Bool)
@@ -140,7 +140,7 @@ struct ChapterSummary: Identifiable, Hashable, Sendable {
     }
 }
 
-struct ChapterDetail: Identifiable, Hashable, Sendable {
+struct ChapterDetail: Identifiable, Hashable, Sendable, Codable {
     let id: Int
     let bookID: Int
     let volumeID: Int
@@ -153,7 +153,7 @@ struct ChapterDetail: Identifiable, Hashable, Sendable {
     let nextChapterID: Int?
 }
 
-struct ChapterBody: Hashable, Sendable {
+struct ChapterBody: Hashable, Sendable, Codable {
     let bodyVersion: Int
     let charCount: Int
     let bodyText: String
@@ -162,14 +162,14 @@ struct ChapterBody: Hashable, Sendable {
     let paragraphs: [RawParagraph]
 }
 
-struct RawParagraph: Hashable, Sendable {
+struct RawParagraph: Hashable, Sendable, Codable {
     let number: Int
     let blockType: String
     let text: String
     let firstLineIndent: Int
 }
 
-struct ReadingAnchor: Hashable, Sendable {
+struct ReadingAnchor: Hashable, Sendable, Codable {
     let coordinateVersion: String
     let bodyVersion: Int
     let text: String
@@ -177,7 +177,7 @@ struct ReadingAnchor: Hashable, Sendable {
     let charCount: Int
 }
 
-struct ChapterDocument: Identifiable, Hashable, Sendable {
+struct ChapterDocument: Identifiable, Hashable, Sendable, Codable {
     let id: Int
     let bookID: Int
     let volumeID: Int
@@ -188,19 +188,19 @@ struct ChapterDocument: Identifiable, Hashable, Sendable {
     let anchor: ReadingAnchor?
     let anchorQuality: AnchorQuality
 
-    enum AnchorQuality: Hashable, Sendable {
+    enum AnchorQuality: Hashable, Sendable, Codable {
         case exact
         case paragraphOnly
         case none
     }
 }
 
-enum ReaderBlock: Hashable, Sendable {
+enum ReaderBlock: Hashable, Sendable, Codable {
     case paragraph(ParagraphBlock)
     case image(ImageBlock)
 }
 
-struct ParagraphBlock: Hashable, Sendable {
+struct ParagraphBlock: Hashable, Sendable, Codable {
     let number: Int
     let text: String
     let indentEm: Int
@@ -209,7 +209,7 @@ struct ParagraphBlock: Hashable, Sendable {
     let anchorRange: Range<Int>?
 }
 
-struct ImageBlock: Hashable, Sendable {
+struct ImageBlock: Hashable, Sendable, Codable {
     let assetID: Int
     let sourceURL: URL
     let aspectRatio: Double
