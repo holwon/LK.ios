@@ -28,6 +28,43 @@ final class AccountLibraryUITests: XCTestCase {
     }
 
     @MainActor
+    func testGuestOpensAboutAndReturns() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        app.tabBars.buttons["我的"].tap()
+
+        let about = app.buttons["account.about"]
+        XCTAssertTrue(about.waitForExistence(timeout: 10))
+        about.tap()
+
+        XCTAssertTrue(app.navigationBars["关于浮页"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["about.version"].waitForExistence(timeout: 5))
+
+        app.navigationBars["关于浮页"].buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(app.buttons["account.about"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testGuestSeesCacheManagementEntry() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        app.tabBars.buttons["我的"].tap()
+
+        let cache = app.buttons["account.cache"]
+        XCTAssertTrue(cache.waitForExistence(timeout: 10))
+        cache.tap()
+
+        XCTAssertTrue(app.navigationBars["缓存管理"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["章节数"].exists)
+        XCTAssertTrue(app.staticTexts["合计占用"].exists)
+    }
+
+    @MainActor
     func testLibraryShowsGuestShelfAndHistoryEmptyStates() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-ui-testing"]

@@ -2,21 +2,59 @@ import SwiftUI
 
 struct AccountView: View {
     @Environment(SessionManager.self) private var sessionManager
+    @State private var model = AccountViewModel()
     @State private var showsLogin = false
     @State private var showsLogoutConfirmation = false
 
     var body: some View {
-        Group {
-            switch sessionManager.state {
+        List {
+            switch model.state {
             case .guest:
-                guestView
+                guestSection
             case .restoring:
-                ProgressView("正在恢复登录…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .authenticated(let session):
-                profileView(session)
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView("正在恢复登录…")
+                        Spacer()
+                    }
+                    .padding(.vertical, 24)
+                }
+            case .authenticated(let profile):
+                profileSection(profile)
+                coinSection(profile)
+            }
+
+            if let notice = sessionManager.notice {
+                Section {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Section("更多") {
+                NavigationLink("缓存管理") {
+                    CacheManagementView()
+                }
+                .accessibilityIdentifier("account.cache")
+
+                NavigationLink("关于浮页") {
+                    AboutView()
+                }
+                .accessibilityIdentifier("account.about")
+            }
+
+            if case .authenticated = model.state {
+                Section {
+                    Button("退出登录", role: .destructive) {
+                        showsLogoutConfirmation = true
+                    }
+                    .accessibilityIdentifier("account.logout")
+                }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("我的")
         .sheet(isPresented: $showsLogin) {
             LoginView()
@@ -31,11 +69,14 @@ struct AccountView: View {
         } message: {
             Text("退出后将清除本机登录状态与私有缓存。")
         }
+        .onChange(of: sessionManager.state, initial: true) { _, state in
+            model.apply(state)
+        }
     }
 
-    private var guestView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
+    private var guestSection: some View {
+        Section {
+            VStack(spacing: 12) {
                 Image(systemName: "person.crop.circle")
                     .font(.system(size: 64))
                     .foregroundStyle(.secondary)
@@ -48,13 +89,6 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
-                if let notice = sessionManager.notice {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                }
-
                 Button("登录") {
                     showsLogin = true
                 }
@@ -66,55 +100,38 @@ struct AccountView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            .padding(32)
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
         }
-        .background(FuyueColor.background)
     }
 
-    private func profileView(_ session: Session) -> some View {
-        List {
-            Section {
-                HStack(spacing: 16) {
-                    avatar(url: session.profile.avatarURL)
+    private func profileSection(_ profile: AccountViewModel.Profile) -> some View {
+        Section {
+            HStack(spacing: 16) {
+                avatar(url: profile.avatarURL)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.profile.nickname.isEmpty ? "读者" : session.profile.nickname)
-                            .font(.title3.bold())
-                        Text("UID \(session.uid)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-
-            if let notice = sessionManager.notice {
-                Section {
-                    Text(notice)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(profile.nickname)
+                        .font(.title3.bold())
+                    Text("UID \(profile.uid)")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            Section("轻币") {
-                HStack {
-                    Text("轻币余额")
-                    Spacer()
-                    Text(session.profile.coinBalance.map(String.init) ?? "—")
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("account.coinBalance")
                 }
             }
+            .padding(.vertical, 4)
+        }
+    }
 
-            Section {
-                Button("退出登录", role: .destructive) {
-                    showsLogoutConfirmation = true
-                }
-                .accessibilityIdentifier("account.logout")
+    private func coinSection(_ profile: AccountViewModel.Profile) -> some View {
+        Section("轻币") {
+            HStack {
+                Text("轻币余额")
+                Spacer()
+                Text(profile.coinBalance.map(String.init) ?? "—")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("account.coinBalance")
             }
         }
-        .listStyle(.insetGrouped)
     }
 
     private func avatar(url: URL?) -> some View {
