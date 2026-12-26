@@ -488,3 +488,6 @@ xcuserdata/
 .build/
 .derivedData-*/
 *.xcresult
+
+# Local audit screenshots
+.audit/screenshots/
