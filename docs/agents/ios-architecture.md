@@ -403,10 +403,13 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 
 ## 设计系统
 
-- 颜色：背景 `Color(.systemBackground)`；分组背景 `Color(.systemGroupedBackground)`；强调色 `#1A73E8`；正文黑/白按主题。
-- 字体：SF Pro（系统字体）。大标题 `.largeTitle.bold()`，书名 `.headline`，作者 `.subheadline.secondary`，正文阅读器可调。
-- 封面 2:3，圆角 10，卡片无玻璃。网格间距 16，页面水平边距 16。
-- 玻璃只用于 TabBar、导航栏、工具栏、阅读器浮动条、筛选 chips、设置 sheet。内容层不用玻璃。
+设计方向：安静的书页感，不是通用卡片模板。参考 Google Play Books 的内容优先布局，用宋体标题建立文学气质，UI 控件保持系统无衬线。
+
+- 颜色：背景 `#F5F6F2`（浅）/ `#121311`（深）；墨色 `#1B1A17` / `#F3F0E8`；次要墨色 `#6B6A65` / `#A8A49A`；强调色 `#1A73E8`；印章红 `#B23A2A` 仅用于评分、排名与锁定标记；分隔线 `#E2DED4` / `#2E2F2C`。
+- 字体：标题用 `Songti SC`（宋体）承载书名、页面标题、分卷与排名；UI 与正文用系统无衬线（PingFang / SF）。标题使用 Dynamic Type 相对字号。
+- 封面 2:3，圆角 6，细描边；封面阴影只用于详情页主封面。网格间距 20，页面水平边距 20。
+- 发现页首本书是整页焦点（大封面 + 宋体书名 + 摘要），其余为安静网格；频道与筛选用文字索引/下划线，不用彩色胶囊堆叠。
+- 玻璃只用于 TabBar、导航栏、工具栏、阅读器浮动条、设置 sheet。内容层不用玻璃。
 - `GlassEffectContainer` 同屏最多 2 个玻璃簇。
 - 支持 Reduce Transparency / Increase Contrast / Reduce Motion / Dynamic Type / VoiceOver。
 
