@@ -1,0 +1,220 @@
+import CoreGraphics
+import CoreText
+import Foundation
+
+struct CoreTextPaginator: ReaderLayoutEngine {
+    func paginate(document: ChapterDocument, settings: ReaderSettings, size: CGSize) -> [ReaderPage] {
+        let contentWidth = floor(ReaderLayoutMetrics.contentWidth(for: size.width, settings: settings))
+        let contentHeight = floor(size.height)
+        guard contentWidth > 1, contentHeight > 1 else {
+            return []
+        }
+
+        let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
+        let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
+
+        var pages: [ReaderPage] = []
+        var lines: [ReaderLine] = []
+        var images: [ReaderPageImage] = []
+        var pageText = ""
+        var usedHeight: CGFloat = 0
+        var pageLower = Int.max
+        var pageUpper = Int.min
+        var anchorCursor = 0
+
+        func flush() {
+            guard !lines.isEmpty || !images.isEmpty else {
+                return
+            }
+            let lower = pageLower == Int.max ? anchorCursor : pageLower
+            let upper = pageUpper == Int.min ? lower : max(lower, pageUpper)
+            pages.append(
+                ReaderPage(
+                    index: pages.count,
+                    lines: lines,
+                    images: images,
+                    anchorRange: lower..<upper,
+                    text: pageText.trimmingCharacters(in: .newlines)
+                )
+            )
+            lines = []
+            images = []
+            pageText = ""
+            usedHeight = 0
+            pageLower = Int.max
+            pageUpper = Int.min
+        }
+
+        for block in document.blocks {
+            switch block {
+            case .paragraph(let paragraph):
+                guard !paragraph.text.isEmpty else {
+                    continue
+                }
+                let displayText = displayText(for: paragraph)
+                let displayUTF16 = displayText as NSString
+                let textUTF16Count = paragraph.text.utf16.count
+                let indentUTF16 = displayText.utf16.count - textUTF16Count
+                let baseAnchor = paragraph.anchorRange?.lowerBound ?? anchorCursor
+                let maxAnchor = paragraph.anchorRange?.upperBound
+                    ?? (baseAnchor + paragraph.text.unicodeScalars.count)
+
+                if usedHeight > 0 {
+                    let spacing = CGFloat(max(0, paragraph.spacingBefore))
+                    if usedHeight + spacing + baseLineHeight > contentHeight {
+                        flush()
+                    } else {
+                        usedHeight += spacing
+                    }
+                }
+
+                let attributed = ReaderTypography.attributedString(displayText, font: font)
+                let typesetter = CTTypesetterCreateWithAttributedString(attributed)
+                var start = 0
+                while start < attributed.length {
+                    let suggested = CTTypesetterSuggestLineBreak(typesetter, start, Double(contentWidth))
+                    let count = max(1, min(Int(suggested), attributed.length - start))
+                    let ctLine = CTTypesetterCreateLine(
+                        typesetter,
+                        CFRange(location: start, length: count)
+                    )
+                    var ascent: CGFloat = 0
+                    var descent: CGFloat = 0
+                    var leading: CGFloat = 0
+                    _ = CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading)
+                    let lineHeight = max(baseLineHeight, ascent + descent + leading)
+                    let lineText = displayUTF16.substring(
+                        with: NSRange(location: start, length: count)
+                    )
+
+                    let localStart = min(textUTF16Count, max(0, start - indentUTF16))
+                    let localEnd = min(
+                        textUTF16Count,
+                        max(localStart, start + count - indentUTF16)
+                    )
+                    let anchorLower = min(
+                        maxAnchor,
+                        baseAnchor + paragraph.text.codePointOffset(fromUTF16: localStart)
+                    )
+                    let anchorUpper = min(
+                        maxAnchor,
+                        max(anchorLower, baseAnchor + paragraph.text.codePointOffset(fromUTF16: localEnd))
+                    )
+
+                    if usedHeight + lineHeight > contentHeight, !lines.isEmpty || !images.isEmpty {
+                        flush()
+                    }
+
+                    lines.append(ReaderLine(text: lineText, anchorRange: anchorLower..<anchorUpper))
+                    pageText += lineText
+                    usedHeight += lineHeight
+                    pageLower = min(pageLower, anchorLower)
+                    pageUpper = max(pageUpper, anchorUpper)
+                    start += count
+                    if start >= attributed.length {
+                        pageText += "\n"
+                    }
+                }
+
+                usedHeight = min(contentHeight, usedHeight + CGFloat(max(0, paragraph.spacingAfter)))
+                anchorCursor = max(anchorCursor, maxAnchor + 1)
+
+            case .image(let image):
+                let aspect = image.aspectRatio.isFinite && image.aspectRatio > 0.05
+                    ? image.aspectRatio
+                    : 2.0 / 3.0
+                let imageHeight = min(contentHeight, contentWidth / CGFloat(aspect))
+                if usedHeight + imageHeight > contentHeight, !lines.isEmpty || !images.isEmpty {
+                    flush()
+                }
+                let anchorOffset = image.anchorOffset ?? anchorCursor
+                images.append(
+                    ReaderPageImage(
+                        assetID: image.assetID,
+                        sourceURL: image.sourceURL,
+                        aspectRatio: image.aspectRatio,
+                        anchorOffset: image.anchorOffset
+                    )
+                )
+                usedHeight += imageHeight
+                pageLower = min(pageLower, anchorOffset)
+                pageUpper = max(pageUpper, anchorOffset)
+                anchorCursor = max(anchorCursor, anchorOffset + 1)
+                flush()
+            }
+        }
+
+        flush()
+
+        if pages.isEmpty {
+            pages.append(
+                ReaderPage(index: 0, lines: [], images: [], anchorRange: 0..<0, text: "")
+            )
+        }
+
+        return pages
+    }
+
+    private func displayText(for paragraph: ParagraphBlock) -> String {
+        guard paragraph.indentEm > 0, !paragraph.text.hasPrefix("\u{3000}") else {
+            return paragraph.text
+        }
+        return String(repeating: "\u{3000}", count: paragraph.indentEm) + paragraph.text
+    }
+}
+
+enum ReaderTypography {
+    static func font(size: CGFloat) -> CTFont {
+        if let font = CTFontCreateUIFontForLanguage(.system, size, "zh-Hans" as CFString) {
+            return font
+        }
+        return CTFontCreateWithName("PingFangSC-Regular" as CFString, size, nil)
+    }
+
+    static func lineHeight(settings: ReaderSettings, font: CTFont) -> CGFloat {
+        let intrinsic = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+        return max(intrinsic, CGFloat(settings.fontSize) * CGFloat(settings.lineHeight))
+    }
+
+    static func attributedString(_ text: String, font: CTFont) -> NSAttributedString {
+        NSAttributedString(
+            string: text,
+            attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
+        )
+    }
+}
+
+enum ReaderLayoutMetrics {
+    static func horizontalInset(for width: ReaderWidth) -> CGFloat {
+        switch width {
+        case .narrow:
+            28
+        case .standard:
+            20
+        case .wide:
+            12
+        }
+    }
+
+    static func contentWidth(for viewportWidth: CGFloat, settings: ReaderSettings) -> CGFloat {
+        max(1, viewportWidth - horizontalInset(for: settings.contentWidth) * 2)
+    }
+}
+
+extension String {
+    func codePointOffset(fromUTF16 offset: Int) -> Int {
+        guard offset > 0 else {
+            return 0
+        }
+        var scalarIndex = 0
+        var utf16Count = 0
+        for scalar in unicodeScalars {
+            if utf16Count >= offset {
+                return scalarIndex
+            }
+            utf16Count += scalar.utf16.count
+            scalarIndex += 1
+        }
+        return scalarIndex
+    }
+}
