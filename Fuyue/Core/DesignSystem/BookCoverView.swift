@@ -17,7 +17,7 @@ struct BookCoverView: View {
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityLabel("书籍封面")
+        .accessibilityLabel(url == nil ? "书籍封面，暂无图片" : "书籍封面")
     }
 
     private var placeholder: some View {

@@ -26,6 +26,8 @@ struct ReaderContentsSheet: View {
                                     row(bookmark)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(bookmarkAccessibilityLabel(bookmark))
+                                .accessibilityHint("跳转到书签位置")
                                 .accessibilityIdentifier("reader-bookmark-row-\(bookmark.id.uuidString)")
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
@@ -65,6 +67,15 @@ struct ReaderContentsSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("reader-contents-sheet")
+    }
+
+    private func bookmarkAccessibilityLabel(_ bookmark: Bookmark) -> String {
+        var parts = [bookmark.chapterTitle]
+        if !bookmark.volumeTitle.isEmpty {
+            parts.append(bookmark.volumeTitle)
+        }
+        parts.append("已读 \(Int(bookmark.progressPercent.rounded()))%")
+        return parts.joined(separator: "，")
     }
 
     private func row(_ bookmark: Bookmark) -> some View {

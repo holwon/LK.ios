@@ -78,7 +78,8 @@ struct AccountView: View {
         Section {
             VStack(spacing: 12) {
                 Image(systemName: "person.crop.circle")
-                    .font(.system(size: 64))
+                    .font(.largeTitle)
+                    .imageScale(.large)
                     .foregroundStyle(.secondary)
 
                 Text("登录浮页")

@@ -136,7 +136,7 @@ final class ReaderPagerController: UIPageViewController {
         } else if target != displayedPageIndex, !isAnimating {
             let direction: UIPageViewController.NavigationDirection =
                 target > displayedPageIndex ? .forward : .reverse
-            let animated = abs(target - displayedPageIndex) == 1
+            let animated = abs(target - displayedPageIndex) == 1 && !UIAccessibility.isReduceMotionEnabled
             displayedPageIndex = target
             setViewControllers(
                 [makeViewController(for: .page(target))],
@@ -172,7 +172,7 @@ final class ReaderPagerController: UIPageViewController {
             setViewControllers(
                 [makeViewController(for: .page(target))],
                 direction: forward ? .forward : .reverse,
-                animated: true
+                animated: !UIAccessibility.isReduceMotionEnabled
             ) { [weak self] _ in
                 self?.isAnimating = false
             }
@@ -194,12 +194,16 @@ final class ReaderPagerController: UIPageViewController {
                     direction: nil
                 )
             }
-            return ReaderPageViewController(
+            let controller = ReaderPageViewController(
                 page: pages[index],
                 settings: settings,
                 theme: theme,
                 imageCache: imageCache
             )
+            controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
+            controller.onNextPage = { [weak self] in self?.turnPage(forward: true) }
+            controller.onToggleChrome = { [weak self] in self?.onToggleChrome?() }
+            return controller
         case .previousChapter:
             return ReaderBoundaryPageViewController(
                 message: "正在进入上一章…",
@@ -299,6 +303,9 @@ extension ReaderPagerController: UIPageViewControllerDelegate {
 
 final class ReaderPageViewController: UIViewController {
     let pageIndex: Int
+    var onPreviousPage: (() -> Void)?
+    var onNextPage: (() -> Void)?
+    var onToggleChrome: (() -> Void)?
     private let page: ReaderPage
     private let settings: ReaderSettings
     private let theme: ReaderTheme
@@ -334,6 +341,20 @@ final class ReaderPageViewController: UIViewController {
             theme: theme,
             imageCache: imageCache
         )
+        pageView.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "上一页") { [weak self] _ in
+                self?.onPreviousPage?()
+                return self?.onPreviousPage != nil
+            },
+            UIAccessibilityCustomAction(name: "下一页") { [weak self] _ in
+                self?.onNextPage?()
+                return self?.onNextPage != nil
+            },
+            UIAccessibilityCustomAction(name: "显示或隐藏控制栏") { [weak self] _ in
+                self?.onToggleChrome?()
+                return self?.onToggleChrome != nil
+            }
+        ]
         view.addSubview(pageView)
     }
 }

@@ -6,7 +6,7 @@ struct AboutView: View {
             Section {
                 VStack(spacing: 10) {
                     Image(systemName: "book.closed.fill")
-                        .font(.system(size: 44))
+                        .font(.largeTitle)
                         .foregroundStyle(FuyueColor.accent)
 
                     Text("浮页")
