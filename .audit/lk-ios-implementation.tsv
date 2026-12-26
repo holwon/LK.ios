@@ -8,3 +8,6 @@ ts	phase	decision	why	evidence	result
 2026-12-26T15:42:25Z	wave3	合并 ticket 22/23/25/28 到集成分支，单测从 75 增至 111 项全部通过	阅读链路逐层叠加，每层都先构建+单测再进下一层	5131ce2; /tmp/fuyue-dd-28merge	build+unit tests green
 2026-12-26T15:42:25Z	icon	生成浮页 App 图标并启用 Asset Catalog	避免使用官方标识，同时给侧载 App 一个可识别图标	0473a67; Fuyue/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png	done
 2026-12-26T15:42:25Z	wave4	启动 ticket 29 Liquid Glass 与无障碍打磨	最后一票统一视觉与可访问性，避免各 feature 各自实现玻璃	ticket/29-glass-accessibility	running
+2026-12-26T16:30:05Z	design	按 frontend-design 重做视觉系统：宋体标题、青灰纸底、印章红点缀、发现页焦点书、文字索引	避免通用 iOS 模板感，给阅读 App 一个文学身份	250d1ea; .audit/screenshots/design-final-discover.png; design-final-dark.png	screenshots reviewed
+2026-12-26T16:30:05Z	verify	最终全量验证：111 个单元测试 + 7 个 UI 测试全部通过	代码、阅读器、登录、书架、缓存、玻璃与无障碍都需在真实模拟器跑通	/tmp/fuyue-final2.log; /tmp/fuyue-final2.xcresult	TEST SUCCEEDED
+2026-12-26T16:30:05Z	close	把实施票 16-29 标记 resolved 并写入提交与验证摘要	本地 tracker 以 Status 行关闭工作	.scratch/lk-ios-client/issues/	done

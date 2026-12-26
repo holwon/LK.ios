@@ -4,10 +4,15 @@
 
 **Blocked by:** 16.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 从发现/搜索结果进入详情页，元数据与封面正确展示。
 - [ ] 分卷与章节按接口返回顺序展示；分卷可展开/收起。
 - [ ] `access_type=coin` 的章节显示价格与锁定图标；`brave` 章节显示相应标记。
 - [ ] 同书其他版本存在时显示「其他版本」卡片。
 - [ ] 单元测试覆盖详情/分卷/章节字段兼容与锁定状态；UI 测试覆盖卡片→详情→目录展开。
+
+
+## Answer
+
+已实现并合入 `integration/lk-ios`。主要提交：`5bb0023`；视觉系统提交：`250d1ea`。最终验证：`xcodebuild build` 通过，`xcodebuild test` 通过（111 个单元测试 + 7 个 UI 测试，iPhone 17e 模拟器）。真机与真实登录成功路径未验证，见 README 的「限制」。

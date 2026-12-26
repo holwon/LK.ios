@@ -4,10 +4,15 @@
 
 **Blocked by:** 20, 27.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 登录后「我的」显示账号信息；游客显示登录按钮。
 - [ ] 关于页显示版本号、非官方免责声明、站点链接。
 - [ ] 缓存管理页显示已用空间，可清理全部/按书清理。
 - [ ] 退出登录有确认，完成后回到游客态。
 - [ ] 单元测试覆盖账号/缓存视图模型；UI 测试覆盖登录→我的→退出。
+
+
+## Answer
+
+已实现并合入 `integration/lk-ios`。主要提交：`adac122`；视觉系统提交：`250d1ea`。最终验证：`xcodebuild build` 通过，`xcodebuild test` 通过（111 个单元测试 + 7 个 UI 测试，iPhone 17e 模拟器）。真机与真实登录成功路径未验证，见 README 的「限制」。
