@@ -29,17 +29,24 @@ struct BookListState: Equatable, Sendable {
     }
 
     mutating func replace(with page: BookPage, requestedPage: Int) {
-        books = page.books
+        var seen = Set<Int>()
+        books = page.books.filter { seen.insert($0.id).inserted }
         nextPage = requestedPage + 1
         hasNext = page.hasNext
         phase = .loaded
     }
 
     mutating func apply(_ page: BookPage, requestedPage: Int) {
-        books += page.books
+        books = Self.unique(page.books, excluding: books)
         nextPage = requestedPage + 1
         hasNext = page.hasNext
         phase = .loaded
+    }
+
+    private static func unique(_ incoming: [Book], excluding existing: [Book]) -> [Book] {
+        var seen = Set(existing.map(\.id))
+        let fresh = incoming.filter { seen.insert($0.id).inserted }
+        return existing + fresh
     }
 
     mutating func fail(_ message: String) {

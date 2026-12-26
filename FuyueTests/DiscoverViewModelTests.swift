@@ -63,6 +63,33 @@ final class DiscoverViewModelTests: XCTestCase {
         XCTAssertEqual(api.homeFeedCalls.map(\.page), [1, 2])
     }
 
+    func testNextPageOverlapIsDeduplicated() async {
+        let api = FakeAPIClient()
+        api.homeFeedResponses = [
+            .success(Self.page(books: [1, 2, 3], hasNext: true)),
+            .success(Self.page(books: [2, 3, 4], hasNext: false))
+        ]
+        let viewModel = DiscoverViewModel()
+
+        await viewModel.loadIfNeeded(api: api)
+        await viewModel.loadNextPage(api: api)
+
+        XCTAssertEqual(viewModel.books.map(\.id), [1, 2, 3, 4])
+        XCTAssertEqual(Set(viewModel.books.map(\.id)).count, viewModel.books.count)
+    }
+
+    func testFirstPageDuplicateIDsAreDeduplicated() async {
+        let api = FakeAPIClient()
+        api.homeFeedResponses = [
+            .success(Self.page(books: [1, 1, 2], hasNext: false))
+        ]
+        let viewModel = DiscoverViewModel()
+
+        await viewModel.loadIfNeeded(api: api)
+
+        XCTAssertEqual(viewModel.books.map(\.id), [1, 2])
+    }
+
     func testSwitchingChannelsKeepsEachPaginationState() async {
         let api = FakeAPIClient()
         api.homeFeedResponses = [
