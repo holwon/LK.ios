@@ -12,6 +12,7 @@ struct CoreTextPaginator: ReaderLayoutEngine {
 
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
+        let anchorMap = ReadingAnchorMap(document: document)
 
         var pages: [ReaderPage] = []
         var lines: [ReaderLine] = []
@@ -33,7 +34,7 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     index: pages.count,
                     lines: lines,
                     images: images,
-                    anchorRange: lower..<upper,
+                    anchorRange: lower..<(upper == lower ? lower + 1 : upper),
                     text: pageText.trimmingCharacters(in: .newlines)
                 )
             )
@@ -45,18 +46,25 @@ struct CoreTextPaginator: ReaderLayoutEngine {
             pageUpper = Int.min
         }
 
-        for block in document.blocks {
+        for (blockIndex, block) in document.blocks.enumerated() {
             switch block {
             case .paragraph(let paragraph):
                 guard !paragraph.text.isEmpty else {
                     continue
                 }
-                let displayText = displayText(for: paragraph)
+                let display = ReaderDisplayText(
+                    source: paragraph.text,
+                    indentEm: paragraph.indentEm,
+                    traditionalChinese: settings.traditionalChinese
+                )
+                let displayText = display.display
                 let displayUTF16 = displayText as NSString
-                let textUTF16Count = paragraph.text.utf16.count
-                let indentUTF16 = displayText.utf16.count - textUTF16Count
-                let baseAnchor = paragraph.anchorRange?.lowerBound ?? anchorCursor
-                let maxAnchor = paragraph.anchorRange?.upperBound
+                let mappedBlock = anchorMap?.block(at: blockIndex)
+                let baseAnchor = mappedBlock?.anchorRange.lowerBound
+                    ?? paragraph.anchorRange?.lowerBound
+                    ?? anchorCursor
+                let maxAnchor = mappedBlock?.anchorRange.upperBound
+                    ?? paragraph.anchorRange?.upperBound
                     ?? (baseAnchor + paragraph.text.unicodeScalars.count)
 
                 if usedHeight > 0 {
@@ -87,19 +95,13 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                         with: NSRange(location: start, length: count)
                     )
 
-                    let localStart = min(textUTF16Count, max(0, start - indentUTF16))
-                    let localEnd = min(
-                        textUTF16Count,
-                        max(localStart, start + count - indentUTF16)
+                    let localStart = display.sourceCodePointOffset(forDisplayUTF16: start)
+                    let localEnd = max(
+                        localStart,
+                        display.sourceCodePointOffset(forDisplayUTF16: start + count)
                     )
-                    let anchorLower = min(
-                        maxAnchor,
-                        baseAnchor + paragraph.text.codePointOffset(fromUTF16: localStart)
-                    )
-                    let anchorUpper = min(
-                        maxAnchor,
-                        max(anchorLower, baseAnchor + paragraph.text.codePointOffset(fromUTF16: localEnd))
-                    )
+                    let anchorLower = min(maxAnchor, baseAnchor + localStart)
+                    let anchorUpper = min(maxAnchor, max(anchorLower, baseAnchor + localEnd))
 
                     if usedHeight + lineHeight > contentHeight, !lines.isEmpty || !images.isEmpty {
                         flush()
@@ -127,13 +129,16 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                 if usedHeight + imageHeight > contentHeight, !lines.isEmpty || !images.isEmpty {
                     flush()
                 }
-                let anchorOffset = image.anchorOffset ?? anchorCursor
+                let mappedBlock = anchorMap?.block(at: blockIndex)
+                let anchorOffset = mappedBlock?.anchorRange.lowerBound
+                    ?? image.anchorOffset
+                    ?? anchorCursor
                 images.append(
                     ReaderPageImage(
                         assetID: image.assetID,
                         sourceURL: image.sourceURL,
                         aspectRatio: image.aspectRatio,
-                        anchorOffset: image.anchorOffset
+                        anchorOffset: anchorOffset
                     )
                 )
                 usedHeight += imageHeight
@@ -155,12 +160,6 @@ struct CoreTextPaginator: ReaderLayoutEngine {
         return pages
     }
 
-    private func displayText(for paragraph: ParagraphBlock) -> String {
-        guard paragraph.indentEm > 0, !paragraph.text.hasPrefix("\u{3000}") else {
-            return paragraph.text
-        }
-        return String(repeating: "\u{3000}", count: paragraph.indentEm) + paragraph.text
-    }
 }
 
 enum ReaderTypography {
@@ -201,20 +200,3 @@ enum ReaderLayoutMetrics {
     }
 }
 
-extension String {
-    func codePointOffset(fromUTF16 offset: Int) -> Int {
-        guard offset > 0 else {
-            return 0
-        }
-        var scalarIndex = 0
-        var utf16Count = 0
-        for scalar in unicodeScalars {
-            if utf16Count >= offset {
-                return scalarIndex
-            }
-            utf16Count += scalar.utf16.count
-            scalarIndex += 1
-        }
-        return scalarIndex
-    }
-}

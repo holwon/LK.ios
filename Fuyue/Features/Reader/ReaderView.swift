@@ -10,12 +10,16 @@ struct ReaderView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: ReaderViewModel
     @State private var pagination = ReaderPaginationViewModel()
     @State private var displayMode: ReaderDisplayMode = .paged
     @State private var isChromeVisible = true
+    @State private var isSettingsPresented = false
     @State private var pageSize: CGSize = .zero
     @State private var pendingEntry: ReaderChapterEntry = .start
+    @State private var scrollPosition: Int?
+    @State private var visibleAnchorOffset: Int?
 
     init(target: ReaderTarget) {
         self.target = target
@@ -34,13 +38,48 @@ struct ReaderView: View {
         .background(theme.backgroundColor.ignoresSafeArea())
         .preferredColorScheme(theme == .dark ? .dark : .light)
         .task {
-            await viewModel.loadIfNeeded(api: environment.api)
+            await viewModel.prepare(
+                api: environment.api,
+                settingsStore: environment.settingsStore,
+                progressStore: environment.progressStore,
+                isLoggedIn: environment.session != nil
+            )
         }
         .onChange(of: viewModel.document) { _, _ in
             rebuildPagination()
         }
         .onChange(of: viewModel.settings) { _, _ in
             rebuildPagination()
+            preserveScrollPositionAfterSettingsChange()
+        }
+        .onChange(of: pagination.currentPageIndex) { _, _ in
+            scheduleProgressSave()
+        }
+        .onChange(of: pagination.layoutVersion) { _, _ in
+            scheduleProgressSave()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .background else {
+                return
+            }
+            Task {
+                await environment.progressStore.flush()
+            }
+        }
+        .onDisappear {
+            Task {
+                await environment.progressStore.flush()
+            }
+        }
+        .sheet(isPresented: $isSettingsPresented) {
+            ReaderSettingsSheet(settings: viewModel.settings) { newSettings in
+                viewModel.updateSettings(
+                    newSettings,
+                    store: environment.settingsStore,
+                    api: environment.api,
+                    isLoggedIn: environment.session != nil
+                )
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reader-screen")
@@ -137,6 +176,16 @@ struct ReaderView: View {
             }
 
             Spacer(minLength: 4)
+
+            Button {
+                isSettingsPresented = true
+            } label: {
+                Text("Aa")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 32, height: 32)
+            }
+            .accessibilityLabel("阅读设置")
+            .accessibilityIdentifier("reader-settings-button")
 
             Button {
                 displayMode = displayMode == .paged ? .scroll : .paged
@@ -240,16 +289,29 @@ struct ReaderView: View {
     private var documentView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array((viewModel.document?.blocks ?? []).enumerated()), id: \.offset) { _, block in
+                ForEach(Array((viewModel.document?.blocks ?? []).enumerated()), id: \.offset) { index, block in
                     blockView(block)
+                        .id(index)
                 }
                 footer
             }
-            .padding(.horizontal, 20)
+            .scrollTargetLayout()
+            .padding(.horizontal, ReaderLayoutMetrics.horizontalInset(for: viewModel.settings.contentWidth))
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollPosition(id: $scrollPosition, anchor: .top)
         .id(viewModel.currentChapterID)
+        .onChange(of: scrollPosition) { _, newValue in
+            guard let newValue else {
+                return
+            }
+            visibleAnchorOffset = viewModel.anchorOffset(forBlockIndex: newValue)
+            scheduleProgressSave()
+        }
+        .task(id: viewModel.document?.id) {
+            restoreScrollPositionIfNeeded()
+        }
     }
 
     @ViewBuilder
@@ -257,7 +319,7 @@ struct ReaderView: View {
         switch block {
         case .paragraph(let paragraph):
             if !paragraph.text.isEmpty {
-                Text(displayText(paragraph))
+                Text(paragraph.displayText(traditionalChinese: viewModel.settings.traditionalChinese))
                     .font(.system(size: viewModel.settings.fontSize))
                     .lineSpacing(max(0, (viewModel.settings.lineHeight - 1) * viewModel.settings.fontSize))
                     .foregroundStyle(theme.textColor)
@@ -270,13 +332,6 @@ struct ReaderView: View {
             ReaderImageView(image: image)
                 .padding(.vertical, 8)
         }
-    }
-
-    private func displayText(_ paragraph: ParagraphBlock) -> String {
-        guard paragraph.indentEm > 0, !paragraph.text.hasPrefix("\u{3000}") else {
-            return paragraph.text
-        }
-        return String(repeating: "\u{3000}", count: paragraph.indentEm) + paragraph.text
     }
 
     private var footer: some View {
@@ -380,9 +435,17 @@ struct ReaderView: View {
             settings: viewModel.settings,
             size: pageSize
         )
-        let entry: ReaderChapterEntry = pagination.chapterID == document.id
-            ? .preserve
-            : pendingEntry
+        let entry: ReaderChapterEntry
+        if pagination.chapterID == document.id {
+            entry = .preserve
+        } else if let restore = viewModel.restoreEntry, restore.chapterID == document.id {
+            entry = .restore(
+                anchorOffset: restore.anchorOffset,
+                progressPercent: restore.progressPercent
+            )
+        } else {
+            entry = pendingEntry
+        }
         pagination.configure(
             pages: pages,
             chapterID: document.id,
@@ -409,6 +472,91 @@ struct ReaderView: View {
         withAnimation(.easeInOut(duration: 0.2)) {
             isChromeVisible.toggle()
         }
+    }
+
+    private func scheduleProgressSave() {
+        guard let document = viewModel.document else {
+            return
+        }
+        let anchorOffset: Int?
+        let percent: Double
+        switch displayMode {
+        case .paged:
+            guard let page = pagination.currentPage else {
+                return
+            }
+            anchorOffset = page.anchorRange.lowerBound
+            percent = pagination.progress * 100
+        case .scroll:
+            let index = scrollPosition ?? 0
+            anchorOffset = viewModel.anchorOffset(forBlockIndex: index)
+            if let anchor = document.anchor, anchor.charCount > 0, let anchorOffset {
+                percent = Double(anchorOffset) / Double(anchor.charCount) * 100
+            } else {
+                let count = max(document.blocks.count - 1, 1)
+                percent = Double(index) / Double(count) * 100
+            }
+        }
+        Task {
+            await viewModel.saveProgress(
+                anchorOffset: anchorOffset,
+                progressPercent: percent,
+                store: environment.progressStore,
+                api: environment.api,
+                isLoggedIn: environment.session != nil
+            )
+        }
+    }
+
+    private func restoreScrollPositionIfNeeded() {
+        guard displayMode == .scroll, let document = viewModel.document else {
+            return
+        }
+        let target: Int
+        if let restore = viewModel.restoreEntry, restore.chapterID == document.id {
+            if let offset = restore.anchorOffset,
+               let map = viewModel.anchorMap,
+               let index = map.blockIndex(forAnchorOffset: offset) {
+                target = index
+            } else {
+                target = blockIndex(forPercent: restore.progressPercent, count: document.blocks.count)
+            }
+        } else if let anchor = visibleAnchorOffset,
+                  let map = viewModel.anchorMap,
+                  let index = map.blockIndex(forAnchorOffset: anchor) {
+            target = index
+        } else {
+            return
+        }
+        Task { @MainActor in
+            await Task.yield()
+            scrollPosition = target
+        }
+    }
+
+    private func preserveScrollPositionAfterSettingsChange() {
+        guard displayMode == .scroll else {
+            return
+        }
+        let anchor = visibleAnchorOffset
+            ?? scrollPosition.flatMap { viewModel.anchorOffset(forBlockIndex: $0) }
+        guard let anchor, let map = viewModel.anchorMap else {
+            return
+        }
+        Task { @MainActor in
+            await Task.yield()
+            if let index = map.blockIndex(forAnchorOffset: anchor) {
+                scrollPosition = index
+            }
+        }
+    }
+
+    private func blockIndex(forPercent percent: Double, count: Int) -> Int {
+        guard count > 1 else {
+            return 0
+        }
+        let clamped = percent.isFinite ? min(max(percent, 0), 100) : 0
+        return min(Int((clamped / 100 * Double(count - 1)).rounded()), count - 1)
     }
 }
 

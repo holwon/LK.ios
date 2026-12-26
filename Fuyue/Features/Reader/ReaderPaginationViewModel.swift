@@ -5,6 +5,7 @@ enum ReaderChapterEntry: Equatable, Sendable {
     case start
     case end
     case preserve
+    case restore(anchorOffset: Int?, progressPercent: Double)
 }
 
 enum ReaderPageTurn: Equatable, Sendable {
@@ -92,6 +93,14 @@ final class ReaderPaginationViewModel {
             } else {
                 currentPageIndex = min(previousIndex, pages.count - 1)
             }
+        case .restore(let anchorOffset, let progressPercent):
+            if let anchorOffset, let index = pageIndex(containing: anchorOffset) {
+                currentPageIndex = index
+            } else {
+                currentPageIndex = Int(
+                    (clampedPercent(progressPercent) * Double(pages.count - 1)).rounded()
+                )
+            }
         }
     }
 
@@ -126,12 +135,13 @@ final class ReaderPaginationViewModel {
     }
 
     private func pageIndex(containing offset: Int) -> Int? {
-        if let index = pages.firstIndex(where: { $0.anchorRange.contains(offset) }) {
-            return index
+        ReadingAnchorMap(text: "", pages: pages).pageIndex(forAnchorOffset: offset)
+    }
+
+    private func clampedPercent(_ percent: Double) -> Double {
+        guard percent.isFinite else {
+            return 0
         }
-        if let index = pages.firstIndex(where: { $0.anchorRange.lowerBound >= offset }) {
-            return index
-        }
-        return pages.indices.last
+        return min(max(percent, 0), 100) / 100
     }
 }
