@@ -3,6 +3,7 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var viewModel = LibraryViewModel()
     @State private var showsLogin = false
 
@@ -126,16 +127,14 @@ struct LibraryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(LibraryViewModel.ShelfFilter.allCases) { filter in
-                    Button(filter.rawValue) {
+                    FilterChip(
+                        title: filter.rawValue,
+                        isSelected: viewModel.shelfFilter == filter,
+                        accessibilityLabel: "\(filter.rawValue)筛选",
+                        accessibilityIdentifier: "library.filter.\(filter.rawValue)"
+                    ) {
                         viewModel.shelfFilter = filter
                     }
-                    .font(.footnote)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(viewModel.shelfFilter == filter ? FuyueColor.accent : Color(uiColor: .secondarySystemFill))
-                    .foregroundStyle(viewModel.shelfFilter == filter ? .white : .primary)
-                    .clipShape(Capsule())
-                    .accessibilityIdentifier("library.filter.\(filter.rawValue)")
                 }
             }
             .padding(.horizontal, 16)
@@ -247,7 +246,13 @@ struct LibraryView: View {
                 .font(.footnote)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                .overlay {
+                    if contrast == .increased {
+                        Capsule().stroke(.primary, lineWidth: 1)
+                    }
+                }
+                .shadow(radius: 6, y: 2)
                 .padding(.bottom, 16)
                 .transition(.opacity)
         }
@@ -319,7 +324,9 @@ private struct ShelfGridCell: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(record.title)，\(record.authorName)")
+        .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.authorName.isEmpty ? "未知作者" : record.authorName)")
+        .accessibilityValue(record.progressPercent > 0 && !record.isFinished ? "已读 \(Int(record.progressPercent * 100))%" : "")
+        .accessibilityHint("打开书籍详情")
     }
 }
 
@@ -350,6 +357,10 @@ private struct ShelfRow: View {
             Spacer()
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.authorName.isEmpty ? "未知作者" : record.authorName)")
+        .accessibilityValue(record.progressPercent > 0 ? "已读 \(Int(record.progressPercent * 100))%" : "")
+        .accessibilityHint("打开书籍详情")
     }
 }
 
@@ -384,6 +395,10 @@ private struct HistoryRow: View {
             Spacer()
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.chapterTitle)")
+        .accessibilityValue(record.progressPercent > 0 ? "已读 \(Int(record.progressPercent * 100))%" : "")
+        .accessibilityHint("打开书籍详情")
     }
 }
 

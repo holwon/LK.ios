@@ -121,6 +121,37 @@ final class CoreTextPaginatorTests: XCTestCase {
         XCTAssertTrue(pages[0].text.isEmpty)
     }
 
+    func testLongChapterPaginationIsFastAndComplete() {
+        let sentence = "长章节分页性能必须保持稳定，不能因为字数增加而出现明显卡顿。"
+        let paragraphText = String(repeating: sentence, count: 8)
+        let paragraphCount = 300
+        let paragraphLength = paragraphText.unicodeScalars.count
+        let blocks = (0..<paragraphCount).map { index in
+            let start = index * paragraphLength
+            return ReaderBlock.paragraph(
+                ParagraphBlock(
+                    number: index + 1,
+                    text: paragraphText,
+                    indentEm: 2,
+                    spacingBefore: 0,
+                    spacingAfter: 12,
+                    anchorRange: start..<(start + paragraphLength)
+                )
+            )
+        }
+        let document = makeDocument(blocks: blocks)
+        var pages: [ReaderPage] = []
+
+        let elapsed = ContinuousClock().measure {
+            pages = CoreTextPaginator().paginate(document: document, settings: settings, size: viewport)
+        }
+
+        XCTAssertGreaterThan(paragraphCount * paragraphLength, 60_000)
+        XCTAssertGreaterThan(pages.count, 10)
+        XCTAssertLessThan(elapsed, .seconds(2))
+        XCTAssertEqual(pages.last?.anchorRange.upperBound, paragraphCount * paragraphLength)
+    }
+
     func testAnchorRangeCountsSupplementaryCharacters() {
         let text = "A😀中"
         let document = makeDocument(blocks: [

@@ -11,6 +11,9 @@ struct ReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var controlSize: CGFloat = 32
     @State private var viewModel: ReaderViewModel
     @State private var pagination = ReaderPaginationViewModel()
     @State private var displayMode: ReaderDisplayMode = .paged
@@ -106,19 +109,27 @@ struct ReaderView: View {
                         guard !Task.isCancelled else {
                             return
                         }
-                        withAnimation(.easeOut(duration: 0.2)) {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                             self.toastMessage = nil
                         }
                     }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: toastMessage)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toastMessage)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reader-screen")
     }
 
     private var theme: ReaderTheme {
         viewModel.settings.theme
+    }
+
+    private var barControlSize: CGFloat {
+        min(controlSize, 44)
+    }
+
+    private var usesCompactReaderControls: Bool {
+        dynamicTypeSize.isAccessibilitySize
     }
 
     private var pagedReader: some View {
@@ -128,6 +139,8 @@ struct ReaderView: View {
                 VStack(spacing: 0) {
                     if isChromeVisible {
                         topBar(overlay: true)
+                            .padding(.horizontal, 8)
+                            .padding(.top, 6)
                     }
                     if viewModel.isOfflineContent {
                         offlineBanner
@@ -142,7 +155,7 @@ struct ReaderView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: isChromeVisible)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
     }
 
     private var scrollReader: some View {
@@ -197,23 +210,28 @@ struct ReaderView: View {
     }
 
     private func topBar(overlay: Bool) -> some View {
-        HStack(spacing: 8) {
+        let bar = HStack(spacing: 8) {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
+                    .frame(width: barControlSize, height: barControlSize)
             }
             .accessibilityLabel("关闭")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if !usesCompactReaderControls {
+                    Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
                 Text(viewModel.chapterTitle.isEmpty ? "加载中…" : viewModel.chapterTitle)
                     .font(.headline)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .accessibilityIdentifier("reader-chapter-title")
             }
 
@@ -224,7 +242,7 @@ struct ReaderView: View {
             } label: {
                 Image(systemName: isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
                     .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 32)
+                    .frame(width: barControlSize, height: barControlSize)
             }
             .disabled(viewModel.phase != .loaded)
             .accessibilityLabel(isCurrentPageBookmarked ? "取消书签" : "添加书签")
@@ -235,99 +253,160 @@ struct ReaderView: View {
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 32)
+                    .frame(width: barControlSize, height: barControlSize)
             }
             .accessibilityLabel("目录")
+            .accessibilityHint("查看书签列表")
             .accessibilityIdentifier("reader-contents-button")
 
             Button {
                 isSettingsPresented = true
             } label: {
                 Text("Aa")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 32, height: 32)
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: barControlSize, minHeight: barControlSize)
             }
             .accessibilityLabel("阅读设置")
             .accessibilityIdentifier("reader-settings-button")
 
-            Button {
-                displayMode = displayMode == .paged ? .scroll : .paged
-                isChromeVisible = true
-            } label: {
-                Text(displayMode == .paged ? "滚动" : "分页")
-                    .font(.footnote.weight(.medium))
-                    .frame(height: 32)
-            }
-            .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
-            .accessibilityIdentifier("reader-mode-toggle")
+            if usesCompactReaderControls {
+                Menu {
+                    Button {
+                        pendingEntry = .start
+                        Task {
+                            await viewModel.goToPrevious(api: environment.api)
+                        }
+                    } label: {
+                        Label("上一章", systemImage: "chevron.up")
+                    }
+                    .disabled(!viewModel.canGoPrevious)
 
-            Button {
-                pendingEntry = .start
-                Task {
-                    await viewModel.goToPrevious(api: environment.api)
-                }
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .disabled(!viewModel.canGoPrevious)
-            .accessibilityLabel("上一章")
-            .accessibilityIdentifier("reader-prev-button")
+                    Button {
+                        pendingEntry = .start
+                        Task {
+                            await viewModel.goToNext(api: environment.api)
+                        }
+                    } label: {
+                        Label("下一章", systemImage: "chevron.down")
+                    }
+                    .disabled(!viewModel.canGoNext)
 
-            Button {
-                pendingEntry = .start
-                Task {
-                    await viewModel.goToNext(api: environment.api)
+                    Button {
+                        displayMode = displayMode == .paged ? .scroll : .paged
+                        isChromeVisible = true
+                    } label: {
+                        Label(
+                            displayMode == .paged ? "切换到滚动模式" : "切换到分页模式",
+                            systemImage: displayMode == .paged ? "text.justify" : "book.pages"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.body.weight(.semibold))
+                        .frame(width: barControlSize, height: barControlSize)
                 }
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .disabled(!viewModel.canGoNext)
-            .accessibilityLabel("下一章")
-            .accessibilityIdentifier("reader-next-button")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background {
-            if overlay {
-                Rectangle().fill(.ultraThinMaterial)
+                .accessibilityLabel("更多阅读操作")
+                .accessibilityIdentifier("reader-more-menu")
             } else {
-                theme.backgroundColor
+                Button {
+                    displayMode = displayMode == .paged ? .scroll : .paged
+                    isChromeVisible = true
+                } label: {
+                    Text(displayMode == .paged ? "滚动" : "分页")
+                        .font(.footnote.weight(.medium))
+                        .frame(minHeight: barControlSize)
+                }
+                .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
+                .accessibilityIdentifier("reader-mode-toggle")
+
+                Button {
+                    pendingEntry = .start
+                    Task {
+                        await viewModel.goToPrevious(api: environment.api)
+                    }
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.body.weight(.semibold))
+                        .frame(width: barControlSize, height: barControlSize)
+                }
+                .disabled(!viewModel.canGoPrevious)
+                .accessibilityLabel("上一章")
+                .accessibilityIdentifier("reader-prev-button")
+
+                Button {
+                    pendingEntry = .start
+                    Task {
+                        await viewModel.goToNext(api: environment.api)
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.body.weight(.semibold))
+                        .frame(width: barControlSize, height: barControlSize)
+                }
+                .disabled(!viewModel.canGoNext)
+                .accessibilityLabel("下一章")
+                .accessibilityIdentifier("reader-next-button")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+
+        return Group {
+            if overlay {
+                GlassEffectContainer(spacing: 12) {
+                    AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
+                        bar
+                    }
+                }
+            } else {
+                bar
+                    .background(theme.backgroundColor)
             }
         }
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text(pagination.pageNumberText)
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(theme.textColor)
-                    .accessibilityIdentifier("reader-page-label")
-                Spacer()
-                Text("\(Int((pagination.progress * 100).rounded()))%")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        GlassEffectContainer(spacing: 12) {
+            AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text(pagination.pageNumberText)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .accessibilityLabel("页码")
+                            .accessibilityValue(pagination.pageNumberText)
+                            .accessibilityIdentifier("reader-page-label")
+                        Spacer()
+                        Text("\(Int((pagination.progress * 100).rounded()))%")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .accessibilityLabel("阅读进度")
+                            .accessibilityValue("\(Int((pagination.progress * 100).rounded()))%")
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { pagination.sliderValue },
+                            set: { pagination.goToPage(Int($0.rounded())) }
+                        ),
+                        in: pagination.sliderRange,
+                        step: 1
+                    )
+                    .tint(FuyueColor.accent)
+                    .disabled(pagination.pageCount <= 1)
+                    .accessibilityLabel("阅读进度")
+                    .accessibilityValue("第 \(pagination.currentPageIndex + 1) 页，共 \(max(pagination.pageCount, 1)) 页")
+                    .accessibilityIdentifier("reader-progress-slider")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
-            Slider(
-                value: Binding(
-                    get: { pagination.sliderValue },
-                    set: { pagination.goToPage(Int($0.rounded())) }
-                ),
-                in: pagination.sliderRange,
-                step: 1
-            )
-            .tint(FuyueColor.accent)
-            .disabled(pagination.pageCount <= 1)
-            .accessibilityLabel("阅读进度")
-            .accessibilityIdentifier("reader-progress-slider")
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder
@@ -426,7 +505,7 @@ struct ReaderView: View {
     private var lockedView: some View {
         VStack(spacing: 16) {
             Image(systemName: "lock.fill")
-                .font(.system(size: 40))
+                .font(.largeTitle)
                 .foregroundStyle(.secondary)
 
             Text(viewModel.chapterTitle.isEmpty ? "本章暂不可阅读" : viewModel.chapterTitle)
@@ -532,7 +611,7 @@ struct ReaderView: View {
     }
 
     private func toggleChrome() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             isChromeVisible.toggle()
         }
     }
@@ -604,7 +683,7 @@ struct ReaderView: View {
     }
 
     private func showToast(_ message: String) {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             toastMessage = message
         }
     }
@@ -649,7 +728,7 @@ struct ReaderView: View {
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial)
+        .background(theme.backgroundColor)
         .accessibilityIdentifier("reader-offline-banner")
     }
 
@@ -792,7 +871,7 @@ private extension ReaderTheme {
         case .paper:
             Color(red: 0.96, green: 0.93, blue: 0.86)
         case .gray:
-            Color(uiColor: .systemGray6)
+            Color(red: 0.95, green: 0.95, blue: 0.96)
         case .dark:
             Color(red: 0.09, green: 0.09, blue: 0.10)
         }

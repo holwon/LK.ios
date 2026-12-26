@@ -18,6 +18,7 @@ struct ReaderSettingsSheet: View {
                             step: 1
                         )
                         .accessibilityLabel("字号")
+                        .accessibilityValue("\(Int(settings.fontSize)) 磅")
                         .accessibilityIdentifier("reader-font-size-slider")
                         Text("\(Int(settings.fontSize))")
                             .font(.footnote.monospacedDigit())
@@ -38,6 +39,7 @@ struct ReaderSettingsSheet: View {
                             step: 0.1
                         )
                         .accessibilityLabel("行高")
+                        .accessibilityValue(String(format: "%.1f 倍", settings.lineHeight))
                         .accessibilityIdentifier("reader-line-height-slider")
                         Text(String(format: "%.1f", settings.lineHeight))
                             .font(.footnote.monospacedDigit())
@@ -56,6 +58,7 @@ struct ReaderSettingsSheet: View {
                         Text("深色").tag(ReaderTheme.dark)
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityLabel("阅读主题")
                     .accessibilityIdentifier("reader-theme-picker")
                 } header: {
                     Text("主题")
@@ -68,6 +71,7 @@ struct ReaderSettingsSheet: View {
                         Text("宽").tag(ReaderWidth.wide)
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityLabel("内容宽度")
                     .accessibilityIdentifier("reader-width-picker")
                 } header: {
                     Text("内容宽度")
@@ -75,6 +79,7 @@ struct ReaderSettingsSheet: View {
 
                 Section {
                     Toggle("繁体中文", isOn: binding(\.traditionalChinese))
+                        .accessibilityHint("仅影响显示，不修改缓存原文")
                         .accessibilityIdentifier("reader-traditional-toggle")
                 } footer: {
                     Text("仅影响显示，不修改缓存原文。")

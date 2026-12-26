@@ -1,0 +1,35 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63A74C10-A780-421B-85C5-7EB2106E1859",
+        "deviceName" : "iPhone 17e",
+        "exportedFileName" : "D960DA26-1A98-4334-8ECD-7080CD84C2B6.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "03-reader_0_2A274956-CE14-4D45-9F7C-B513635E4990.png",
+        "timestamp" : 1798300404.241
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63A74C10-A780-421B-85C5-7EB2106E1859",
+        "deviceName" : "iPhone 17e",
+        "exportedFileName" : "EA5517D1-6CA0-458C-A485-1EE2659FB7E3.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "02-book-detail_0_7560E66B-4BE4-471F-B868-C4B697683134.png",
+        "timestamp" : 1798300401.568
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63A74C10-A780-421B-85C5-7EB2106E1859",
+        "deviceName" : "iPhone 17e",
+        "exportedFileName" : "1CF08851-A5C7-4DE9-B89A-9F8800BAE8C1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "01-discover_0_390276CF-E9B9-44EE-B501-020089E56881.png",
+        "timestamp" : 1798300397.688
+      }
+    ],
+    "testIdentifier" : "GlassAccessibilityUITests/testTabBarAndCoreScreens()",
+    "testIdentifierURL" : "test://com.apple.xcode/Fuyue/FuyueUITests/GlassAccessibilityUITests/testTabBarAndCoreScreens"
+  }
+]

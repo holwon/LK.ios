@@ -51,25 +51,16 @@ struct DiscoverView: View {
     }
 
     private func channelButton(_ channel: HomeChannel) -> some View {
-        let isSelected = viewModel.selectedChannel == channel
-        return Button {
+        FilterChip(
+            title: channel.displayName,
+            isSelected: viewModel.selectedChannel == channel,
+            accessibilityLabel: "\(channel.displayName)频道",
+            accessibilityIdentifier: "channel-\(channel.rawValue)"
+        ) {
             Task {
                 await viewModel.select(channel, api: environment.api)
             }
-        } label: {
-            Text(channel.displayName)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? .white : .primary)
-                .background(
-                    Capsule()
-                        .fill(isSelected ? FuyueColor.accent : Color(uiColor: .secondarySystemFill))
-                )
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("channel-\(channel.rawValue)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -111,6 +102,7 @@ struct DiscoverView: View {
                             BookCardView(book: book)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("discover-book-\(book.id)")
                         .onAppear {
                             if book.id == state.books.last?.id {
                                 Task {

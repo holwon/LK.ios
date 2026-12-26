@@ -2,8 +2,13 @@ import CoreText
 import UIKit
 
 enum ReaderPageMetrics {
-    static let top: CGFloat = 56
-    static let bottom: CGFloat = 84
+    static var top: CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: 56)
+    }
+
+    static var bottom: CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: 84)
+    }
 
     static func contentInsets(for width: ReaderWidth) -> UIEdgeInsets {
         let horizontal = ReaderLayoutMetrics.horizontalInset(for: width)
@@ -29,6 +34,7 @@ final class ReaderPageView: UIView {
         backgroundColor = theme.uiBackgroundColor
         isAccessibilityElement = true
         accessibilityTraits = .staticText
+        accessibilityHint = "左右轻点翻页，中间轻点显示或隐藏控制栏"
     }
 
     required init?(coder: NSCoder) {
@@ -181,7 +187,7 @@ final class ReaderPageView: UIView {
         UIColor.secondarySystemFill.setFill()
         path.fill()
 
-        let configuration = UIImage.SymbolConfiguration(pointSize: 28)
+        let configuration = UIImage.SymbolConfiguration(textStyle: .title2)
         guard let icon = UIImage(systemName: "photo", withConfiguration: configuration)?
             .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal) else {
             return
@@ -206,7 +212,7 @@ extension ReaderTheme {
         case .paper:
             UIColor(red: 0.96, green: 0.93, blue: 0.86, alpha: 1)
         case .gray:
-            .systemGray6
+            UIColor(red: 0.95, green: 0.95, blue: 0.96, alpha: 1)
         case .dark:
             UIColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1)
         }

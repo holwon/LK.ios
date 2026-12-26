@@ -18,6 +18,15 @@ struct BookCardView: View {
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(book.title)，\(book.authorName)")
+        .accessibilityLabel("\(displayTitle)，\(displayAuthor)")
+        .accessibilityHint("打开书籍详情")
+    }
+
+    private var displayTitle: String {
+        book.title.isEmpty ? "未命名书籍" : book.title
+    }
+
+    private var displayAuthor: String {
+        book.authorName.isEmpty ? "未知作者" : book.authorName
     }
 }

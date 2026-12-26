@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SearchView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var viewModel: SearchViewModel
     @FocusState private var isSearchFocused: Bool
 
@@ -73,6 +74,12 @@ struct SearchView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemFill))
         )
+        .overlay {
+            if contrast == .increased {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(.primary, lineWidth: 1)
+            }
+        }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .onChange(of: viewModel.query) { _, _ in
@@ -147,20 +154,13 @@ struct SearchView: View {
         identifier: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .foregroundStyle(selected ? .white : .primary)
-                .background(
-                    Capsule()
-                        .fill(selected ? FuyueColor.accent : Color(uiColor: .secondarySystemFill))
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        FilterChip(
+            title: title,
+            isSelected: selected,
+            accessibilityLabel: "\(title)筛选",
+            accessibilityIdentifier: identifier,
+            action: action
+        )
     }
 
     @ViewBuilder
@@ -232,7 +232,7 @@ struct SearchView: View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 36))
+                .font(.largeTitle)
                 .foregroundStyle(.secondary)
             Text("没有找到")
                 .font(.headline)
@@ -266,7 +266,7 @@ struct SearchView: View {
             if viewModel.history.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 36))
+                        .font(.largeTitle)
                         .foregroundStyle(.secondary)
                     Text("搜索")
                         .font(.headline)
@@ -308,6 +308,8 @@ struct SearchView: View {
                                 .font(.body)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("搜索 \(term)")
+                            .accessibilityHint("重新搜索该关键词")
 
                             Spacer()
 
