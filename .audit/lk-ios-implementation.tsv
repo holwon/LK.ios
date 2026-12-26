@@ -1,3 +1,5 @@
 ts	phase	decision	why	evidence	result
 2026-12-26T13:28:05Z	frame	把整份 spec 拆成 14 张票并按依赖图分波实施，集成分支 integration/lk-ios	spec 已 ready-for-agent，ticket 图已存在；先做步行骨架再并行	.scratch/lk-ios-client/spec.md	started
 2026-12-26T13:28:05Z	design	先写 docs/agents/ios-architecture.md 锁定领域类型与 APIClient/ReaderLayoutEngine 两个 seam	所有 feature 共享同一套类型，先定数据形状可避免后续返工	docs/agents/ios-architecture.md	written
+2026-12-26T13:57:25Z	ticket16	完成步行骨架：三 Tab、发现热门真实 BFF、7 个单元测试与 1 个 UI 测试	先把 App 壳和网络边界跑通，后续票才有稳定基线	b606ec0; .audit/screenshots/ticket16-discover-3.png	build+test green
+2026-12-26T13:57:25Z	wave2	并行启动 17+18、19+21、20+26 三个 worktree agent	三组文件基本不重叠，可并行缩短关键路径	.audit/lk-ios-implementation.tsv	running
