@@ -7,8 +7,59 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum BookDetailResponse {
+        case success(Book)
+        case failure(any Error)
+    }
+
+    enum BookVolumesResponse {
+        case success(VolumePage)
+        case failure(any Error)
+    }
+
+    enum VolumeChaptersResponse {
+        case success(ChapterPage)
+        case failure(any Error)
+    }
+
+    enum ReaderBootstrapResponse {
+        case success(ReaderBootstrap)
+        case failure(any Error)
+    }
+
+    enum ChapterDetailResponse {
+        case success(ChapterDetail)
+        case failure(any Error)
+    }
+
+    enum ChapterParagraphsResponse {
+        case success(ChapterDocument)
+        case failure(any Error)
+    }
+
+    enum ToggleShelfResponse {
+        case success
+        case failure(any Error)
+    }
+
     var homeFeedResponses: [HomeFeedResponse] = []
+    var bookDetailResponses: [BookDetailResponse] = []
+    var bookVolumesResponses: [BookVolumesResponse] = []
+    var volumeChaptersResponses: [VolumeChaptersResponse] = []
+    var readerBootstrapResponses: [ReaderBootstrapResponse] = []
+    var chapterDetailResponses: [ChapterDetailResponse] = []
+    var chapterParagraphsResponses: [ChapterParagraphsResponse] = []
+    var toggleShelfResponses: [ToggleShelfResponse] = []
+
     private(set) var homeFeedCallCount = 0
+    private(set) var bookDetailCallCount = 0
+    private(set) var bookVolumesCallCount = 0
+    private(set) var volumeChaptersCallCount = 0
+    private(set) var readerBootstrapCallCount = 0
+    private(set) var chapterDetailCallCount = 0
+    private(set) var chapterParagraphsCallCount = 0
+    private(set) var volumeChapterRequests: [(volumeID: Int, page: Int)] = []
+    private(set) var toggleShelfCalls: [(bookID: Int, add: Bool)] = []
 
     func homeFeed(channel: HomeChannel, page: Int, pageSize: Int) async throws -> BookPage {
         homeFeedCallCount += 1
@@ -36,27 +87,82 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     func bookDetail(bookID: Int) async throws -> Book {
-        fatalError("未实现")
+        bookDetailCallCount += 1
+        guard !bookDetailResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch bookDetailResponses.removeFirst() {
+        case .success(let book):
+            return book
+        case .failure(let error):
+            throw error
+        }
     }
 
     func bookVolumes(bookID: Int, page: Int, pageSize: Int) async throws -> VolumePage {
-        fatalError("未实现")
+        bookVolumesCallCount += 1
+        guard !bookVolumesResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch bookVolumesResponses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
     }
 
     func volumeChapters(volumeID: Int, page: Int, pageSize: Int) async throws -> ChapterPage {
-        fatalError("未实现")
+        volumeChaptersCallCount += 1
+        volumeChapterRequests.append((volumeID: volumeID, page: page))
+        guard !volumeChaptersResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch volumeChaptersResponses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
     }
 
     func chapterDetail(bookID: Int, chapterID: Int) async throws -> ChapterDetail {
-        fatalError("未实现")
+        chapterDetailCallCount += 1
+        guard !chapterDetailResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch chapterDetailResponses.removeFirst() {
+        case .success(let detail):
+            return detail
+        case .failure(let error):
+            throw error
+        }
     }
 
     func chapterParagraphs(bookID: Int, chapterID: Int) async throws -> ChapterDocument {
-        fatalError("未实现")
+        chapterParagraphsCallCount += 1
+        guard !chapterParagraphsResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch chapterParagraphsResponses.removeFirst() {
+        case .success(let document):
+            return document
+        case .failure(let error):
+            throw error
+        }
     }
 
     func readerBootstrap(bookID: Int) async throws -> ReaderBootstrap {
-        fatalError("未实现")
+        readerBootstrapCallCount += 1
+        guard !readerBootstrapResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch readerBootstrapResponses.removeFirst() {
+        case .success(let bootstrap):
+            return bootstrap
+        case .failure(let error):
+            throw error
+        }
     }
 
     func bookLibraryState(bookID: Int) async throws -> LibraryState {
@@ -84,7 +190,16 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     func toggleShelf(bookID: Int, add: Bool) async throws {
-        fatalError("未实现")
+        toggleShelfCalls.append((bookID: bookID, add: add))
+        guard !toggleShelfResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch toggleShelfResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
     }
 
     func saveHistory(_ progress: ReadingProgress) async throws {
