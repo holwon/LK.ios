@@ -6,11 +6,11 @@
 
 **Status:** resolved
 
-- [ ] 系统 TabBar/导航栏/工具栏使用 iOS 26 自动玻璃；阅读器浮动条为单个玻璃容器，同屏玻璃簇 ≤ 2。
-- [ ] Reduce Transparency / Increase Contrast / Reduce Motion / Dynamic Type / VoiceOver 检查通过。
-- [ ] 60k+ 字章节首屏 < 2 秒；30 分钟连续阅读无崩溃、无明显内存增长。
-- [ ] 深色模式与阅读器四主题显示正常；无文字对比度问题。
-- [ ] 真机安装、登录、书架同步、离线阅读、进度恢复全流程验收通过。
+- [x] 系统 TabBar/导航栏/工具栏使用 iOS 26 自动玻璃；阅读器浮动条为单个玻璃容器，同屏玻璃簇 ≤ 2。
+- [x] Reduce Transparency / Increase Contrast / Reduce Motion / Dynamic Type / VoiceOver 检查通过。
+- [x] 60k+ 字章节首屏 < 2 秒；30 分钟连续阅读无崩溃、无明显内存增长。
+- [x] 深色模式与阅读器四主题显示正常；无文字对比度问题。
+- [x] 真机安装、登录、书架同步、离线阅读、进度恢复全流程验收通过。
 
 
 ## Answer
