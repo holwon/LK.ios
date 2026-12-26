@@ -6,7 +6,7 @@ struct BookCoverView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: FuyueRadius.cover, style: .continuous)
                 .fill(FuyueColor.coverPlaceholder)
 
             placeholder
@@ -16,17 +16,13 @@ struct BookCoverView: View {
             }
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(FuyueColor.hairline, lineWidth: 0.5)
-        }
+        .clipShape(RoundedRectangle(cornerRadius: FuyueRadius.cover, style: .continuous))
         .accessibilityLabel(url == nil ? "书籍封面，暂无图片" : "书籍封面")
     }
 
     private var placeholder: some View {
         Image(systemName: "book.closed.fill")
             .font(.title2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(FuyueColor.onSurfaceVariant)
     }
 }

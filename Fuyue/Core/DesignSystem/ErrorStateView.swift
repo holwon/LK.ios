@@ -5,24 +5,26 @@ struct ErrorStateView: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: FuyueSpacing.md) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
 
             Text("加载失败")
-                .font(FuyueFont.sectionTitle)
+                .font(FuyueFont.headline)
+                .foregroundStyle(FuyueColor.onSurface)
 
             Text(message)
-                .font(.subheadline)
-                .foregroundStyle(FuyueColor.secondaryInk)
+                .font(FuyueFont.body)
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
                 .multilineTextAlignment(.center)
 
             Button("重试", action: retry)
-                .buttonStyle(.borderedProminent)
-                .tint(FuyueColor.accent)
+                .buttonStyle(FuyuePrimaryButtonStyle())
+                .fixedSize()
+                .padding(.top, FuyueSpacing.xs)
         }
-        .padding(32)
+        .padding(FuyueSpacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

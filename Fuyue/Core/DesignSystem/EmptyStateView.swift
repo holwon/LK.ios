@@ -6,20 +6,21 @@ struct EmptyStateView: View {
     var systemImage: String = "books.vertical"
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: FuyueSpacing.md) {
             Image(systemName: systemImage)
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
 
             Text(title)
-                .font(FuyueFont.sectionTitle)
+                .font(FuyueFont.headline)
+                .foregroundStyle(FuyueColor.onSurface)
 
             Text(message)
-                .font(.subheadline)
-                .foregroundStyle(FuyueColor.secondaryInk)
+                .font(FuyueFont.body)
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
                 .multilineTextAlignment(.center)
         }
-        .padding(32)
+        .padding(FuyueSpacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BookDetailViewModel
 
     init(bookID: Int) {
@@ -25,7 +26,7 @@ struct BookDetailView: View {
                 content
             }
         }
-        .background(FuyueColor.background)
+        .background(FuyueColor.surface)
         .navigationTitle("书籍详情")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -49,56 +50,61 @@ struct BookDetailView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: FuyueSpacing.xl) {
                 header
                 actionButtons
                 summarySection
                 alternateVersionsSection
                 catalogSection
             }
-            .padding(16)
+            .padding(.horizontal, FuyueSpacing.screenMargin)
+            .padding(.top, FuyueSpacing.lg)
+            .padding(.bottom, 96)
         }
         .accessibilityIdentifier("book-detail-screen")
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 16) {
+        VStack(alignment: .leading, spacing: FuyueSpacing.md) {
+            HStack(alignment: .top, spacing: FuyueSpacing.lg) {
                 BookCoverView(url: viewModel.book?.coverURL)
-                    .frame(width: 112)
-                    .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
+                    .frame(width: FuyueSize.detailCoverWidth)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                     Text(displayTitle)
-                        .font(FuyueFont.bookTitleLarge)
-                        .foregroundStyle(FuyueColor.ink)
+                        .font(FuyueFont.sectionTitle)
+                        .foregroundStyle(FuyueColor.onSurface)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(displayAuthor)
-                        .font(FuyueFont.author)
-                        .foregroundStyle(FuyueColor.secondaryInk)
+                        .font(FuyueFont.body)
+                        .foregroundStyle(FuyueColor.primary)
 
                     if let illustrator = viewModel.book?.illustratorName, !illustrator.isEmpty {
                         Text("插画：\(illustrator)")
-                            .font(.footnote)
-                            .foregroundStyle(FuyueColor.secondaryInk)
+                            .font(FuyueFont.caption)
+                            .foregroundStyle(FuyueColor.onSurfaceVariant)
                     }
+
+                    Text(metaLine)
+                        .font(FuyueFont.caption)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
 
                     if let rating = viewModel.book?.ratingScore {
-                        Label(String(format: "%.1f", rating), systemImage: "star.fill")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(FuyueColor.seal)
-                    }
-
-                    if viewModel.book?.isCompleted == true {
-                        Text("已完结")
-                            .font(.caption)
-                            .foregroundStyle(FuyueColor.secondaryInk)
+                        HStack(spacing: FuyueSpacing.xs) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(FuyueColor.star)
+                            Text(String(format: "%.1f", rating))
+                                .font(FuyueFont.captionMedium)
+                                .foregroundStyle(FuyueColor.onSurface)
+                                .monospacedDigit()
+                        }
                     }
                 }
             }
 
-            statsRow
             tagsView
         }
     }
@@ -107,37 +113,33 @@ struct BookDetailView: View {
     private var tagsView: some View {
         let tags = viewModel.book?.tags ?? []
         if !tags.isEmpty {
-            Text(tags.joined(separator: "  /  "))
-                .font(.footnote)
-                .foregroundStyle(FuyueColor.secondaryInk)
-                .lineLimit(2)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: FuyueSpacing.sm) {
+                    if viewModel.book?.isCompleted == true {
+                        tagLabel("已完结")
+                    }
+                    ForEach(tags, id: \.self) { tag in
+                        tagLabel(tag)
+                    }
+                }
+            }
         }
     }
 
-    private var statsRow: some View {
-        HStack(spacing: 10) {
-            statText(displayWordCount)
-            statDivider
-            statText("\(viewModel.book?.volumeCount ?? 0) 卷")
-            statDivider
-            statText("\(viewModel.book?.chapterCount ?? 0) 章")
-        }
-        .font(.footnote)
-        .foregroundStyle(FuyueColor.secondaryInk)
-    }
-
-    private var statDivider: some View {
-        Rectangle()
-            .fill(FuyueColor.hairline)
-            .frame(width: 1, height: 11)
-    }
-
-    private func statText(_ value: String) -> some View {
-        Text(value).monospacedDigit()
+    private func tagLabel(_ text: String) -> some View {
+        Text(text)
+            .font(FuyueFont.caption)
+            .foregroundStyle(FuyueColor.onSurface)
+            .padding(.horizontal, FuyueSpacing.md)
+            .frame(minHeight: 28)
+            .background(FuyueColor.surfaceContainer, in: Capsule())
     }
 
     private var actionButtons: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: FuyueSpacing.md))
+            : AnyLayout(HStackLayout(spacing: FuyueSpacing.md))
+        return layout {
             Button {
                 Task {
                     await viewModel.startReading(api: environment.api)
@@ -146,14 +148,13 @@ struct BookDetailView: View {
                 Group {
                     if viewModel.isPreparingReader {
                         ProgressView()
+                            .tint(FuyueColor.onPrimary)
                     } else {
                         Text(viewModel.primaryActionTitle)
                     }
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(FuyueColor.accent)
+            .buttonStyle(FuyuePrimaryButtonStyle())
             .disabled(viewModel.isPreparingReader)
             .accessibilityIdentifier("book-detail-start-reading")
 
@@ -166,13 +167,10 @@ struct BookDetailView: View {
                     )
                 }
             } label: {
-                Image(systemName: viewModel.inShelf ? "checkmark" : "plus")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 24, height: 24)
+                Text(viewModel.inShelf ? "移出书架" : "加入书架")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(FuyueOutlineButtonStyle())
             .disabled(viewModel.isUpdatingShelf)
-            .accessibilityLabel(viewModel.inShelf ? "已收藏" : "收藏")
             .accessibilityIdentifier("book-detail-shelf")
         }
     }
@@ -182,7 +180,8 @@ struct BookDetailView: View {
         if let summary = viewModel.book?.summary, !summary.isEmpty {
             section(title: "简介") {
                 Text(summary)
-                    .font(.body)
+                    .font(FuyueFont.body)
+                    .foregroundStyle(FuyueColor.onSurface)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -195,19 +194,20 @@ struct BookDetailView: View {
         if !versions.isEmpty {
             section(title: "其他版本") {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: FuyueSpacing.md) {
                         ForEach(versions) { version in
                             NavigationLink(value: BookRoute(bookID: version.id)) {
-                                VStack(alignment: .leading, spacing: 6) {
+                                VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                                     BookCoverView(url: version.coverURL)
                                         .frame(width: 88)
                                     Text(version.title.isEmpty ? "未命名版本" : version.title)
-                                        .font(.footnote)
+                                        .font(FuyueFont.caption)
+                                        .foregroundStyle(FuyueColor.onSurface)
                                         .lineLimit(2)
                                         .frame(width: 88, alignment: .leading)
                                     Text(version.authorName)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(FuyueFont.badge)
+                                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                                         .lineLimit(1)
                                         .frame(width: 88, alignment: .leading)
                                 }
@@ -224,24 +224,25 @@ struct BookDetailView: View {
     private var catalogSection: some View {
         section(title: "目录") {
             if let catalogErrorMessage = viewModel.catalogErrorMessage {
-                VStack(spacing: 10) {
+                VStack(spacing: FuyueSpacing.md) {
                     Text(catalogErrorMessage)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(FuyueFont.body)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                     Button("重试") {
                         Task {
                             await viewModel.retryCatalog(api: environment.api)
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(FuyueSecondaryButtonStyle())
+                    .fixedSize()
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .padding(.vertical, FuyueSpacing.md)
             } else if viewModel.sections.isEmpty {
                 Text("暂无目录")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 12)
+                    .font(FuyueFont.body)
+                    .foregroundStyle(FuyueColor.onSurfaceVariant)
+                    .padding(.vertical, FuyueSpacing.md)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(viewModel.sections.enumerated()), id: \.element.id) { index, section in
@@ -249,7 +250,9 @@ struct BookDetailView: View {
                         if viewModel.isExpanded(section.volumeID) {
                             chapterList(section: section, volumeIndex: index)
                         }
-                        Divider()
+                        Rectangle()
+                            .fill(FuyueColor.outlineVariant)
+                            .frame(height: 0.5)
                     }
                 }
             }
@@ -262,24 +265,26 @@ struct BookDetailView: View {
                 await viewModel.toggleVolume(section.volumeID, api: environment.api)
             }
         } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: FuyueSpacing.md) {
+                VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                     Text(section.title.isEmpty ? "第 \(index + 1) 卷" : section.title)
-                        .font(.system(.headline, design: .serif))
+                        .font(FuyueFont.headline)
+                        .foregroundStyle(FuyueColor.onSurface)
+                        .multilineTextAlignment(.leading)
                     Text("\(section.chapterCount) 章")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(FuyueFont.caption)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                 }
                 Spacer()
                 if section.isLoadingChapters {
                     ProgressView()
                 }
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(FuyueColor.onSurfaceVariant)
                     .rotationEffect(.degrees(viewModel.isExpanded(section.volumeID) ? 90 : 0))
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, FuyueSpacing.md)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -292,32 +297,32 @@ struct BookDetailView: View {
                 Button {
                     viewModel.openChapter(chapter)
                 } label: {
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .center, spacing: FuyueSpacing.sm) {
+                        VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                             Text(chapter.title.isEmpty ? "第 \(chapter.chapterNo) 章" : chapter.title)
-                                .font(FuyueFont.chapterTitle)
-                                .foregroundStyle(FuyueColor.ink)
+                                .font(FuyueFont.body)
+                                .foregroundStyle(FuyueColor.onSurface)
                                 .multilineTextAlignment(.leading)
-                            HStack(spacing: 8) {
+                            HStack(spacing: FuyueSpacing.sm) {
                                 Text("\(chapter.wordCount) 字")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(FuyueFont.badge)
+                                    .foregroundStyle(FuyueColor.onSurfaceVariant)
                                 if let lockLabel = chapter.access.lockLabel {
                                     Text(lockLabel)
-                                        .font(.caption2)
-                                        .foregroundStyle(FuyueColor.seal)
+                                        .font(FuyueFont.badge)
+                                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                                 }
                             }
                         }
                         Spacer()
                         if !chapter.access.isReadable {
                             Image(systemName: "lock.fill")
-                                .font(.caption)
-                                .foregroundStyle(FuyueColor.seal)
+                                .font(.system(size: 12))
+                                .foregroundStyle(FuyueColor.onSurfaceVariant)
                         }
                     }
-                    .padding(.leading, 12)
-                    .padding(.vertical, 10)
+                    .padding(.leading, FuyueSpacing.md)
+                    .padding(.vertical, FuyueSpacing.md)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -326,22 +331,23 @@ struct BookDetailView: View {
 
             if section.isLoadingChapters {
                 ProgressView()
-                    .padding(.vertical, 12)
+                    .padding(.vertical, FuyueSpacing.md)
             }
 
             if let errorMessage = section.errorMessage {
-                HStack(spacing: 8) {
+                HStack(spacing: FuyueSpacing.sm) {
                     Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(FuyueFont.caption)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                     Button("重试") {
                         Task {
                             await viewModel.retryChapters(volumeID: section.volumeID, api: environment.api)
                         }
                     }
-                    .font(.caption)
+                    .font(FuyueFont.captionMedium)
+                    .foregroundStyle(FuyueColor.primary)
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, FuyueSpacing.sm)
             }
 
             if section.nextChapterPage != nil {
@@ -350,27 +356,27 @@ struct BookDetailView: View {
                         await viewModel.loadMoreChapters(volumeID: section.volumeID, api: environment.api)
                     }
                 }
-                .font(.footnote)
-                .padding(.vertical, 10)
+                .font(FuyueFont.bodyMedium)
+                .foregroundStyle(FuyueColor.primary)
+                .padding(.vertical, FuyueSpacing.md)
             }
         }
-        .padding(.leading, 14)
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(FuyueColor.hairline)
+                .fill(FuyueColor.outlineVariant)
                 .frame(width: 1)
-                .padding(.vertical, 6)
+                .padding(.vertical, FuyueSpacing.sm)
         }
     }
 
     private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: FuyueSpacing.md) {
             Rectangle()
-                .fill(FuyueColor.hairline)
-                .frame(height: 1)
+                .fill(FuyueColor.outlineVariant)
+                .frame(height: 0.5)
             Text(title)
                 .font(FuyueFont.sectionTitle)
-                .foregroundStyle(FuyueColor.ink)
+                .foregroundStyle(FuyueColor.onSurface)
             content()
         }
     }
@@ -385,11 +391,12 @@ struct BookDetailView: View {
         return author.isEmpty ? "未知作者" : author
     }
 
-    private var displayWordCount: String {
-        let words = viewModel.book?.wordCount ?? 0
-        if words >= 10000 {
-            return String(format: "%.1f 万字", Double(words) / 10000)
-        }
-        return "\(words) 字"
+    private var metaLine: String {
+        let book = viewModel.book
+        let words = book?.wordCount ?? 0
+        let wordText = words >= 10000
+            ? String(format: "%.1f 万字", Double(words) / 10000)
+            : "\(words) 字"
+        return "\(wordText) · \(book?.volumeCount ?? 0) 卷 · \(book?.chapterCount ?? 0) 章"
     }
 }

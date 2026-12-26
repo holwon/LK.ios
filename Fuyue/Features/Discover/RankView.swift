@@ -9,40 +9,31 @@ struct RankView: View {
             sceneIndex
             content
         }
-        .background(FuyueColor.background)
+        .background(FuyueColor.surface)
         .navigationTitle("排行榜")
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.loadIfNeeded(api: environment.api)
         }
     }
 
     private var sceneIndex: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: FuyueSpacing.xl) {
             ForEach(RankScene.allCases, id: \.self) { scene in
-                let isSelected = viewModel.selectedScene == scene
-                Button {
+                UnderlineTab(
+                    title: scene.displayName,
+                    isSelected: viewModel.selectedScene == scene
+                ) {
                     Task {
                         await viewModel.select(scene, api: environment.api)
                     }
-                } label: {
-                    VStack(spacing: 7) {
-                        Text(scene.displayName)
-                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? FuyueColor.ink : FuyueColor.secondaryInk)
-                        Rectangle()
-                            .fill(isSelected ? FuyueColor.ink : Color.clear)
-                            .frame(height: 2)
-                    }
-                    .fixedSize()
                 }
-                .buttonStyle(.plain)
             }
             Spacer()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
+        .padding(.horizontal, FuyueSpacing.screenMargin)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(FuyueColor.hairline).frame(height: 1)
+            Rectangle().fill(FuyueColor.outlineVariant).frame(height: 0.5)
         }
     }
 
@@ -54,7 +45,7 @@ struct RankView: View {
             case .idle, .loading:
                 ScrollView {
                     SkeletonGrid()
-                        .padding(16)
+                        .padding(FuyueSpacing.screenMargin)
                 }
                 .refreshable {
                     await viewModel.refresh(api: environment.api)
@@ -91,28 +82,29 @@ struct RankView: View {
                         }
 
                         Rectangle()
-                            .fill(FuyueColor.hairline)
-                            .frame(height: 1)
-                            .padding(.leading, 20)
+                            .fill(FuyueColor.outlineVariant)
+                            .frame(height: 0.5)
+                            .padding(.leading, FuyueSpacing.screenMargin)
                     }
                 }
-                .padding(.vertical, 4)
 
                 if let message = state.errorMessage {
-                    VStack(spacing: 8) {
+                    VStack(spacing: FuyueSpacing.sm) {
                         Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(FuyueFont.caption)
+                            .foregroundStyle(FuyueColor.onSurfaceVariant)
                         Button("重试") {
                             Task {
                                 await viewModel.retry(api: environment.api)
                             }
                         }
+                        .font(FuyueFont.bodyMedium)
+                        .foregroundStyle(FuyueColor.primary)
                     }
-                    .padding(.vertical, 16)
+                    .padding(.vertical, FuyueSpacing.lg)
                 } else if state.hasNext {
                     ProgressView()
-                        .padding(.vertical, 20)
+                        .padding(.vertical, FuyueSpacing.xl)
                         .onAppear {
                             Task {
                                 await viewModel.loadNextPage(api: environment.api)
@@ -127,29 +119,31 @@ struct RankView: View {
     }
 
     private func rankRow(index: Int, book: Book) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: FuyueSpacing.md) {
             Text("\(index + 1)")
-                .font(FuyueFont.rankNumber)
-                .foregroundStyle(index < 3 ? FuyueColor.seal : FuyueColor.secondaryInk)
-                .frame(width: 40, alignment: .leading)
+                .font(.system(.headline).monospacedDigit())
+                .foregroundStyle(index < 3 ? FuyueColor.primary : FuyueColor.onSurfaceVariant)
+                .frame(width: 28, alignment: .leading)
 
             BookCoverView(url: book.coverURL)
-                .frame(width: 56)
+                .frame(width: FuyueSize.listCoverWidth)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                 Text(book.title.isEmpty ? "未命名书籍" : book.title)
-                    .font(FuyueFont.bookTitle)
+                    .font(FuyueFont.bodyMedium)
+                    .foregroundStyle(FuyueColor.onSurface)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 Text(book.authorName.isEmpty ? "未知作者" : book.authorName)
-                    .font(FuyueFont.author)
-                    .foregroundStyle(.secondary)
+                    .font(FuyueFont.caption)
+                    .foregroundStyle(FuyueColor.onSurfaceVariant)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, FuyueSpacing.screenMargin)
+        .padding(.vertical, FuyueSpacing.md)
         .contentShape(Rectangle())
     }
 }

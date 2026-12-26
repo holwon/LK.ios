@@ -403,15 +403,17 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 
 ## 设计系统
 
-设计方向：安静的书页感，不是通用卡片模板。参考 Google Play Books 的内容优先布局，用宋体标题建立文学气质，UI 控件保持系统无衬线。
+设计方向：Google Play Books 的布局与交互 + iOS 26 Liquid Glass 功能层。参考拆解与原型对比见 `.scratch/lk-ios-client/design-plan.md`。
 
-- 颜色：背景 `#F5F6F2`（浅）/ `#121311`（深）；墨色 `#1B1A17` / `#F3F0E8`；次要墨色 `#6B6A65` / `#A8A49A`；强调色 `#1A73E8`；印章红 `#B23A2A` 仅用于评分、排名与锁定标记；分隔线 `#E2DED4` / `#2E2F2C`。
-- 字体：标题用 `Songti SC`（宋体）承载书名、页面标题、分卷与排名；UI 与正文用系统无衬线（PingFang / SF）。标题使用 Dynamic Type 相对字号。
-- 封面 2:3，圆角 6，细描边；封面阴影只用于详情页主封面。网格间距 20，页面水平边距 20。
-- 发现页首本书是整页焦点（大封面 + 宋体书名 + 摘要），其余为安静网格；频道与筛选用文字索引/下划线，不用彩色胶囊堆叠。
-- 玻璃只用于 TabBar、导航栏、工具栏、阅读器浮动条、设置 sheet。内容层不用玻璃。
-- `GlassEffectContainer` 同屏最多 2 个玻璃簇。
-- 支持 Reduce Transparency / Increase Contrast / Reduce Motion / Dynamic Type / VoiceOver。
+- 颜色令牌（`FuyueColor`）：`primary` `#1A73E8` / `#8AB4F8`，`primaryContainer` `#E8F0FE` / `#1A3A5C`，`onPrimary`，`surface` `#FFFFFF` / `#121212`，`surfaceContainer` `#F1F3F4` / `#2A2A2A`，`onSurface` `#202124` / `#E8EAED`，`onSurfaceVariant` `#5F6368` / `#9AA0A6`，`outline` `#DADCE0` / `#3C4043`，`outlineVariant`，`star` `#F9AB00`，`error` `#D93025`。
+- 字号令牌（`FuyueFont`，系统文本样式，自动支持 Dynamic Type）：T1 `.largeTitle` bold 34（页面大标题）；T2 `.title2` semibold 22（分组标题/详情书名）；T3 `.headline` 17（按钮、列表主标题）；T4 `.subheadline` 15（封面卡片书名、正文）；T5 `.footnote` 13（作者、元数据、chips）；T6 `.caption2` medium 11（徽章、进度）。
+- 间距令牌（`FuyueSpacing`）：4 / 8 / 12 / 16 / 24；页面边距 16；网格列距 12、行距 20。
+- 圆角（`FuyueRadius`）：封面 4，卡片 12，按钮/胶囊/芯片为胶囊；尺寸（`FuyueSize`）：按钮高 48，chips 高 32，搜索胶囊高 48，触控目标 ≥44。
+- 按钮（`FuyueButtonStyles`）：主按钮 `FuyuePrimaryButtonStyle`（primary 填充胶囊，一屏最多一个）；次按钮 `FuyueSecondaryButtonStyle`（primaryContainer）或 `FuyueOutlineButtonStyle`（描边）；图标按钮 `FuyueIconButtonStyle`（48×48 圆形）。
+- 导航：TabBar 用系统 `TabView`（自动 Liquid Glass）；页面用 `.navigationTitle` + `.navigationBarTitleDisplayMode(.large/.inline)`；频道/榜单/书架分段用 `UnderlineTab`（选中 primary 文字 + 2pt primary 下划线）。
+- 内容网格：iPhone 竖屏 3 列 2:3 封面；无障碍大字号时降为 2 列。
+- 玻璃只用于功能层：系统 TabBar/导航栏/工具栏/sheet；阅读器顶部与底部浮动条各一个 `GlassEffectContainer`（同屏 ≤ 2 簇）。内容层（卡片、封面、列表、搜索胶囊、chips、详情按钮）一律不透明填充。
+- 支持 Reduce Transparency（玻璃回退不透明底色）、Increase Contrast（描边/边框）、Reduce Motion、Dynamic Type、VoiceOver。
 
 ## 导航
 

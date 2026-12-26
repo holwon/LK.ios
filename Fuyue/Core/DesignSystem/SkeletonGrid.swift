@@ -1,26 +1,27 @@
 import SwiftUI
 
 struct SkeletonGrid: View {
-    var columns: Int = 2
-    var rows: Int = 3
+    var columns: Int = 3
+    var rows: Int = 4
 
     private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 16), count: columns)
+        Array(repeating: GridItem(.flexible(), spacing: FuyueSpacing.gridColumn), count: columns)
     }
 
     var body: some View {
-        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 24) {
+        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: FuyueSpacing.gridRow) {
             ForEach(0..<(columns * rows), id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
+                    RoundedRectangle(cornerRadius: FuyueRadius.cover, style: .continuous)
                         .fill(FuyueColor.skeleton)
                         .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(FuyueColor.skeleton)
-                        .frame(height: 16)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .frame(height: 15)
+                        .padding(.top, FuyueSpacing.xs)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(FuyueColor.skeleton)
-                        .frame(width: 80, height: 12)
+                        .frame(width: 64, height: 12)
                 }
             }
         }

@@ -75,7 +75,7 @@ final class AccountLibraryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["书架还是空的"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["library.login"].exists)
 
-        app.segmentedControls.buttons["历史"].tap()
+        app.buttons["library-segment-history"].tap()
 
         XCTAssertTrue(app.staticTexts["还没有阅读记录"].waitForExistence(timeout: 5))
     }

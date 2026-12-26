@@ -395,7 +395,7 @@ struct ReaderView: View {
                         in: pagination.sliderRange,
                         step: 1
                     )
-                    .tint(FuyueColor.accent)
+                    .tint(FuyueColor.primary)
                     .disabled(pagination.pageCount <= 1)
                     .accessibilityLabel("阅读进度")
                     .accessibilityValue("第 \(pagination.currentPageIndex + 1) 页，共 \(max(pagination.pageCount, 1)) 页")
@@ -491,7 +491,7 @@ struct ReaderView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(FuyueColor.accent)
+                .tint(FuyueColor.primary)
                 .accessibilityIdentifier("reader-bottom-next")
             } else {
                 Text("已是最后一章")
@@ -530,7 +530,7 @@ struct ReaderView: View {
                 openBookPage()
             }
             .buttonStyle(.borderedProminent)
-            .tint(FuyueColor.accent)
+            .tint(FuyueColor.primary)
             .accessibilityIdentifier("reader-unlock-button")
         }
         .padding(32)

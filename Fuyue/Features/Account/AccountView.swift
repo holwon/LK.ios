@@ -94,7 +94,7 @@ struct AccountView: View {
                     showsLogin = true
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(FuyueColor.accent)
+                .tint(FuyueColor.primary)
                 .accessibilityIdentifier("account.login")
 
                 Text("游客状态下，书架与历史仅保存在本机。")

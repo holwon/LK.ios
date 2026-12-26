@@ -12,27 +12,24 @@ struct FilterChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: FuyueSpacing.xs) {
                 if isSelected, differentiateWithoutColor {
                     Image(systemName: "checkmark")
-                        .font(.caption2.weight(.bold))
+                        .font(.system(size: 11, weight: .bold))
                 }
                 Text(title)
-                    .font(.footnote.weight(.medium))
+                    .font(.system(.footnote).weight(.medium))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? FuyueColor.background : FuyueColor.ink)
+            .foregroundStyle(isSelected ? FuyueColor.onPrimary : FuyueColor.onSurface)
+            .padding(.horizontal, FuyueSpacing.md)
+            .frame(minHeight: FuyueSize.chipHeight)
             .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isSelected ? FuyueColor.ink : Color.clear)
+                Capsule().fill(isSelected ? FuyueColor.primary : FuyueColor.surfaceContainer)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(
-                        isSelected ? FuyueColor.ink : FuyueColor.hairline,
-                        lineWidth: contrast == .increased ? 1.5 : 1
-                    )
+                if contrast == .increased {
+                    Capsule().stroke(isSelected ? FuyueColor.primary : FuyueColor.onSurfaceVariant, lineWidth: 1)
+                }
             }
         }
         .buttonStyle(.plain)

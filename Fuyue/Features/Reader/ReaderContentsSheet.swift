@@ -82,7 +82,7 @@ struct ReaderContentsSheet: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "bookmark.fill")
                 .font(.footnote)
-                .foregroundStyle(FuyueColor.accent)
+                .foregroundStyle(FuyueColor.primary)
                 .padding(.top, 3)
 
             VStack(alignment: .leading, spacing: 4) {

@@ -2,18 +2,21 @@ import SwiftUI
 import UIKit
 
 enum FuyueColor {
-    static let accent = Color(red: 26.0 / 255.0, green: 115.0 / 255.0, blue: 232.0 / 255.0)
-    static let seal = Color(red: 178.0 / 255.0, green: 58.0 / 255.0, blue: 42.0 / 255.0)
+    static let primary = dynamic(light: 0x1A73E8, dark: 0x8AB4F8)
+    static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x202124)
+    static let primaryContainer = dynamic(light: 0xE8F0FE, dark: 0x1A3A5C)
 
-    static let background = dynamic(light: 0xF5F6F2, dark: 0x121311)
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x1B1C1A)
-    static let groupedBackground = dynamic(light: 0xECEEE8, dark: 0x232420)
-    static let ink = dynamic(light: 0x1B1A17, dark: 0xF3F0E8)
-    static let secondaryInk = dynamic(light: 0x6B6A65, dark: 0xA8A49A)
-    static let hairline = dynamic(light: 0xE2DED4, dark: 0x2E2F2C)
-    static let skeleton = dynamic(light: 0xE9E4D8, dark: 0x2A2B28)
-    static let coverPlaceholder = dynamic(light: 0xE7E2D8, dark: 0x2A2B28)
-    static let chipFill = dynamic(light: 0xEEEAE0, dark: 0x2A2B28)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x121212)
+    static let surfaceContainer = dynamic(light: 0xF1F3F4, dark: 0x2A2A2A)
+    static let onSurface = dynamic(light: 0x202124, dark: 0xE8EAED)
+    static let onSurfaceVariant = dynamic(light: 0x5F6368, dark: 0x9AA0A6)
+    static let outline = dynamic(light: 0xDADCE0, dark: 0x3C4043)
+    static let outlineVariant = dynamic(light: 0xE8EAED, dark: 0x2A2A2A)
+
+    static let star = dynamic(light: 0xF9AB00, dark: 0xFDD663)
+    static let error = dynamic(light: 0xD93025, dark: 0xF28B82)
+    static let skeleton = dynamic(light: 0xE8EAED, dark: 0x2A2A2A)
+    static let coverPlaceholder = dynamic(light: 0xF1F3F4, dark: 0x2A2A2A)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

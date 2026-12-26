@@ -11,3 +11,9 @@ ts	phase	decision	why	evidence	result
 2026-12-26T16:30:05Z	design	按 frontend-design 重做视觉系统：宋体标题、青灰纸底、印章红点缀、发现页焦点书、文字索引	避免通用 iOS 模板感，给阅读 App 一个文学身份	250d1ea; .audit/screenshots/design-final-discover.png; design-final-dark.png	screenshots reviewed
 2026-12-26T16:30:05Z	verify	最终全量验证：111 个单元测试 + 7 个 UI 测试全部通过	代码、阅读器、登录、书架、缓存、玻璃与无障碍都需在真实模拟器跑通	/tmp/fuyue-final2.log; /tmp/fuyue-final2.xcresult	TEST SUCCEEDED
 2026-12-26T16:30:05Z	close	把实施票 16-29 标记 resolved 并写入提交与验证摘要	本地 tracker 以 Status 行关闭工作	.scratch/lk-ios-client/issues/	done
+2026-12-26T17:49:41Z	redesign	丢弃未提交的宋体编辑风改动，从 d201169 重新按 Google Play Books 实际界面 + Liquid Glass 重做	用户否决编辑风设计，要求照 GPB 布局与交互做	git checkout -- .; .scratch/lk-ios-client/design-plan.md	reset to d201169
+2026-12-26T17:49:41Z	redesign	拆解 GPB、Apple Books、微信读书、起点读书真实截图与 Apple HIG / Material 字号，写设计计划	先有可测量的参考再定令牌，避免凭感觉排版	design-plan.md; /tmp/refs/*; hig-typography.md	plan written
+2026-12-26T17:49:41Z	redesign	用 SwiftUI 做 6 个原型（A/B/C 发现，D1/D2/D3 详情），在 iPhone 17e 截图打分	网格列数、封面尺寸、频道形态、详情按钮排列需要实测对比	.audit/screenshots/lab/*.png	A 24分, D2 25分 胜出
+2026-12-26T17:49:41Z	redesign	落地 6 色 + 6 级字号 + 4/8/12/16/24 间距令牌，重写发现/排行/搜索/详情/书架/我的/阅读器样式	所有页面只引用令牌，保证字号与间距一致	Fuyue/Core/DesignSystem/*; Fuyue/Features/*	build green
+2026-12-26T17:49:41Z	redesign	无障碍大字号下详情按钮改为纵向堆叠、网格降为 2 列；深色/浅色/AX 截图复核	此前 AX 大字号下按钮换行被裁切	.audit/screenshots/redesign/{,dark/,ax/}	reviewed
+2026-12-26T17:49:41Z	redesign	全量测试通过（111 单测 + 7 UI 测试）	设计改动不破坏既有功能与测试	/tmp/fuyue-redesign-final.log	TEST SUCCEEDED

@@ -4,34 +4,21 @@ struct LibraryView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel = LibraryViewModel()
     @State private var showsLogin = false
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 16),
-        GridItem(.flexible(), spacing: 16)
-    ]
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(.flexible(), spacing: FuyueSpacing.gridColumn),
+            count: dynamicTypeSize.isAccessibilitySize ? 2 : 3
+        )
+    }
 
     var body: some View {
         @Bindable var viewModel = viewModel
         VStack(spacing: 0) {
-            Text("书架")
-                .font(FuyueFont.pageTitle)
-                .foregroundStyle(FuyueColor.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
-
-            Picker("内容", selection: $viewModel.segment) {
-                ForEach(LibraryViewModel.Segment.allCases) { segment in
-                    Text(segment.rawValue).tag(segment)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .accessibilityIdentifier("library.segment")
+            segmentBar
 
             if sessionManager.state == .guest {
                 guestBanner
@@ -39,9 +26,9 @@ struct LibraryView: View {
 
             content
         }
-        .background(FuyueColor.background)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(FuyueColor.surface)
+        .navigationTitle("书架")
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if viewModel.segment == .shelf {
@@ -79,6 +66,25 @@ struct LibraryView: View {
             }
         } message: {
             Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    private var segmentBar: some View {
+        HStack(spacing: FuyueSpacing.xl) {
+            ForEach(LibraryViewModel.Segment.allCases) { segment in
+                UnderlineTab(
+                    title: segment.rawValue,
+                    isSelected: viewModel.segment == segment,
+                    accessibilityIdentifier: "library-segment-\(segment == .shelf ? "shelf" : "history")"
+                ) {
+                    viewModel.segment = segment
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, FuyueSpacing.screenMargin)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(FuyueColor.outlineVariant).frame(height: 0.5)
         }
     }
 
@@ -134,7 +140,7 @@ struct LibraryView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: FuyueSpacing.sm) {
                 ForEach(LibraryViewModel.ShelfFilter.allCases) { filter in
                     FilterChip(
                         title: filter.rawValue,
@@ -146,14 +152,14 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            .padding(.horizontal, FuyueSpacing.screenMargin)
+            .padding(.vertical, FuyueSpacing.md)
         }
     }
 
     private var shelfGrid: some View {
         ScrollView {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: FuyueSpacing.gridRow) {
                 ForEach(viewModel.filteredShelf) { record in
                     NavigationLink(value: BookRoute(bookID: record.bookID)) {
                         ShelfGridCell(record: record)
@@ -168,71 +174,79 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, FuyueSpacing.screenMargin)
+            .padding(.bottom, 96)
         }
     }
 
     private var shelfList: some View {
-        List {
-            ForEach(viewModel.filteredShelf) { record in
-                NavigationLink(value: BookRoute(bookID: record.bookID)) {
-                    ShelfRow(record: record)
-                }
-                .swipeActions(edge: .trailing) {
-                    Button("移出", role: .destructive) {
-                        Task {
-                            await removeFromShelf(record.bookID)
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(viewModel.filteredShelf) { record in
+                    NavigationLink(value: BookRoute(bookID: record.bookID)) {
+                        ShelfRow(record: record)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("移出书架", role: .destructive) {
+                            Task {
+                                await removeFromShelf(record.bookID)
+                            }
                         }
                     }
-                }
-                .contextMenu {
-                    Button("移出书架", role: .destructive) {
-                        Task {
-                            await removeFromShelf(record.bookID)
-                        }
-                    }
+                    .padding(.horizontal, FuyueSpacing.screenMargin)
+                    .padding(.vertical, FuyueSpacing.md)
+
+                    Rectangle()
+                        .fill(FuyueColor.outlineVariant)
+                        .frame(height: 0.5)
+                        .padding(.leading, FuyueSpacing.screenMargin + FuyueSize.listCoverWidth + FuyueSpacing.md)
                 }
             }
+            .padding(.bottom, 96)
         }
-        .listStyle(.plain)
     }
 
     private var historyList: some View {
-        List {
-            ForEach(viewModel.sortedHistory) { record in
-                NavigationLink(value: BookRoute(bookID: record.bookID)) {
-                    HistoryRow(record: record)
-                }
-                .swipeActions(edge: .trailing) {
-                    Button("删除", role: .destructive) {
-                        Task {
-                            await deleteHistory(record.bookID)
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(viewModel.sortedHistory) { record in
+                    NavigationLink(value: BookRoute(bookID: record.bookID)) {
+                        HistoryRow(record: record)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("删除历史", role: .destructive) {
+                            Task {
+                                await deleteHistory(record.bookID)
+                            }
                         }
                     }
-                }
-                .contextMenu {
-                    Button("删除历史", role: .destructive) {
-                        Task {
-                            await deleteHistory(record.bookID)
-                        }
-                    }
+                    .padding(.horizontal, FuyueSpacing.screenMargin)
+                    .padding(.vertical, FuyueSpacing.md)
+
+                    Rectangle()
+                        .fill(FuyueColor.outlineVariant)
+                        .frame(height: 0.5)
+                        .padding(.leading, FuyueSpacing.screenMargin + FuyueSize.listCoverWidth + FuyueSpacing.md)
                 }
             }
+            .padding(.bottom, 96)
         }
-        .listStyle(.plain)
     }
 
     private var guestBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                .foregroundStyle(.secondary)
+        HStack(spacing: FuyueSpacing.md) {
+            Image(systemName: "person.crop.circle")
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(sessionManager.notice ?? "游客模式")
-                    .font(.footnote.weight(.semibold))
+                    .font(FuyueFont.captionMedium)
+                    .foregroundStyle(FuyueColor.onSurface)
                 Text("登录后可同步书架与阅读历史")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(FuyueFont.caption)
+                    .foregroundStyle(FuyueColor.onSurfaceVariant)
             }
 
             Spacer()
@@ -240,29 +254,30 @@ struct LibraryView: View {
             Button("登录") {
                 showsLogin = true
             }
-            .font(.footnote)
+            .font(FuyueFont.captionMedium)
+            .foregroundStyle(FuyueColor.primary)
             .accessibilityIdentifier("library.login")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(uiColor: .secondarySystemBackground))
+        .padding(.horizontal, FuyueSpacing.screenMargin)
+        .padding(.vertical, FuyueSpacing.md)
+        .background(FuyueColor.surfaceContainer)
     }
 
     @ViewBuilder
     private var feedbackToast: some View {
         if let feedback = viewModel.feedback {
             Text(feedback)
-                .font(.footnote)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                .font(FuyueFont.caption)
+                .foregroundStyle(FuyueColor.onSurface)
+                .padding(.horizontal, FuyueSpacing.lg)
+                .padding(.vertical, FuyueSpacing.md)
+                .background(FuyueColor.surfaceContainer, in: Capsule())
                 .overlay {
                     if contrast == .increased {
-                        Capsule().stroke(.primary, lineWidth: 1)
+                        Capsule().stroke(FuyueColor.onSurface, lineWidth: 1)
                     }
                 }
-                .shadow(radius: 6, y: 2)
-                .padding(.bottom, 16)
+                .padding(.bottom, FuyueSpacing.xl)
                 .transition(.opacity)
         }
     }
@@ -312,24 +327,34 @@ private struct ShelfGridCell: View {
     let record: ShelfRecord
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            BookCoverView(url: record.coverURL)
+        VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
+            ZStack(alignment: .bottom) {
+                BookCoverView(url: record.coverURL)
+                if record.progressPercent > 0, !record.isFinished {
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(FuyueColor.primary)
+                            .frame(width: proxy.size.width * min(max(record.progressPercent, 0), 1))
+                    }
+                    .frame(height: 3)
+                    .background(FuyueColor.outlineVariant)
+                }
+            }
 
             Text(record.title.isEmpty ? "未命名书籍" : record.title)
-                .font(FuyueFont.bookTitle)
+                .font(FuyueFont.body)
+                .foregroundStyle(FuyueColor.onSurface)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, FuyueSpacing.xs)
 
             Text(record.authorName.isEmpty ? "未知作者" : record.authorName)
-                .font(FuyueFont.author)
-                .foregroundStyle(.secondary)
+                .font(FuyueFont.caption)
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
                 .lineLimit(1)
 
-            RecordBadges(record: record)
-
-            if record.progressPercent > 0, !record.isFinished {
-                ProgressView(value: min(max(record.progressPercent, 0), 1))
-                    .tint(FuyueColor.accent)
+            if record.isFinished || record.isCached {
+                RecordBadges(record: record)
             }
         }
         .accessibilityElement(children: .combine)
@@ -343,29 +368,29 @@ private struct ShelfRow: View {
     let record: ShelfRecord
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: FuyueSpacing.md) {
             BookCoverView(url: record.coverURL)
-                .frame(width: 52, height: 78)
+                .frame(width: FuyueSize.listCoverWidth)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                 Text(record.title.isEmpty ? "未命名书籍" : record.title)
-                    .font(FuyueFont.bookTitle)
-                    .lineLimit(1)
+                    .font(FuyueFont.bodyMedium)
+                    .foregroundStyle(FuyueColor.onSurface)
+                    .lineLimit(2)
                 Text(record.authorName.isEmpty ? "未知作者" : record.authorName)
-                    .font(FuyueFont.author)
-                    .foregroundStyle(.secondary)
+                    .font(FuyueFont.caption)
+                    .foregroundStyle(FuyueColor.onSurfaceVariant)
                     .lineLimit(1)
                 RecordBadges(record: record)
                 if record.progressPercent > 0, !record.isFinished {
                     Text("已读 \(Int(record.progressPercent * 100))%")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(FuyueFont.badge)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                 }
             }
 
             Spacer()
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.authorName.isEmpty ? "未知作者" : record.authorName)")
         .accessibilityValue(record.progressPercent > 0 ? "已读 \(Int(record.progressPercent * 100))%" : "")
@@ -377,33 +402,33 @@ private struct HistoryRow: View {
     let record: HistoryRecord
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: FuyueSpacing.md) {
             BookCoverView(url: record.coverURL)
-                .frame(width: 52, height: 78)
+                .frame(width: FuyueSize.listCoverWidth)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                 Text(record.title.isEmpty ? "未命名书籍" : record.title)
-                    .font(FuyueFont.bookTitle)
-                    .lineLimit(1)
+                    .font(FuyueFont.bodyMedium)
+                    .foregroundStyle(FuyueColor.onSurface)
+                    .lineLimit(2)
                 if !record.chapterTitle.isEmpty {
                     Text(record.chapterTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(FuyueFont.caption)
+                        .foregroundStyle(FuyueColor.onSurfaceVariant)
                         .lineLimit(1)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: FuyueSpacing.sm) {
                     Text(record.lastReadAt, format: .relative(presentation: .named))
                     if record.progressPercent > 0 {
                         Text("已读 \(Int(record.progressPercent * 100))%")
                     }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(FuyueFont.badge)
+                .foregroundStyle(FuyueColor.onSurfaceVariant)
             }
 
             Spacer()
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.chapterTitle)")
         .accessibilityValue(record.progressPercent > 0 ? "已读 \(Int(record.progressPercent * 100))%" : "")
@@ -415,24 +440,19 @@ private struct RecordBadges: View {
     let record: ShelfRecord
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: FuyueSpacing.sm) {
             if record.isFinished {
-                badge("已读", color: .green)
+                badge("已读", color: FuyueColor.onSurfaceVariant)
             }
             if record.isCached {
-                badge("已缓存", color: FuyueColor.accent)
+                badge("已缓存", color: FuyueColor.primary)
             }
         }
     }
 
     private func badge(_ title: String, color: Color) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 5, height: 5)
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(color)
-        }
+        Text(title)
+            .font(FuyueFont.badge)
+            .foregroundStyle(color)
     }
 }
