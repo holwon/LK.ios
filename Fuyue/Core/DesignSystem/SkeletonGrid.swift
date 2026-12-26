@@ -12,7 +12,7 @@ struct SkeletonGrid: View {
         LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 24) {
             ForEach(0..<(columns * rows), id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(FuyueColor.skeleton)
                         .aspectRatio(2.0 / 3.0, contentMode: .fit)
                     RoundedRectangle(cornerRadius: 4, style: .continuous)

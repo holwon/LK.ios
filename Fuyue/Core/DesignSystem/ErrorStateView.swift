@@ -11,11 +11,11 @@ struct ErrorStateView: View {
                 .foregroundStyle(.secondary)
 
             Text("加载失败")
-                .font(.headline)
+                .font(FuyueFont.sectionTitle)
 
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(FuyueColor.secondaryInk)
                 .multilineTextAlignment(.center)
 
             Button("重试", action: retry)

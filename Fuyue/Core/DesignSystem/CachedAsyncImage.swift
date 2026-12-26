@@ -17,10 +17,15 @@ struct CachedAsyncImage: View {
                     .aspectRatio(contentMode: contentMode)
             } else if isLoading {
                 ProgressView()
+            } else {
+                Color.clear
             }
         }
-        .task(id: url) {
-            await load()
+        .onAppear {
+            Task { await load() }
+        }
+        .onChange(of: url) { _, _ in
+            Task { await load() }
         }
     }
 

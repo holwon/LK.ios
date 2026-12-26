@@ -15,6 +15,14 @@ struct LibraryView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
         VStack(spacing: 0) {
+            Text("书架")
+                .font(FuyueFont.pageTitle)
+                .foregroundStyle(FuyueColor.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+
             Picker("内容", selection: $viewModel.segment) {
                 ForEach(LibraryViewModel.Segment.allCases) { segment in
                     Text(segment.rawValue).tag(segment)
@@ -32,7 +40,8 @@ struct LibraryView: View {
             content
         }
         .background(FuyueColor.background)
-        .navigationTitle("书架")
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if viewModel.segment == .shelf {
@@ -137,8 +146,8 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
         }
     }
 
@@ -417,11 +426,13 @@ private struct RecordBadges: View {
     }
 
     private func badge(_ title: String, color: Color) -> some View {
-        Text(title)
-            .font(.caption2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(color)
+        }
     }
 }

@@ -11,11 +11,13 @@ struct DiscoverView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            header
             channelBar
             content
         }
         .background(FuyueColor.background)
-        .navigationTitle("发现")
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
@@ -38,29 +40,54 @@ struct DiscoverView: View {
         }
     }
 
+    private var header: some View {
+        Text("发现")
+            .font(FuyueFont.pageTitle)
+            .foregroundStyle(FuyueColor.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private var channelBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 22) {
                 ForEach(HomeChannel.allCases, id: \.self) { channel in
                     channelButton(channel)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FuyueColor.hairline)
+                .frame(height: 1)
         }
     }
 
     private func channelButton(_ channel: HomeChannel) -> some View {
-        FilterChip(
-            title: channel.displayName,
-            isSelected: viewModel.selectedChannel == channel,
-            accessibilityLabel: "\(channel.displayName)频道",
-            accessibilityIdentifier: "channel-\(channel.rawValue)"
-        ) {
+        let isSelected = viewModel.selectedChannel == channel
+        return Button {
             Task {
                 await viewModel.select(channel, api: environment.api)
             }
+        } label: {
+            VStack(spacing: 7) {
+                Text(channel.displayName)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? FuyueColor.ink : FuyueColor.secondaryInk)
+                Rectangle()
+                    .fill(isSelected ? FuyueColor.ink : Color.clear)
+                    .frame(height: 2)
+            }
+            .fixedSize()
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(channel.displayName)频道")
+        .accessibilityIdentifier("channel-\(channel.rawValue)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -96,8 +123,24 @@ struct DiscoverView: View {
             }
         } else {
             ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
-                    ForEach(state.books) { book in
+                if let featured = state.books.first {
+                    NavigationLink(value: BookRoute(bookID: featured.id)) {
+                        FeaturedBookView(book: featured)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 18)
+                    .accessibilityIdentifier("discover-featured-\(featured.id)")
+
+                    Rectangle()
+                        .fill(FuyueColor.hairline)
+                        .frame(height: 1)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 18)
+                }
+
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 26) {
+                    ForEach(Array(state.books.dropFirst())) { book in
                         NavigationLink(value: BookRoute(bookID: book.id)) {
                             BookCardView(book: book)
                         }
@@ -112,7 +155,7 @@ struct DiscoverView: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(20)
 
                 if let message = state.errorMessage {
                     VStack(spacing: 8) {
@@ -140,5 +183,51 @@ struct DiscoverView: View {
                 await viewModel.refresh(api: environment.api)
             }
         }
+    }
+}
+
+private struct FeaturedBookView: View {
+    let book: Book
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            BookCoverView(url: book.coverURL)
+                .frame(width: 132)
+                .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(book.title.isEmpty ? "未命名书籍" : book.title)
+                    .font(FuyueFont.bookTitleLarge)
+                    .foregroundStyle(FuyueColor.ink)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(book.authorName.isEmpty ? "未知作者" : book.authorName)
+                    .font(FuyueFont.author)
+                    .foregroundStyle(FuyueColor.secondaryInk)
+                    .lineLimit(1)
+
+                if !book.summary.isEmpty {
+                    Text(book.summary)
+                        .font(.callout)
+                        .foregroundStyle(FuyueColor.secondaryInk)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Text("开始阅读")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FuyueColor.accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(book.title)，\(book.authorName)，开始阅读")
     }
 }

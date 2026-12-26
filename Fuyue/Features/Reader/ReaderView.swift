@@ -229,7 +229,7 @@ struct ReaderView: View {
                         .minimumScaleFactor(0.6)
                 }
                 Text(viewModel.chapterTitle.isEmpty ? "加载中…" : viewModel.chapterTitle)
-                    .font(.headline)
+                    .font(FuyueFont.chapterTitle)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .accessibilityIdentifier("reader-chapter-title")
@@ -509,7 +509,7 @@ struct ReaderView: View {
                 .foregroundStyle(.secondary)
 
             Text(viewModel.chapterTitle.isEmpty ? "本章暂不可阅读" : viewModel.chapterTitle)
-                .font(.title3.bold())
+                .font(FuyueFont.sectionTitle)
                 .multilineTextAlignment(.center)
 
             if let lockLabel = viewModel.access.lockLabel {

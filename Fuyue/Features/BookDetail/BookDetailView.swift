@@ -62,43 +62,44 @@ struct BookDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 16) {
-            BookCoverView(url: viewModel.book?.coverURL)
-                .frame(width: 112)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
+                BookCoverView(url: viewModel.book?.coverURL)
+                    .frame(width: 112)
+                    .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(displayTitle)
-                    .font(.title2.bold())
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(displayTitle)
+                        .font(FuyueFont.bookTitleLarge)
+                        .foregroundStyle(FuyueColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text(displayAuthor)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    Text(displayAuthor)
+                        .font(FuyueFont.author)
+                        .foregroundStyle(FuyueColor.secondaryInk)
 
-                if let illustrator = viewModel.book?.illustratorName, !illustrator.isEmpty {
-                    Text("插画：\(illustrator)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if let illustrator = viewModel.book?.illustratorName, !illustrator.isEmpty {
+                        Text("插画：\(illustrator)")
+                            .font(.footnote)
+                            .foregroundStyle(FuyueColor.secondaryInk)
+                    }
+
+                    if let rating = viewModel.book?.ratingScore {
+                        Label(String(format: "%.1f", rating), systemImage: "star.fill")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(FuyueColor.seal)
+                    }
+
+                    if viewModel.book?.isCompleted == true {
+                        Text("已完结")
+                            .font(.caption)
+                            .foregroundStyle(FuyueColor.secondaryInk)
+                    }
                 }
-
-                if let rating = viewModel.book?.ratingScore {
-                    Label(String(format: "%.1f", rating), systemImage: "star.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
-
-                Text(statsLine)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                if viewModel.book?.isCompleted == true {
-                    Text("已完结")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                tagsView
             }
+
+            statsRow
+            tagsView
         }
     }
 
@@ -106,16 +107,33 @@ struct BookDetailView: View {
     private var tagsView: some View {
         let tags = viewModel.book?.tags ?? []
         if !tags.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 6)], alignment: .leading, spacing: 6) {
-                ForEach(tags, id: \.self) { tag in
-                    Text(tag)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(FuyueColor.groupedBackground, in: Capsule())
-                }
-            }
+            Text(tags.joined(separator: "  /  "))
+                .font(.footnote)
+                .foregroundStyle(FuyueColor.secondaryInk)
+                .lineLimit(2)
         }
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 10) {
+            statText(displayWordCount)
+            statDivider
+            statText("\(viewModel.book?.volumeCount ?? 0) 卷")
+            statDivider
+            statText("\(viewModel.book?.chapterCount ?? 0) 章")
+        }
+        .font(.footnote)
+        .foregroundStyle(FuyueColor.secondaryInk)
+    }
+
+    private var statDivider: some View {
+        Rectangle()
+            .fill(FuyueColor.hairline)
+            .frame(width: 1, height: 11)
+    }
+
+    private func statText(_ value: String) -> some View {
+        Text(value).monospacedDigit()
     }
 
     private var actionButtons: some View {
@@ -148,10 +166,13 @@ struct BookDetailView: View {
                     )
                 }
             } label: {
-                Label(viewModel.inShelf ? "已在书架" : "加入书架", systemImage: viewModel.inShelf ? "checkmark" : "plus")
+                Image(systemName: viewModel.inShelf ? "checkmark" : "plus")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.bordered)
             .disabled(viewModel.isUpdatingShelf)
+            .accessibilityLabel(viewModel.inShelf ? "已收藏" : "收藏")
             .accessibilityIdentifier("book-detail-shelf")
         }
     }
@@ -244,7 +265,7 @@ struct BookDetailView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.title.isEmpty ? "第 \(index + 1) 卷" : section.title)
-                        .font(.headline)
+                        .font(.system(.headline, design: .serif))
                     Text("\(section.chapterCount) 章")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -274,8 +295,8 @@ struct BookDetailView: View {
                     HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(chapter.title.isEmpty ? "第 \(chapter.chapterNo) 章" : chapter.title)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
+                                .font(FuyueFont.chapterTitle)
+                                .foregroundStyle(FuyueColor.ink)
                                 .multilineTextAlignment(.leading)
                             HStack(spacing: 8) {
                                 Text("\(chapter.wordCount) 字")
@@ -284,7 +305,7 @@ struct BookDetailView: View {
                                 if let lockLabel = chapter.access.lockLabel {
                                     Text(lockLabel)
                                         .font(.caption2)
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(FuyueColor.seal)
                                 }
                             }
                         }
@@ -292,7 +313,7 @@ struct BookDetailView: View {
                         if !chapter.access.isReadable {
                             Image(systemName: "lock.fill")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(FuyueColor.seal)
                         }
                     }
                     .padding(.leading, 12)
@@ -333,14 +354,23 @@ struct BookDetailView: View {
                 .padding(.vertical, 10)
             }
         }
-        .padding(.leading, 4)
-        .background(FuyueColor.groupedBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.leading, 14)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(FuyueColor.hairline)
+                .frame(width: 1)
+                .padding(.vertical, 6)
+        }
     }
 
     private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            Rectangle()
+                .fill(FuyueColor.hairline)
+                .frame(height: 1)
             Text(title)
                 .font(FuyueFont.sectionTitle)
+                .foregroundStyle(FuyueColor.ink)
             content()
         }
     }
@@ -355,15 +385,11 @@ struct BookDetailView: View {
         return author.isEmpty ? "未知作者" : author
     }
 
-    private var statsLine: String {
-        let book = viewModel.book
-        let words = book?.wordCount ?? 0
-        let formattedWords: String
+    private var displayWordCount: String {
+        let words = viewModel.book?.wordCount ?? 0
         if words >= 10000 {
-            formattedWords = String(format: "%.1f 万字", Double(words) / 10000)
-        } else {
-            formattedWords = "\(words) 字"
+            return String(format: "%.1f 万字", Double(words) / 10000)
         }
-        return "\(formattedWords) · \(book?.volumeCount ?? 0) 卷 · \(book?.chapterCount ?? 0) 章"
+        return "\(words) 字"
     }
 }

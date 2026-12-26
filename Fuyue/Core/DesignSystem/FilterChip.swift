@@ -20,16 +20,19 @@ struct FilterChip: View {
                 Text(title)
                     .font(.footnote.weight(.medium))
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? .white : .primary)
+            .foregroundStyle(isSelected ? FuyueColor.background : FuyueColor.ink)
             .background(
-                Capsule().fill(isSelected ? FuyueColor.accent : Color(uiColor: .secondarySystemFill))
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isSelected ? FuyueColor.ink : Color.clear)
             )
             .overlay {
-                if contrast == .increased {
-                    Capsule().stroke(isSelected ? .primary : .secondary, lineWidth: isSelected ? 1.5 : 1)
-                }
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(
+                        isSelected ? FuyueColor.ink : FuyueColor.hairline,
+                        lineWidth: contrast == .increased ? 1.5 : 1
+                    )
             }
         }
         .buttonStyle(.plain)

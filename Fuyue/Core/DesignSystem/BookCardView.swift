@@ -4,7 +4,7 @@ struct BookCardView: View {
     let book: Book
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             BookCoverView(url: book.coverURL)
 
             Text(book.title.isEmpty ? "未命名书籍" : book.title)
@@ -14,7 +14,7 @@ struct BookCardView: View {
 
             Text(book.authorName.isEmpty ? "未知作者" : book.authorName)
                 .font(FuyueFont.author)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(FuyueColor.secondaryInk)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)

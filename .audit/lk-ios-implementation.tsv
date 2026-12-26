@@ -3,3 +3,8 @@ ts	phase	decision	why	evidence	result
 2026-12-26T13:28:05Z	design	先写 docs/agents/ios-architecture.md 锁定领域类型与 APIClient/ReaderLayoutEngine 两个 seam	所有 feature 共享同一套类型，先定数据形状可避免后续返工	docs/agents/ios-architecture.md	written
 2026-12-26T13:57:25Z	ticket16	完成步行骨架：三 Tab、发现热门真实 BFF、7 个单元测试与 1 个 UI 测试	先把 App 壳和网络边界跑通，后续票才有稳定基线	b606ec0; .audit/screenshots/ticket16-discover-3.png	build+test green
 2026-12-26T13:57:25Z	wave2	并行启动 17+18、19+21、20+26 三个 worktree agent	三组文件基本不重叠，可并行缩短关键路径	.audit/lk-ios-implementation.tsv	running
+2026-12-26T14:26:48Z	wave2	合并 17+18、19+21、20+26 到集成分支，解决 FakeAPIClient 冲突，全量单测通过	三个 worktree 的共享测试替身发生冲突，用统一 FakeAPIClient 收敛	d0df662; /tmp/fuyue-dd-merge	build+unit tests green
+2026-12-26T14:26:48Z	wave3	启动 ticket 22 阅读器分页 worktree	分页是阅读核心，必须独立做完再叠加设置/进度/书签	ticket/22-reader-pagination	running
+2026-12-26T15:42:25Z	wave3	合并 ticket 22/23/25/28 到集成分支，单测从 75 增至 111 项全部通过	阅读链路逐层叠加，每层都先构建+单测再进下一层	5131ce2; /tmp/fuyue-dd-28merge	build+unit tests green
+2026-12-26T15:42:25Z	icon	生成浮页 App 图标并启用 Asset Catalog	避免使用官方标识，同时给侧载 App 一个可识别图标	0473a67; Fuyue/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png	done
+2026-12-26T15:42:25Z	wave4	启动 ticket 29 Liquid Glass 与无障碍打磨	最后一票统一视觉与可访问性，避免各 feature 各自实现玻璃	ticket/29-glass-accessibility	running

@@ -12,11 +12,11 @@ struct EmptyStateView: View {
                 .foregroundStyle(.secondary)
 
             Text(title)
-                .font(.headline)
+                .font(FuyueFont.sectionTitle)
 
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(FuyueColor.secondaryInk)
                 .multilineTextAlignment(.center)
         }
         .padding(32)

@@ -41,47 +41,43 @@ struct SearchView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(FuyueColor.secondaryInk)
 
-            TextField("搜索书名、作者或标签", text: queryBinding)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($isSearchFocused)
-                .onSubmit {
-                    Task {
-                        await viewModel.submit(api: environment.api)
+                TextField("搜索书名、作者或标签", text: queryBinding)
+                    .font(.body)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($isSearchFocused)
+                    .onSubmit {
+                        Task {
+                            await viewModel.submit(api: environment.api)
+                        }
                     }
-                }
-                .accessibilityIdentifier("search-field")
+                    .accessibilityIdentifier("search-field")
 
-            if !viewModel.query.isEmpty {
-                Button {
-                    viewModel.query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                if !viewModel.query.isEmpty {
+                    Button {
+                        viewModel.query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(FuyueColor.secondaryInk)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("清除")
             }
+            .padding(.vertical, 12)
+
+            Rectangle()
+                .fill(isSearchFocused || contrast == .increased ? FuyueColor.ink : FuyueColor.hairline)
+                .frame(height: isSearchFocused || contrast == .increased ? 2 : 1)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemFill))
-        )
-        .overlay {
-            if contrast == .increased {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(.primary, lineWidth: 1)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 20)
         .onChange(of: viewModel.query) { _, _ in
             viewModel.queryChanged(api: environment.api)
         }

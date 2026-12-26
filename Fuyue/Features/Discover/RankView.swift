@@ -6,15 +6,7 @@ struct RankView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("榜单", selection: sceneBinding) {
-                ForEach(RankScene.allCases, id: \.self) { scene in
-                    Text(scene.displayName).tag(scene)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-
+            sceneIndex
             content
         }
         .background(FuyueColor.background)
@@ -24,15 +16,34 @@ struct RankView: View {
         }
     }
 
-    private var sceneBinding: Binding<RankScene> {
-        Binding(
-            get: { viewModel.selectedScene },
-            set: { scene in
-                Task {
-                    await viewModel.select(scene, api: environment.api)
+    private var sceneIndex: some View {
+        HStack(spacing: 24) {
+            ForEach(RankScene.allCases, id: \.self) { scene in
+                let isSelected = viewModel.selectedScene == scene
+                Button {
+                    Task {
+                        await viewModel.select(scene, api: environment.api)
+                    }
+                } label: {
+                    VStack(spacing: 7) {
+                        Text(scene.displayName)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? FuyueColor.ink : FuyueColor.secondaryInk)
+                        Rectangle()
+                            .fill(isSelected ? FuyueColor.ink : Color.clear)
+                            .frame(height: 2)
+                    }
+                    .fixedSize()
                 }
+                .buttonStyle(.plain)
             }
-        )
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(FuyueColor.hairline).frame(height: 1)
+        }
     }
 
     @ViewBuilder
@@ -79,8 +90,10 @@ struct RankView: View {
                             }
                         }
 
-                        Divider()
-                            .padding(.leading, 16)
+                        Rectangle()
+                            .fill(FuyueColor.hairline)
+                            .frame(height: 1)
+                            .padding(.leading, 20)
                     }
                 }
                 .padding(.vertical, 4)
@@ -116,9 +129,9 @@ struct RankView: View {
     private func rankRow(index: Int, book: Book) -> some View {
         HStack(spacing: 12) {
             Text("\(index + 1)")
-                .font(.title3.monospacedDigit().bold())
-                .foregroundStyle(index < 3 ? FuyueColor.accent : .secondary)
-                .frame(width: 34, alignment: .leading)
+                .font(FuyueFont.rankNumber)
+                .foregroundStyle(index < 3 ? FuyueColor.seal : FuyueColor.secondaryInk)
+                .frame(width: 40, alignment: .leading)
 
             BookCoverView(url: book.coverURL)
                 .frame(width: 56)
