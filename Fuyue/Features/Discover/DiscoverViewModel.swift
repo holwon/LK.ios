@@ -4,43 +4,110 @@ import Observation
 @MainActor
 @Observable
 final class DiscoverViewModel {
-    enum Phase: Equatable {
-        case idle
-        case loading
-        case loaded
-        case failed(String)
+    private(set) var selectedChannel: HomeChannel = .hot
+    private var channelStates: [HomeChannel: BookListState] = [:]
+    private let pageSize: Int
+
+    init(pageSize: Int = 20) {
+        self.pageSize = pageSize
     }
 
-    private(set) var phase: Phase = .idle
-    private(set) var books: [Book] = []
+    var state: BookListState {
+        channelStates[selectedChannel] ?? BookListState()
+    }
 
-    private let pageSize = 20
-    private var hasLoaded = false
+    var books: [Book] {
+        state.books
+    }
+
+    var phase: BookListState.Phase {
+        state.phase
+    }
+
+    var hasNext: Bool {
+        state.hasNext
+    }
 
     func loadIfNeeded(api: any APIClient) async {
-        guard !hasLoaded else {
+        guard state.phase == .idle else {
             return
         }
-        await load(api: api)
+        await loadFirstPage(api: api)
     }
 
-    func load(api: any APIClient) async {
-        phase = .loading
-        do {
-            let page = try await api.homeFeed(channel: .hot, page: 1, pageSize: pageSize)
-            books = page.books
-            hasLoaded = true
-            phase = .loaded
-        } catch APIError.cancelled {
+    func select(_ channel: HomeChannel, api: any APIClient) async {
+        guard channel != selectedChannel else {
             return
-        } catch let error as APIError {
-            phase = .failed(error.userMessage)
-        } catch {
-            phase = .failed("加载失败，请稍后重试")
         }
+        selectedChannel = channel
+        switch state.phase {
+        case .idle, .failed:
+            await loadFirstPage(api: api)
+        case .loading, .loaded:
+            break
+        }
+    }
+
+    func refresh(api: any APIClient) async {
+        await loadFirstPage(api: api)
     }
 
     func retry(api: any APIClient) async {
-        await load(api: api)
+        if state.books.isEmpty {
+            await loadFirstPage(api: api)
+        } else {
+            await loadNextPage(api: api)
+        }
+    }
+
+    func loadNextPage(api: any APIClient) async {
+        let channel = selectedChannel
+        var current = channelStates[channel] ?? BookListState()
+        guard !current.isLoading, current.hasNext, !current.books.isEmpty else {
+            return
+        }
+        current.startLoading()
+        channelStates[channel] = current
+        let pageNumber = current.nextPage
+
+        do {
+            let page = try await api.homeFeed(channel: channel, page: pageNumber, pageSize: pageSize)
+            var updated = channelStates[channel] ?? BookListState()
+            updated.apply(page, requestedPage: pageNumber)
+            channelStates[channel] = updated
+        } catch APIError.cancelled {
+            var updated = channelStates[channel] ?? BookListState()
+            updated.cancelLoading()
+            channelStates[channel] = updated
+        } catch {
+            var updated = channelStates[channel] ?? BookListState()
+            updated.fail(userMessage(for: error))
+            channelStates[channel] = updated
+        }
+    }
+
+    private func loadFirstPage(api: any APIClient) async {
+        let channel = selectedChannel
+        var current = channelStates[channel] ?? BookListState()
+        guard !current.isLoading else {
+            return
+        }
+        current.startLoading()
+        channelStates[channel] = current
+
+        do {
+            let page = try await api.homeFeed(channel: channel, page: 1, pageSize: pageSize)
+            var updated = channelStates[channel] ?? BookListState()
+            updated.replace(with: page, requestedPage: 1)
+            channelStates[channel] = updated
+        } catch APIError.cancelled {
+            var updated = channelStates[channel] ?? BookListState()
+            updated.cancelLoading()
+            channelStates[channel] = updated
+        } catch {
+            var updated = channelStates[channel] ?? BookListState()
+            updated.fail(userMessage(for: error))
+            channelStates[channel] = updated
+        }
     }
 }
