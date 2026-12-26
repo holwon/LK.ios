@@ -1,0 +1,375 @@
+import Foundation
+
+enum WorkType: Hashable, Sendable {
+    case lightnovel
+    case original
+    case fanfic
+    case epub
+    case unknown(String)
+}
+
+struct Book: Identifiable, Hashable, Sendable {
+    let id: Int
+    let title: String
+    let authorName: String
+    let illustratorName: String?
+    let coverURL: URL?
+    let bannerURL: URL?
+    let summary: String
+    let wordCount: Int
+    let volumeCount: Int
+    let chapterCount: Int
+    let defaultVolumeID: Int?
+    let defaultChapterID: Int?
+    let workType: WorkType
+    let ratingScore: Double?
+    let tags: [String]
+    let alternateVersions: [Book]
+    let volumes: [Volume]
+    let isCompleted: Bool?
+
+    init(
+        id: Int,
+        title: String,
+        authorName: String,
+        illustratorName: String? = nil,
+        coverURL: URL? = nil,
+        bannerURL: URL? = nil,
+        summary: String = "",
+        wordCount: Int = 0,
+        volumeCount: Int = 0,
+        chapterCount: Int = 0,
+        defaultVolumeID: Int? = nil,
+        defaultChapterID: Int? = nil,
+        workType: WorkType = .unknown(""),
+        ratingScore: Double? = nil,
+        tags: [String] = [],
+        alternateVersions: [Book] = [],
+        volumes: [Volume] = [],
+        isCompleted: Bool? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.authorName = authorName
+        self.illustratorName = illustratorName
+        self.coverURL = coverURL
+        self.bannerURL = bannerURL
+        self.summary = summary
+        self.wordCount = wordCount
+        self.volumeCount = volumeCount
+        self.chapterCount = chapterCount
+        self.defaultVolumeID = defaultVolumeID
+        self.defaultChapterID = defaultChapterID
+        self.workType = workType
+        self.ratingScore = ratingScore
+        self.tags = tags
+        self.alternateVersions = alternateVersions
+        self.volumes = volumes
+        self.isCompleted = isCompleted
+    }
+}
+
+struct Volume: Identifiable, Hashable, Sendable {
+    let id: Int
+    let title: String
+    let chapterCount: Int
+    let chapters: [ChapterSummary]
+
+    init(id: Int, title: String, chapterCount: Int = 0, chapters: [ChapterSummary] = []) {
+        self.id = id
+        self.title = title
+        self.chapterCount = chapterCount
+        self.chapters = chapters
+    }
+}
+
+enum ChapterAccess: Hashable, Sendable {
+    case publicAccess
+    case braveRequired
+    case coin(price: Int, unlocked: Bool)
+    case unknown(String)
+
+    var isReadable: Bool {
+        switch self {
+        case .publicAccess:
+            true
+        case .coin(_, let unlocked):
+            unlocked
+        case .braveRequired, .unknown:
+            false
+        }
+    }
+
+    var lockLabel: String? {
+        switch self {
+        case .publicAccess, .unknown:
+            nil
+        case .braveRequired:
+            "勇者题"
+        case .coin(let price, _):
+            "\(price) 轻币"
+        }
+    }
+}
+
+struct ChapterSummary: Identifiable, Hashable, Sendable {
+    let id: Int
+    let bookID: Int
+    let volumeID: Int
+    let title: String
+    let chapterNo: Int
+    let wordCount: Int
+    let access: ChapterAccess
+
+    init(
+        id: Int,
+        bookID: Int,
+        volumeID: Int,
+        title: String,
+        chapterNo: Int = 0,
+        wordCount: Int = 0,
+        access: ChapterAccess = .unknown("")
+    ) {
+        self.id = id
+        self.bookID = bookID
+        self.volumeID = volumeID
+        self.title = title
+        self.chapterNo = chapterNo
+        self.wordCount = wordCount
+        self.access = access
+    }
+}
+
+struct ChapterDetail: Identifiable, Hashable, Sendable {
+    let id: Int
+    let bookID: Int
+    let volumeID: Int
+    let title: String
+    let chapterNo: Int
+    let access: ChapterAccess
+    let wordCount: Int
+    let body: ChapterBody
+    let previousChapterID: Int?
+    let nextChapterID: Int?
+}
+
+struct ChapterBody: Hashable, Sendable {
+    let bodyVersion: Int
+    let charCount: Int
+    let bodyText: String
+    let bodyHTML: String
+    let readingAnchor: ReadingAnchor?
+    let paragraphs: [RawParagraph]
+}
+
+struct RawParagraph: Hashable, Sendable {
+    let number: Int
+    let blockType: String
+    let text: String
+    let firstLineIndent: Int
+}
+
+struct ReadingAnchor: Hashable, Sendable {
+    let coordinateVersion: String
+    let bodyVersion: Int
+    let text: String
+    let textSha256: String
+    let charCount: Int
+}
+
+struct ChapterDocument: Identifiable, Hashable, Sendable {
+    let id: Int
+    let bookID: Int
+    let volumeID: Int
+    let title: String
+    let chapterNo: Int
+    let bodyVersion: Int
+    let blocks: [ReaderBlock]
+    let anchor: ReadingAnchor?
+    let anchorQuality: AnchorQuality
+
+    enum AnchorQuality: Hashable, Sendable {
+        case exact
+        case paragraphOnly
+        case none
+    }
+}
+
+enum ReaderBlock: Hashable, Sendable {
+    case paragraph(ParagraphBlock)
+    case image(ImageBlock)
+}
+
+struct ParagraphBlock: Hashable, Sendable {
+    let number: Int
+    let text: String
+    let indentEm: Int
+    let spacingBefore: Double
+    let spacingAfter: Double
+    let anchorRange: Range<Int>?
+}
+
+struct ImageBlock: Hashable, Sendable {
+    let assetID: Int
+    let sourceURL: URL
+    let aspectRatio: Double
+    let anchorOffset: Int?
+}
+
+enum ReaderTheme: String, Codable, CaseIterable, Sendable {
+    case white, paper, gray, dark
+}
+
+enum ReaderWidth: String, Codable, CaseIterable, Sendable {
+    case narrow, standard, wide
+}
+
+struct ReaderSettings: Codable, Hashable, Sendable {
+    var fontSize: Double
+    var lineHeight: Double
+    var theme: ReaderTheme
+    var contentWidth: ReaderWidth
+    var traditionalChinese: Bool
+
+    init(
+        fontSize: Double = 18,
+        lineHeight: Double = 2.0,
+        theme: ReaderTheme = .white,
+        contentWidth: ReaderWidth = .standard,
+        traditionalChinese: Bool = false
+    ) {
+        self.fontSize = fontSize
+        self.lineHeight = lineHeight
+        self.theme = theme
+        self.contentWidth = contentWidth
+        self.traditionalChinese = traditionalChinese
+    }
+}
+
+struct ReadingProgress: Codable, Hashable, Sendable {
+    let bookID: Int
+    let chapterID: Int
+    let volumeID: Int
+    let coordinateVersion: String
+    let bodyVersion: Int
+    let textSha256: String
+    let absoluteTextOffset: Int
+    let progressPercent: Double
+    let anchorAvailable: Bool
+    let updatedAt: Date
+}
+
+struct Bookmark: Identifiable, Codable, Hashable, Sendable {
+    let id: UUID
+    let bookID: Int
+    let chapterID: Int
+    let chapterTitle: String
+    let volumeTitle: String
+    let absoluteTextOffset: Int
+    let progressPercent: Double
+    let createdAt: Date
+}
+
+struct UserProfile: Hashable, Sendable {
+    let uid: Int
+    let nickname: String
+    let avatarURL: URL?
+    let coinBalance: Int?
+}
+
+struct Session: Hashable, Sendable {
+    let uid: Int
+    let securityKey: String
+    let profile: UserProfile
+}
+
+struct ShelfRecord: Identifiable, Codable, Hashable, Sendable {
+    var id: Int { bookID }
+    let bookID: Int
+    let title: String
+    let authorName: String
+    let coverURL: URL?
+    var addedAt: Date
+    var lastReadAt: Date?
+    var progressPercent: Double
+    var isFinished: Bool
+    var isCached: Bool
+}
+
+struct HistoryRecord: Identifiable, Codable, Hashable, Sendable {
+    var id: Int { bookID }
+    let bookID: Int
+    let title: String
+    let authorName: String
+    let coverURL: URL?
+    let chapterID: Int
+    let chapterTitle: String
+    var lastReadAt: Date
+    var progressPercent: Double
+}
+
+struct BookPage: Sendable {
+    let books: [Book]
+    let page: Int
+    let pageSize: Int
+    let hasNext: Bool
+    let total: Int?
+}
+
+struct VolumePage: Sendable {
+    let volumes: [Volume]
+    let hasNext: Bool
+}
+
+struct ChapterPage: Sendable {
+    let chapters: [ChapterSummary]
+    let hasNext: Bool
+}
+
+struct SearchTaxonomy: Hashable, Sendable {
+    let channels: [TaxonomyItem]
+    let tags: [TaxonomyItem]
+}
+
+struct TaxonomyItem: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+}
+
+struct ReaderBootstrap: Hashable, Sendable {
+    let bookID: Int
+    let defaultChapterID: Int?
+    let defaultVolumeID: Int?
+    let inShelf: Bool
+    let lastChapterID: Int?
+    let lastProgressPercent: Double?
+}
+
+struct LibraryState: Hashable, Sendable {
+    let inShelf: Bool
+    let lastChapterID: Int?
+    let lastProgressPercent: Double?
+}
+
+struct ReaderLine: Hashable, Sendable {
+    let text: String
+    let anchorRange: Range<Int>
+}
+
+struct ReaderPageImage: Identifiable, Hashable, Sendable {
+    let assetID: Int
+    let sourceURL: URL
+    let aspectRatio: Double
+    let anchorOffset: Int?
+
+    var id: Int { assetID }
+}
+
+struct ReaderPage: Identifiable, Hashable, Sendable {
+    var id: Int { index }
+    let index: Int
+    let lines: [ReaderLine]
+    let images: [ReaderPageImage]
+    let anchorRange: Range<Int>
+    let text: String
+}

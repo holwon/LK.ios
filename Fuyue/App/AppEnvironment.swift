@@ -1,0 +1,71 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class AppEnvironment {
+    let api: any APIClient
+    let sessionStore: SessionStore
+    let libraryStore: LibraryStore
+    let progressStore: ProgressStore
+    let bookmarkStore: BookmarkStore
+    let settingsStore: ReaderSettingsStore
+    let searchHistoryStore: SearchHistoryStore
+    let chapterCache: ChapterCache
+    let imageCache: ImageCache
+
+    var session: Session? {
+        sessionStore.session
+    }
+
+    var isGuest: Bool {
+        session == nil
+    }
+
+    init(
+        api: any APIClient,
+        sessionStore: SessionStore,
+        libraryStore: LibraryStore,
+        progressStore: ProgressStore,
+        bookmarkStore: BookmarkStore,
+        settingsStore: ReaderSettingsStore,
+        searchHistoryStore: SearchHistoryStore,
+        chapterCache: ChapterCache,
+        imageCache: ImageCache
+    ) {
+        self.api = api
+        self.sessionStore = sessionStore
+        self.libraryStore = libraryStore
+        self.progressStore = progressStore
+        self.bookmarkStore = bookmarkStore
+        self.settingsStore = settingsStore
+        self.searchHistoryStore = searchHistoryStore
+        self.chapterCache = chapterCache
+        self.imageCache = imageCache
+    }
+
+    static func live() -> AppEnvironment {
+        let sessionStore = SessionStore()
+        let scope = sessionStore.session.map { String($0.uid) } ?? "guest"
+        return make(sessionStore: sessionStore, scope: scope)
+    }
+
+    static func preview() -> AppEnvironment {
+        let sessionStore = SessionStore(keychain: PreviewKeychainStore())
+        return make(sessionStore: sessionStore, scope: "guest")
+    }
+
+    private static func make(sessionStore: SessionStore, scope: String) -> AppEnvironment {
+        AppEnvironment(
+            api: BFFAPIClient(sessionProvider: sessionStore),
+            sessionStore: sessionStore,
+            libraryStore: LibraryStore(scope: scope),
+            progressStore: ProgressStore(scope: scope),
+            bookmarkStore: BookmarkStore(scope: scope),
+            settingsStore: ReaderSettingsStore(scope: scope),
+            searchHistoryStore: SearchHistoryStore(scope: scope),
+            chapterCache: ChapterCache(scope: scope),
+            imageCache: ImageCache(scope: scope)
+        )
+    }
+}

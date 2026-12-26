@@ -1,0 +1,91 @@
+import Foundation
+
+protocol APIClient: Sendable {
+    func homeFeed(channel: HomeChannel, page: Int, pageSize: Int) async throws -> BookPage
+    func rankList(scene: RankScene, page: Int, pageSize: Int) async throws -> BookPage
+    func search(query: String, page: Int, pageSize: Int, channelCode: String?, primaryTag: String?) async throws -> BookPage
+    func searchTaxonomy() async throws -> SearchTaxonomy
+    func bookDetail(bookID: Int) async throws -> Book
+    func bookVolumes(bookID: Int, page: Int, pageSize: Int) async throws -> VolumePage
+    func volumeChapters(volumeID: Int, page: Int, pageSize: Int) async throws -> ChapterPage
+    func chapterDetail(bookID: Int, chapterID: Int) async throws -> ChapterDetail
+    func chapterParagraphs(bookID: Int, chapterID: Int) async throws -> ChapterDocument
+    func readerBootstrap(bookID: Int) async throws -> ReaderBootstrap
+    func bookLibraryState(bookID: Int) async throws -> LibraryState
+    func login(username: String, password: String) async throws -> Session
+    func restoreSession(securityKey: String) async throws -> Session?
+    func logout(securityKey: String) async throws
+    func bookshelf(page: Int, pageSize: Int) async throws -> BookPage
+    func history(page: Int, pageSize: Int) async throws -> BookPage
+    func toggleShelf(bookID: Int, add: Bool) async throws
+    func saveHistory(_ progress: ReadingProgress) async throws
+    func deleteHistory(bookID: Int) async throws
+    func readerSettings() async throws -> ReaderSettings?
+    func saveReaderSettings(_ settings: ReaderSettings) async throws
+}
+
+protocol SessionProviding: Sendable {
+    func securityKey() async -> String?
+}
+
+struct StaticSessionProvider: SessionProviding {
+    let key: String?
+
+    init(key: String?) {
+        self.key = key
+    }
+
+    func securityKey() async -> String? {
+        key
+    }
+}
+
+enum HomeChannel: String, CaseIterable, Sendable {
+    case hot
+    case recentUpdates
+    case original
+    case fanfic
+    case epub
+    case lightnovel
+
+    var displayName: String {
+        switch self {
+        case .hot: "热门"
+        case .recentUpdates: "最近更新"
+        case .original: "原创"
+        case .fanfic: "同人"
+        case .epub: "EPUB"
+        case .lightnovel: "轻小说"
+        }
+    }
+
+    var pageBase: Int {
+        switch self {
+        case .recentUpdates, .lightnovel: 0
+        case .hot, .original, .fanfic, .epub: 1
+        }
+    }
+
+    var path: String {
+        switch self {
+        case .hot: "/api/bff/home-feed-v1"
+        case .recentUpdates: "/api/bff/home-recent-updates-feed-v1"
+        case .original: "/api/bff/home-original-feed-v1"
+        case .fanfic: "/api/bff/home-fanfic-feed-v1"
+        case .epub: "/api/bff/home-epub-feed-v1"
+        case .lightnovel: "/api/bff/home-lightnovel-feed-v1"
+        }
+    }
+}
+
+enum RankScene: String, CaseIterable, Sendable {
+    case weeklyHot = "weekly_hot"
+    case dailyFresh = "daily_fresh"
+
+    var displayName: String {
+        switch self {
+        case .weeklyHot: "周榜"
+        case .dailyFresh: "日榜"
+        }
+    }
+}
