@@ -79,6 +79,16 @@ final class ReaderViewModel {
         detail?.title ?? ""
     }
 
+    var currentVolumeID: Int? {
+        if let volumeID = document?.volumeID, volumeID > 0 {
+            return volumeID
+        }
+        if phase == .locked, let volumeID = detail?.volumeID, volumeID > 0 {
+            return volumeID
+        }
+        return nil
+    }
+
     var access: ChapterAccess {
         detail?.access ?? .unknown("")
     }
