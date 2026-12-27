@@ -1,6 +1,6 @@
-name: Fuyue
+name: LKS
 options:
-  bundleIdPrefix: app.fuyue
+  bundleIdPrefix: app.lks
   deploymentTarget:
     iOS: "26.0"
   developmentLanguage: zh-Hans
@@ -18,19 +18,19 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 targets:
-  Fuyue:
+  LKS:
     type: application
     platform: iOS
     sources:
-      - path: Fuyue
+      - path: LKS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.fuyue.reader
-        PRODUCT_NAME: Fuyue
+        PRODUCT_BUNDLE_IDENTIFIER: app.lks.reader
+        PRODUCT_NAME: LKS
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: 浮页
+        INFOPLIST_KEY_CFBundleDisplayName: LKS
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "保存封面图片到相册"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -38,45 +38,45 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
-  FuyueTests:
+  LKSTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: FuyueTests
+      - path: LKSTests
     dependencies:
-      - target: Fuyue
+      - target: LKS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.fuyue.reader.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.lks.reader.tests
         GENERATE_INFOPLIST_FILE: YES
 
-  FuyueUITests:
+  LKSUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - path: FuyueUITests
+      - path: LKSUITests
     dependencies:
-      - target: Fuyue
+      - target: LKS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.fuyue.reader.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: app.lks.reader.uitests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: Fuyue
+        TEST_TARGET_NAME: LKS
 
 schemes:
-  Fuyue:
+  LKS:
     build:
       targets:
-        Fuyue: all
-        FuyueTests: [test]
-        FuyueUITests: [test]
+        LKS: all
+        LKSTests: [test]
+        LKSUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - name: FuyueTests
-        - name: FuyueUITests
+        - name: LKSTests
+        - name: LKSUITests
     profile:
       config: Release
     analyze:

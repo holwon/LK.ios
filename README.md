@@ -1,6 +1,6 @@
-# 浮页
+# LKS
 
-轻之国度（lightnovel.fun）的非官方 iOS 阅读客户端。Swift + SwiftUI，iOS 26+，Liquid Glass，交互参考 Google Play Books。数据来自站点公开 Web BFF 接口。
+轻之国度（lightnovel.fun）的非官方 iOS 阅读客户端，LKS 即 LK 的 iOS 端。Swift + SwiftUI，iOS 26+，Liquid Glass，交互参考 Google Play Books。数据来自站点公开 Web BFF 接口。
 
 ## 定位
 
@@ -12,7 +12,7 @@
 
 ```bash
 xcodegen generate
-open Fuyue.xcodeproj
+open LKS.xcodeproj
 ```
 
 命令行验证：
@@ -47,11 +47,11 @@ RUN_UI_TESTS=1 ./scripts/verify.sh
 ## 目录
 
 ```text
-Fuyue/App             入口与组合根
-Fuyue/Core            领域、网络、持久化、设计系统、阅读引擎
-Fuyue/Features        发现、搜索、详情、阅读器、书架、我的、登录
-FuyueTests            单元测试
-FuyueUITests          UI 测试
+LKS/App             入口与组合根
+LKS/Core            领域、网络、持久化、设计系统、阅读引擎
+LKS/Features        发现、搜索、详情、阅读器、书架、我的、登录
+LKSTests            单元测试
+LKSUITests          UI 测试
 scripts               构建与截图脚本
 .scratch/lk-ios-client  spec、票与研究
 ```

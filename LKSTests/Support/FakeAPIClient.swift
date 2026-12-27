@@ -1,0 +1,393 @@
+import Foundation
+@testable import LKS
+
+final class FakeAPIClient: APIClient, @unchecked Sendable {
+    enum HomeFeedResponse {
+        case success(BookPage)
+        case failure(any Error)
+    }
+
+    typealias Response = HomeFeedResponse
+
+    struct HomeFeedCall: Equatable {
+        let channel: HomeChannel
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct RankCall: Equatable {
+        let scene: RankScene
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct SearchCall: Equatable {
+        let query: String
+        let page: Int
+        let pageSize: Int
+        let channelCode: String?
+        let primaryTag: String?
+    }
+
+    struct LoginCall: Equatable {
+        let username: String
+        let password: String
+    }
+
+    struct ShelfCall: Equatable {
+        let bookID: Int
+        let add: Bool
+    }
+
+    enum BookDetailResponse {
+        case success(Book)
+        case failure(any Error)
+    }
+
+    enum BookVolumesResponse {
+        case success(VolumePage)
+        case failure(any Error)
+    }
+
+    enum VolumeChaptersResponse {
+        case success(ChapterPage)
+        case failure(any Error)
+    }
+
+    enum ReaderBootstrapResponse {
+        case success(ReaderBootstrap)
+        case failure(any Error)
+    }
+
+    enum ChapterDetailResponse {
+        case success(ChapterDetail)
+        case failure(any Error)
+    }
+
+    enum ChapterParagraphsResponse {
+        case success(ChapterDocument)
+        case failure(any Error)
+    }
+
+    enum ToggleShelfResponse {
+        case success
+        case failure(any Error)
+    }
+
+    var homeFeedResponses: [HomeFeedResponse] = []
+    private(set) var homeFeedCalls: [HomeFeedCall] = []
+
+    var rankResponses: [HomeFeedResponse] = []
+    private(set) var rankCalls: [RankCall] = []
+
+    var searchResponses: [HomeFeedResponse] = []
+    private(set) var searchCalls: [SearchCall] = []
+
+    var taxonomy = SearchTaxonomy(channels: [], tags: [])
+    var taxonomyError: (any Error)?
+
+    var bookDetailResponses: [BookDetailResponse] = []
+    var bookVolumesResponses: [BookVolumesResponse] = []
+    var volumeChaptersResponses: [VolumeChaptersResponse] = []
+    var readerBootstrapResponses: [ReaderBootstrapResponse] = []
+    var chapterDetailResponses: [ChapterDetailResponse] = []
+    var chapterParagraphsResponses: [ChapterParagraphsResponse] = []
+    var toggleShelfResponses: [ToggleShelfResponse] = []
+
+    private(set) var bookDetailCallCount = 0
+    private(set) var bookVolumesCallCount = 0
+    private(set) var volumeChaptersCallCount = 0
+    private(set) var readerBootstrapCallCount = 0
+    private(set) var chapterDetailCallCount = 0
+    private(set) var chapterParagraphsCallCount = 0
+    private(set) var volumeChapterRequests: [(volumeID: Int, page: Int)] = []
+    private(set) var toggleShelfCalls: [ShelfCall] = []
+
+    var loginSession: Session?
+    var loginError: (any Error)?
+    private(set) var loginCalls: [LoginCall] = []
+
+    var restoreSessionValue: Session?
+    var restoreSessionError: (any Error)?
+    private(set) var restoreSessionKeys: [String] = []
+
+    var logoutError: (any Error)?
+    private(set) var logoutKeys: [String] = []
+
+    var bookshelfPage: BookPage?
+    var bookshelfError: (any Error)?
+    private(set) var bookshelfCallCount = 0
+
+    var historyPage: BookPage?
+    var historyError: (any Error)?
+    private(set) var historyCallCount = 0
+
+    var toggleShelfError: (any Error)?
+    var deleteHistoryError: (any Error)?
+    private(set) var deletedHistoryBookIDs: [Int] = []
+
+    var libraryStateValue = LibraryState(inShelf: false, lastChapterID: nil, lastProgressPercent: nil)
+    var libraryStateError: (any Error)?
+
+    var savedProgress: [ReadingProgress] = []
+    var saveHistoryError: (any Error)?
+
+    var readerSettingsValue: ReaderSettings?
+    var readerSettingsError: (any Error)?
+    var savedReaderSettings: [ReaderSettings] = []
+
+    var homeFeedCallCount: Int { homeFeedCalls.count }
+
+    func homeFeed(channel: HomeChannel, page: Int, pageSize: Int) async throws -> BookPage {
+        homeFeedCalls.append(HomeFeedCall(channel: channel, page: page, pageSize: pageSize))
+        return try consume(&homeFeedResponses)
+    }
+
+    func rankList(scene: RankScene, page: Int, pageSize: Int) async throws -> BookPage {
+        rankCalls.append(RankCall(scene: scene, page: page, pageSize: pageSize))
+        return try consume(&rankResponses)
+    }
+
+    func search(query: String, page: Int, pageSize: Int, channelCode: String?, primaryTag: String?) async throws -> BookPage {
+        searchCalls.append(
+            SearchCall(
+                query: query,
+                page: page,
+                pageSize: pageSize,
+                channelCode: channelCode,
+                primaryTag: primaryTag
+            )
+        )
+        return try consume(&searchResponses)
+    }
+
+    func searchTaxonomy() async throws -> SearchTaxonomy {
+        if let taxonomyError {
+            throw taxonomyError
+        }
+        return taxonomy
+    }
+
+    func bookDetail(bookID: Int) async throws -> Book {
+        bookDetailCallCount += 1
+        return try consume(&bookDetailResponses)
+    }
+
+    var bookVolumesDelayNanoseconds: UInt64 = 0
+
+    func bookVolumes(bookID: Int, page: Int, pageSize: Int) async throws -> VolumePage {
+        bookVolumesCallCount += 1
+        if bookVolumesDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: bookVolumesDelayNanoseconds)
+        }
+        return try consume(&bookVolumesResponses)
+    }
+
+    func volumeChapters(volumeID: Int, page: Int, pageSize: Int) async throws -> ChapterPage {
+        volumeChaptersCallCount += 1
+        volumeChapterRequests.append((volumeID: volumeID, page: page))
+        return try consume(&volumeChaptersResponses)
+    }
+
+    func chapterDetail(bookID: Int, chapterID: Int) async throws -> ChapterDetail {
+        chapterDetailCallCount += 1
+        return try consume(&chapterDetailResponses)
+    }
+
+    func chapterParagraphs(bookID: Int, chapterID: Int) async throws -> ChapterDocument {
+        chapterParagraphsCallCount += 1
+        return try consume(&chapterParagraphsResponses)
+    }
+
+    func readerBootstrap(bookID: Int) async throws -> ReaderBootstrap {
+        readerBootstrapCallCount += 1
+        return try consume(&readerBootstrapResponses)
+    }
+
+    func bookLibraryState(bookID: Int) async throws -> LibraryState {
+        if let libraryStateError {
+            throw libraryStateError
+        }
+        return libraryStateValue
+    }
+
+    func login(username: String, password: String) async throws -> Session {
+        loginCalls.append(LoginCall(username: username, password: password))
+        if let loginError {
+            throw loginError
+        }
+        guard let loginSession else {
+            throw APIError.network("没有预设登录响应")
+        }
+        return loginSession
+    }
+
+    func restoreSession(securityKey: String) async throws -> Session? {
+        restoreSessionKeys.append(securityKey)
+        if let restoreSessionError {
+            throw restoreSessionError
+        }
+        return restoreSessionValue
+    }
+
+    func logout(securityKey: String) async throws {
+        logoutKeys.append(securityKey)
+        if let logoutError {
+            throw logoutError
+        }
+    }
+
+    func bookshelf(page: Int, pageSize: Int) async throws -> BookPage {
+        bookshelfCallCount += 1
+        if let bookshelfError {
+            throw bookshelfError
+        }
+        guard let bookshelfPage else {
+            throw APIError.network("没有预设书架响应")
+        }
+        return bookshelfPage
+    }
+
+    func history(page: Int, pageSize: Int) async throws -> BookPage {
+        historyCallCount += 1
+        if let historyError {
+            throw historyError
+        }
+        guard let historyPage else {
+            throw APIError.network("没有预设历史响应")
+        }
+        return historyPage
+    }
+
+    func toggleShelf(bookID: Int, add: Bool) async throws {
+        toggleShelfCalls.append(ShelfCall(bookID: bookID, add: add))
+        if let toggleShelfError {
+            throw toggleShelfError
+        }
+        guard !toggleShelfResponses.isEmpty else {
+            return
+        }
+        switch toggleShelfResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func saveHistory(_ progress: ReadingProgress) async throws {
+        if let saveHistoryError {
+            throw saveHistoryError
+        }
+        savedProgress.append(progress)
+    }
+
+    func deleteHistory(bookID: Int) async throws {
+        deletedHistoryBookIDs.append(bookID)
+        if let deleteHistoryError {
+            throw deleteHistoryError
+        }
+    }
+
+    func readerSettings() async throws -> ReaderSettings? {
+        if let readerSettingsError {
+            throw readerSettingsError
+        }
+        return readerSettingsValue
+    }
+
+    func saveReaderSettings(_ settings: ReaderSettings) async throws {
+        savedReaderSettings.append(settings)
+    }
+
+    private func consume<T>(_ responses: inout [T]) throws -> T {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return responses.removeFirst()
+    }
+
+    private func consume(_ responses: inout [HomeFeedResponse]) throws -> BookPage {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [BookDetailResponse]) throws -> Book {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [BookVolumesResponse]) throws -> VolumePage {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [VolumeChaptersResponse]) throws -> ChapterPage {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [ReaderBootstrapResponse]) throws -> ReaderBootstrap {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [ChapterDetailResponse]) throws -> ChapterDetail {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [ChapterParagraphsResponse]) throws -> ChapterDocument {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+}

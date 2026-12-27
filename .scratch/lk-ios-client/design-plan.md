@@ -1,4 +1,4 @@
-# 浮页视觉与排版计划（Google Play Books + Liquid Glass）
+# LKS 视觉与排版计划（Google Play Books + Liquid Glass）
 
 参考拆解（2026-12-27）：
 - Google Play Books iOS 26.1204.00：白底 `#FFFFFF`，搜索胶囊 `#F1F3F4` 高 44–48pt 圆角胶囊；格式 tab 选中为 `#1A73E8` 文字 + 2pt 蓝色下划线，未选中 `#5F6368`；分组标题 20–22pt semibold；Library 3 列 2:3 封面、圆角 4–6pt、轻投影；卡片标题 15–17pt 两行、作者 12–13pt 一行；主按钮蓝色填充胶囊，次按钮描边/浅蓝填充胶囊；系统 TabBar 自动 Liquid Glass。
@@ -78,6 +78,6 @@
 
 ## 落地结果
 
-- 令牌文件：`Fuyue/Core/DesignSystem/FuyueColor.swift`、`FuyueFont.swift`、`FuyueLayout.swift`、`FuyueButtonStyles.swift`、`UnderlineTab.swift`。
+- 令牌文件：`LKS/Core/DesignSystem/LKSColor.swift`、`LKSFont.swift`、`LKSLayout.swift`、`LKSButtonStyles.swift`、`UnderlineTab.swift`。
 - 全部页面只引用令牌：发现、排行榜、搜索、详情、书架、我的、阅读器。
 - 截图：`.audit/screenshots/redesign/`（浅色）、`redesign/dark/`（深色）、`redesign/ax/`（无障碍大字号 + 高对比）。

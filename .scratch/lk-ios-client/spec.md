@@ -62,7 +62,7 @@ Status: ready-for-agent
 37. As a 读者, I want 支持 Reduce Transparency / Reduce Motion, so that 玻璃效果不会影响可读性。
 38. As a 读者, I want 深色模式下界面和阅读器都舒适, so that 我晚上也能用。
 39. As a 用户, I want 在「我的」查看账号信息、版本号和免责声明, so that 我知道这是非官方客户端。
-40. As a 用户, I want App 名称和图标不使用「轻之国度」「LK」官方标识, so that 不侵犯商标。
+40. As a 用户, I want App 名称为 LKS 并使用改蓝色的 LK logo, so that 一眼认出这是 LK 的 iOS 客户端。
 41. As a 用户, I want 不公开分发签名后的 IPA, so that 不违反 Apple 开发者协议。
 42. As a 用户, I want 不内置整本内容、不做 EPUB 导出, so that 降低版权风险。
 
@@ -145,6 +145,6 @@ Status: ready-for-agent
 
 - 研究依据：`.scratch/lk-ios-client/research/` 下的 6 份报告（API 契约、现有客户端、Google Play Books UI、Liquid Glass、阅读器工程、合规分发）。
 - 地图：`.scratch/lk-ios-client/map.md`；领域语言：`GLOSSARY.md`。
-- 本 spec 采用推荐默认值：个人侧载、原生 SwiftUI + Web BFF、v1 阅读核心、iOS 26+、左右翻页+可选滚动、全站内容、iPhone 竖屏、App 名「浮页」。若用户改选，先更新 spec 与地图。
-- 合规结论：当前全站内容定位下 App Store 与外部 TestFlight 不可行；个人侧载是唯一稳妥路径；App 名称/图标避开「轻之国度」「LK」。
+- 本 spec 采用推荐默认值：个人侧载、原生 SwiftUI + Web BFF、v1 阅读核心、iOS 26+、左右翻页+可选滚动、全站内容、iPhone 竖屏、App 名「LKS」（LK 的 iOS 端）。若用户改选，先更新 spec 与地图。
+- 合规结论：当前全站内容定位下 App Store 与外部 TestFlight 不可行；个人侧载是唯一稳妥路径；用户已确认使用 LKS 名称与 LK logo，关于页保留非官方声明。
 - 风险：BFF 接口可能改版；Cloudflare/网络可能超时；会话失效；轻币章节权限；阅读器长章节性能；版权/商标风险。

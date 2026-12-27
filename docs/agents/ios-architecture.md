@@ -1,10 +1,10 @@
-# 浮页 iOS 工程架构
+# LKS iOS 工程架构
 
 本文件是实现的契约。所有 feature 代码依赖这里定义的领域类型与协议，不直接依赖 BFF 的 snake_case 字段。
 
 ## 目标与平台
 
-- App 名：浮页（Fuyue）。Bundle ID：`app.fuyue.reader`。
+- App 名：LKS（LK 的 iOS 端）。Bundle ID：`app.lks.reader`。
 - iOS 26.0+，iPhone 竖屏，Swift 6，SwiftUI。
 - 个人侧载，不公开分发。
 - 数据来源：`https://www.lightnovel.fun/api/pc-proxy` 的 Web BFF。
@@ -12,7 +12,7 @@
 ## 目录
 
 ```text
-Fuyue/
+LKS/
   App/                 组合根、入口、根 Tab
   Core/
     Domain/            领域模型与值对象
@@ -29,8 +29,8 @@ Fuyue/
     Account/           我的、关于、缓存管理
     Login/             登录
   Resources/           Assets
-FuyueTests/
-FuyueUITests/
+LKSTests/
+LKSUITests/
 project.yml
 ```
 
@@ -372,7 +372,7 @@ final class AppEnvironment {
 
 `SessionStore` 是 `@MainActor @Observable`，封装 Keychain 与 `auth-session-v1`。`security_key` 只存 Keychain。登录/恢复/退出都通过 `SessionStore`，feature 不直接读写 Keychain。
 
-`LibraryStore`、`ProgressStore`、`BookmarkStore`、`ReaderSettingsStore`、`SearchHistoryStore` 都是 `actor`，文件存储在 `Application Support/Fuyue/<uid|guest>/`，按 uid 隔离。登录用户与站点同步时，以服务端数据为准；本地作为离线快照。
+`LibraryStore`、`ProgressStore`、`BookmarkStore`、`ReaderSettingsStore`、`SearchHistoryStore` 都是 `actor`，文件存储在 `Application Support/LKS/<uid|guest>/`，按 uid 隔离。登录用户与站点同步时，以服务端数据为准；本地作为离线快照。
 
 `ChapterCache` 存章节 JSON 与 `ChapterDocument`，TTL 7 天，容量 300 MB，LRU。`ImageCache` 存封面/插图，TTL 30 天。目录排除 iCloud 备份。
 
@@ -405,11 +405,12 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 
 设计方向：Google Play Books 的布局与交互 + iOS 26 Liquid Glass 功能层。参考拆解与原型对比见 `.scratch/lk-ios-client/design-plan.md`。
 
-- 颜色令牌（`FuyueColor`）：`primary` `#1A73E8` / `#8AB4F8`，`primaryContainer` `#E8F0FE` / `#1A3A5C`，`onPrimary`，`surface` `#FFFFFF` / `#121212`，`surfaceContainer` `#F1F3F4` / `#2A2A2A`，`onSurface` `#202124` / `#E8EAED`，`onSurfaceVariant` `#5F6368` / `#9AA0A6`，`outline` `#DADCE0` / `#3C4043`，`outlineVariant`，`star` `#F9AB00`，`error` `#D93025`。
-- 字号令牌（`FuyueFont`，系统文本样式，自动支持 Dynamic Type）：T1 `.largeTitle` bold 34（页面大标题）；T2 `.title2` semibold 22（分组标题/详情书名）；T3 `.headline` 17（按钮、列表主标题）；T4 `.subheadline` 15（封面卡片书名、正文）；T5 `.footnote` 13（作者、元数据、chips）；T6 `.caption2` medium 11（徽章、进度）。
-- 间距令牌（`FuyueSpacing`）：4 / 8 / 12 / 16 / 24；页面边距 16；网格列距 12、行距 20。
-- 圆角（`FuyueRadius`）：封面 4，卡片 12，按钮/胶囊/芯片为胶囊；尺寸（`FuyueSize`）：按钮高 48，chips 高 32，搜索胶囊高 48，触控目标 ≥44。
-- 按钮（`FuyueButtonStyles`）：主按钮 `FuyuePrimaryButtonStyle`（primary 填充胶囊，一屏最多一个）；次按钮 `FuyueSecondaryButtonStyle`（primaryContainer）或 `FuyueOutlineButtonStyle`（描边）；图标按钮 `FuyueIconButtonStyle`（48×48 圆形）。
+- 颜色令牌（`LKSColor`）：`primary` `#1A73E8` / `#8AB4F8`，`primaryContainer` `#E8F0FE` / `#1A3A5C`，`onPrimary`，`surface` `#FFFFFF` / `#121212`，`surfaceContainer` `#F1F3F4` / `#2A2A2A`，`onSurface` `#202124` / `#E8EAED`，`onSurfaceVariant` `#5F6368` / `#9AA0A6`，`outline` `#DADCE0` / `#3C4043`，`outlineVariant`，`star` `#F9AB00`，`error` `#D93025`。
+- 品牌资产：App 图标取站点 `lk-logo.svg`，原青绿色改为蓝色渐变（`#1A73E8`→`#0B57D0`）配浅蓝白底，并提供深色变体；`BrandLogo` 为模板矢量图，关于页用 `LKSColor.primary` 着色。
+- 字号令牌（`LKSFont`，系统文本样式，自动支持 Dynamic Type）：T1 `.largeTitle` bold 34（页面大标题）；T2 `.title2` semibold 22（分组标题/详情书名）；T3 `.headline` 17（按钮、列表主标题）；T4 `.subheadline` 15（封面卡片书名、正文）；T5 `.footnote` 13（作者、元数据、chips）；T6 `.caption2` medium 11（徽章、进度）。
+- 间距令牌（`LKSSpacing`）：4 / 8 / 12 / 16 / 24；页面边距 16；网格列距 12、行距 20。
+- 圆角（`LKSRadius`）：封面 4，卡片 12，按钮/胶囊/芯片为胶囊；尺寸（`LKSSize`）：按钮高 48，chips 高 32，搜索胶囊高 48，触控目标 ≥44。
+- 按钮（`LKSButtonStyles`）：主按钮 `LKSPrimaryButtonStyle`（primary 填充胶囊，一屏最多一个）；次按钮 `LKSSecondaryButtonStyle`（primaryContainer）或 `LKSOutlineButtonStyle`（描边）；图标按钮 `LKSIconButtonStyle`（48×48 圆形）。
 - 导航：TabBar 用系统 `TabView`（自动 Liquid Glass）；页面用 `.navigationTitle` + `.navigationBarTitleDisplayMode(.large/.inline)`；频道/榜单/书架分段用 `UnderlineTab`（选中 primary 文字 + 2pt primary 下划线）。
 - 内容网格：iPhone 竖屏 3 列 2:3 封面；无障碍大字号时降为 2 列。
 - 玻璃只用于功能层：系统 TabBar/导航栏/工具栏/sheet；阅读器顶部与底部浮动条各一个 `GlassEffectContainer`（同屏 ≤ 2 簇）。内容层（卡片、封面、列表、搜索胶囊、chips、详情按钮）一律不透明填充。
