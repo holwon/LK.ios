@@ -24,6 +24,8 @@ struct ReaderView: View {
     @State private var scrollPosition: Int?
     @State private var visibleAnchorOffset: Int?
     @State private var isContentsPresented = false
+    @State private var isVolumeCommentsPresented = false
+    @State private var volumeComments: VolumeCommentsCoordinator
     @State private var toastMessage: String?
     @State private var isPageZoomed = false
     @State private var paragraphCommentTarget: ParagraphCommentTarget?
@@ -31,6 +33,7 @@ struct ReaderView: View {
     init(target: ReaderTarget) {
         self.target = target
         _viewModel = State(initialValue: ReaderViewModel(target: target))
+        _volumeComments = State(initialValue: VolumeCommentsCoordinator(bookID: target.bookID))
     }
 
     var body: some View {
@@ -115,6 +118,14 @@ struct ReaderView: View {
                 onLocatorUpdated: { locator in
                     viewModel.updateParagraphCommentLocator(locator)
                 }
+            )
+        }
+        .sheet(isPresented: $isVolumeCommentsPresented) {
+            VolumeCommentsSheet(
+                coordinator: volumeComments,
+                api: environment.api,
+                cache: environment.communityCache,
+                imageCache: environment.imageCache
             )
         }
         .overlay(alignment: .bottom) {
@@ -236,7 +247,7 @@ struct ReaderView: View {
     }
 
     private func topBar(overlay: Bool) -> some View {
-        let bar = HStack(spacing: 8) {
+        let bar = HStack(spacing: 4) {
             Button {
                 dismiss()
             } label: {
@@ -296,8 +307,20 @@ struct ReaderView: View {
             .accessibilityLabel("阅读设置")
             .accessibilityIdentifier("reader-settings-button")
 
+            if !usesCompactReaderControls {
+                volumeCommentsButton
+            }
+
             if usesCompactReaderControls {
                 Menu {
+                    Button {
+                        openVolumeComments()
+                    } label: {
+                        Label("本卷评论", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    .disabled(viewModel.currentVolumeID == nil)
+                    .accessibilityIdentifier("reader-volume-comments-menu-item")
+
                     Button {
                         pendingEntry = .start
                         Task {
@@ -375,7 +398,7 @@ struct ReaderView: View {
                 .accessibilityIdentifier("reader-next-button")
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 8)
         .padding(.vertical, 8)
 
         return Group {
@@ -390,6 +413,31 @@ struct ReaderView: View {
                     .background(theme.backgroundColor)
             }
         }
+    }
+
+    private var volumeCommentsButton: some View {
+        Button {
+            openVolumeComments()
+        } label: {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.body.weight(.semibold))
+                .frame(
+                    width: max(barControlSize, LKSSize.touchTarget),
+                    height: max(barControlSize, LKSSize.touchTarget)
+                )
+        }
+        .disabled(viewModel.currentVolumeID == nil)
+        .accessibilityLabel("本卷评论")
+        .accessibilityHint("查看当前分卷的评论")
+        .accessibilityIdentifier("reader-volume-comments-button")
+    }
+
+    private func openVolumeComments() {
+        guard let volumeID = viewModel.currentVolumeID else {
+            return
+        }
+        volumeComments.selectVolume(volumeID)
+        isVolumeCommentsPresented = true
     }
 
     private var bottomBar: some View {
