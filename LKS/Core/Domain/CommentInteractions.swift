@@ -2,6 +2,7 @@ import Foundation
 
 enum CommentComposerLimits {
     static let maxLength = 2000
+    static let maxImageCount = 9
 }
 
 struct CommentDraft: Hashable, Sendable {

@@ -205,6 +205,8 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var commentEmojis: [CommentEmoji] = []
     var commentEmojiError: (any Error)?
     private(set) var commentEmojiCallCount = 0
+    var uploadImageResponses: [Result<UploadedMedia, any Error>] = []
+    private(set) var uploadImageCalls: [ImageUploadRequest] = []
 
     var publishCommentResponses: [PublishCommentResponse] = []
     private(set) var publishCommentCalls: [CommentDraft] = []
@@ -405,6 +407,14 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             throw commentEmojiError
         }
         return commentEmojis
+    }
+
+    func uploadImage(_ request: ImageUploadRequest) async throws -> UploadedMedia {
+        uploadImageCalls.append(request)
+        guard !uploadImageResponses.isEmpty else {
+            throw APIError.network("没有预设上传响应")
+        }
+        return try uploadImageResponses.removeFirst().get()
     }
 
     func publishBookComment(_ draft: CommentDraft) async throws -> PublishedComment {

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -43,7 +44,9 @@ final class BookCommentsViewModel: CommentRowViewModel {
         var mode: Mode
         var text: String = ""
         var mentionUIDs: [Int] = []
+        var mentions: [ComposerMention] = []
         var mediaJSON: String?
+        var attachments: [ComposerImageAttachment] = []
         var isSending = false
         var errorMessage: String?
     }
@@ -68,6 +71,8 @@ final class BookCommentsViewModel: CommentRowViewModel {
     private(set) var loadMoreErrorMessage: String?
     private(set) var refreshErrorMessage: String?
     private(set) var emojiCatalog: [String: CommentEmoji] = [:]
+    private(set) var emojiList: [CommentEmoji] = []
+    private(set) var isLoadingEmojis = false
     private(set) var expandedReplyIDs: Set<Int> = []
     private(set) var loadedReplies: [Int: [Comment]] = [:]
     private(set) var loadingReplyIDs: Set<Int> = []
@@ -238,19 +243,146 @@ final class BookCommentsViewModel: CommentRowViewModel {
     }
 
     func updateComposerText(_ text: String) {
-        guard composer != nil else {
+        guard var state = composer else {
             return
         }
-        composer?.text = text
-        composer?.errorMessage = nil
+        state.text = text
+        if !state.mentions.isEmpty {
+            state.mentionUIDs = CommentMentionResolver.resolve(text: text, mentions: state.mentions, fallback: [])
+        }
+        state.errorMessage = nil
+        composer = state
     }
 
     func setComposerMentions(_ uids: [Int]) {
         composer?.mentionUIDs = uids
+        if uids.isEmpty {
+            composer?.mentions = []
+        }
     }
 
     func setComposerMediaJSON(_ json: String?) {
         composer?.mediaJSON = json
+    }
+
+    var canAddComposerImage: Bool {
+        guard let composer else {
+            return false
+        }
+        return composer.attachments.count < CommentComposerLimits.maxImageCount
+    }
+
+    func insertComposerEmoji(_ emoji: CommentEmoji) {
+        guard composer != nil else {
+            return
+        }
+        updateComposerText((composer?.text ?? "") + emoji.code)
+    }
+
+    func insertComposerMentionTrigger() {
+        guard var state = composer else {
+            return
+        }
+        var text = state.text
+        if let last = text.last, last.isASCII, last.isLetter || last.isNumber {
+            text += " "
+        }
+        text += "@"
+        state.text = text
+        state.errorMessage = nil
+        composer = state
+    }
+
+    func selectComposerMention(_ user: FollowUser) {
+        guard var state = composer else {
+            return
+        }
+        let nickname = user.displayName
+        state.text = CommentMentionResolver.insertingMention(nickname: nickname, into: state.text)
+        state.mentions.removeAll { $0.uid == user.uid }
+        state.mentions.append(ComposerMention(uid: user.uid, nickname: nickname))
+        state.mentionUIDs = CommentMentionResolver.resolve(
+            text: state.text,
+            mentions: state.mentions,
+            fallback: state.mentionUIDs
+        )
+        state.errorMessage = nil
+        composer = state
+    }
+
+    func addComposerImages(_ images: [UIImage], api: any APIClient) async {
+        guard var state = composer, !state.isSending, !images.isEmpty else {
+            return
+        }
+        let remaining = CommentComposerLimits.maxImageCount - state.attachments.count
+        guard remaining > 0 else {
+            return
+        }
+        let newAttachments = images.prefix(remaining).compactMap { image -> ComposerImageAttachment? in
+            guard let data = ImageCompressor.compressedJPEGData(from: image) else {
+                return nil
+            }
+            return ComposerImageAttachment(data: data)
+        }
+        guard !newAttachments.isEmpty else {
+            state.errorMessage = "图片处理失败，请重试"
+            composer = state
+            return
+        }
+        state.attachments.append(contentsOf: newAttachments)
+        state.errorMessage = nil
+        composer = state
+        for attachment in newAttachments {
+            await uploadComposerAttachment(id: attachment.id, api: api)
+        }
+    }
+
+    func retryComposerAttachment(id: UUID, api: any APIClient) async {
+        guard let attachment = composer?.attachments.first(where: { $0.id == id }),
+              attachment.failureMessage != nil else {
+            return
+        }
+        composer?.errorMessage = nil
+        await uploadComposerAttachment(id: id, api: api)
+    }
+
+    func removeComposerAttachment(id: UUID) {
+        guard composer?.isSending != true else {
+            return
+        }
+        composer?.attachments.removeAll { $0.id == id }
+        composer?.errorMessage = nil
+    }
+
+    private func uploadComposerAttachment(id: UUID, api: any APIClient) async {
+        guard let composerID = composer?.id,
+              let index = composer?.attachments.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        composer?.attachments[index].status = .uploading
+        let data = composer?.attachments[index].data ?? Data()
+        do {
+            let media = try await api.uploadImage(ImageUploadRequest(data: data, scene: .bookComment))
+            guard composer?.id == composerID,
+                  let updatedIndex = composer?.attachments.firstIndex(where: { $0.id == id }) else {
+                return
+            }
+            composer?.attachments[updatedIndex].status = .uploaded(media)
+        } catch APIError.cancelled {
+            return
+        } catch let error as APIError {
+            guard composer?.id == composerID,
+                  let updatedIndex = composer?.attachments.firstIndex(where: { $0.id == id }) else {
+                return
+            }
+            composer?.attachments[updatedIndex].status = .failed(error.userMessage)
+        } catch {
+            guard composer?.id == composerID,
+                  let updatedIndex = composer?.attachments.firstIndex(where: { $0.id == id }) else {
+                return
+            }
+            composer?.attachments[updatedIndex].status = .failed("图片上传失败，请重试")
+        }
     }
 
     func showFeedback(_ message: String) {
@@ -325,6 +457,16 @@ final class BookCommentsViewModel: CommentRowViewModel {
             composer = state
             return
         }
+        if state.attachments.contains(where: \.isUploading) {
+            state.errorMessage = "图片正在上传，请稍候再发送"
+            composer = state
+            return
+        }
+        if state.attachments.contains(where: { $0.failureMessage != nil }) {
+            state.errorMessage = "有图片上传失败，请重试或移除后再发送"
+            composer = state
+            return
+        }
         state.isSending = true
         state.errorMessage = nil
         composer = state
@@ -336,14 +478,20 @@ final class BookCommentsViewModel: CommentRowViewModel {
             }
             return nil
         }()
+        let uploadedMedia = state.attachments.compactMap(\.uploadedMedia)
+        let mentionUIDs = CommentMentionResolver.resolve(
+            text: content,
+            mentions: state.mentions,
+            fallback: state.mentionUIDs
+        )
         let draft = CommentDraft(
             bookID: bookID,
             scope: scope,
             content: content,
             rootCommentID: replyTarget?.rootCommentID ?? 0,
             replyCommentID: replyTarget?.replyToCommentID ?? 0,
-            mentionUIDs: state.mentionUIDs,
-            mediaJSON: state.mediaJSON
+            mentionUIDs: mentionUIDs,
+            mediaJSON: CommentMediaJSON.encode(uploadedMedia) ?? state.mediaJSON
         )
 
         do {
@@ -832,7 +980,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
                 replyToNickname: replyToNickname,
                 author: resolvedAuthor,
                 content: remote.content.isEmpty ? draft.content : remote.content,
-                media: remote.media,
+                media: remote.media.isEmpty ? CommentMediaJSON.decode(draft.mediaJSON) : remote.media,
                 publishedAt: remote.publishedAt ?? Date(),
                 likeCount: remote.likeCount,
                 liked: remote.liked,
@@ -853,7 +1001,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
             replyToNickname: replyTarget?.replyToNickname,
             author: author,
             content: draft.content,
-            media: [],
+            media: CommentMediaJSON.decode(draft.mediaJSON),
             publishedAt: Date(),
             likeCount: 0,
             liked: false,
@@ -940,19 +1088,37 @@ final class BookCommentsViewModel: CommentRowViewModel {
         return page
     }
 
-    private func loadEmojiCatalog(api: any APIClient, cache: CommunityCache) async {
-        if !emojiCatalog.isEmpty {
+    func ensureEmojiCatalog(
+        api: any APIClient,
+        cache: CommunityCache,
+        forceRefresh: Bool = false
+    ) async {
+        if !forceRefresh, !emojiCatalog.isEmpty {
             return
         }
-        if let cached = await cache.emojiCatalog() {
-            emojiCatalog = Self.emojiDictionary(cached)
+        if !forceRefresh, let cached = await cache.emojiCatalog() {
+            applyEmojiCatalog(cached)
             return
         }
+        if isLoadingEmojis {
+            return
+        }
+        isLoadingEmojis = true
+        defer { isLoadingEmojis = false }
         guard let list = try? await api.commentEmojiList() else {
             return
         }
         await cache.storeEmojiCatalog(list)
+        applyEmojiCatalog(list)
+    }
+
+    private func applyEmojiCatalog(_ list: [CommentEmoji]) {
+        emojiList = list
         emojiCatalog = Self.emojiDictionary(list)
+    }
+
+    private func loadEmojiCatalog(api: any APIClient, cache: CommunityCache) async {
+        await ensureEmojiCatalog(api: api, cache: cache)
     }
 
     private static func emojiDictionary(_ emojis: [CommentEmoji]) -> [String: CommentEmoji] {
