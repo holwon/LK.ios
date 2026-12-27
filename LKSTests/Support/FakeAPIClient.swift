@@ -79,6 +79,35 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum PublishCommentResponse {
+        case success(PublishedComment)
+        case failure(any Error)
+    }
+
+    enum LikeCommentResponse {
+        case success(CommentLikeResult)
+        case failure(any Error)
+    }
+
+    enum DeleteCommentResponse {
+        case success
+        case failure(any Error)
+    }
+
+    struct LikeCommentCall: Equatable {
+        let bookID: Int
+        let scope: CommentScope
+        let commentID: Int
+        let like: Bool
+    }
+
+    struct DeleteCommentCall: Equatable {
+        let bookID: Int
+        let scope: CommentScope
+        let commentID: Int
+        let rootCommentID: Int
+    }
+
     var homeFeedResponses: [HomeFeedResponse] = []
     private(set) var homeFeedCalls: [HomeFeedCall] = []
 
@@ -146,6 +175,13 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var commentEmojis: [CommentEmoji] = []
     var commentEmojiError: (any Error)?
     private(set) var commentEmojiCallCount = 0
+
+    var publishCommentResponses: [PublishCommentResponse] = []
+    private(set) var publishCommentCalls: [CommentDraft] = []
+    var likeCommentResponses: [LikeCommentResponse] = []
+    private(set) var likeCommentCalls: [LikeCommentCall] = []
+    var deleteCommentResponses: [DeleteCommentResponse] = []
+    private(set) var deleteCommentCalls: [DeleteCommentCall] = []
 
     var homeFeedCallCount: Int { homeFeedCalls.count }
 
@@ -322,6 +358,64 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             throw commentEmojiError
         }
         return commentEmojis
+    }
+
+    func publishBookComment(_ draft: CommentDraft) async throws -> PublishedComment {
+        publishCommentCalls.append(draft)
+        guard !publishCommentResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publishCommentResponses.removeFirst() {
+        case .success(let published):
+            return published
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func likeBookComment(
+        bookID: Int,
+        scope: CommentScope,
+        commentID: Int,
+        like: Bool
+    ) async throws -> CommentLikeResult {
+        likeCommentCalls.append(
+            LikeCommentCall(bookID: bookID, scope: scope, commentID: commentID, like: like)
+        )
+        guard !likeCommentResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch likeCommentResponses.removeFirst() {
+        case .success(let result):
+            return result
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func deleteBookComment(
+        bookID: Int,
+        scope: CommentScope,
+        commentID: Int,
+        rootCommentID: Int
+    ) async throws {
+        deleteCommentCalls.append(
+            DeleteCommentCall(
+                bookID: bookID,
+                scope: scope,
+                commentID: commentID,
+                rootCommentID: rootCommentID
+            )
+        )
+        guard !deleteCommentResponses.isEmpty else {
+            return
+        }
+        switch deleteCommentResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
     }
 
     private func consume<T>(_ responses: inout [T]) throws -> T {

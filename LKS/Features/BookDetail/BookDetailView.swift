@@ -102,6 +102,30 @@ struct BookDetailView: View {
                 cache: environment.communityCache
             )
         }
+        .overlay(alignment: .bottom) {
+            commentsFeedbackToast
+        }
+    }
+
+    @ViewBuilder
+    private var commentsFeedbackToast: some View {
+        if let message = commentsViewModel.feedbackMessage {
+            Text(message)
+                .font(LKSFont.captionMedium)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.78), in: Capsule())
+                .padding(.bottom, LKSSpacing.lg)
+                .accessibilityIdentifier("comments-feedback")
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(2.2))
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    commentsViewModel.clearFeedback()
+                }
+        }
     }
 
     private var header: some View {

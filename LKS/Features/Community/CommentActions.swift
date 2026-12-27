@@ -1,0 +1,23 @@
+import Foundation
+
+enum CommentAction: Hashable, Sendable {
+    case reply
+    case like
+    case copyLink
+    case openWeb
+    case delete
+    case report
+}
+
+enum CommentActions {
+    static func available(for comment: Comment, showsReport: Bool) -> [CommentAction] {
+        var actions: [CommentAction] = [.reply, .like, .copyLink, .openWeb]
+        if comment.isMine {
+            actions.append(.delete)
+        }
+        if showsReport {
+            actions.append(.report)
+        }
+        return actions
+    }
+}

@@ -7,14 +7,91 @@ struct BookCommentsView: View {
     let cache: CommunityCache
     var imageCache: ImageCache?
 
+    @Environment(SessionManager.self) private var sessionManager
+
     var body: some View {
+        let _ = viewModel.sheetRoute
+        let _ = viewModel.deleteRequest
         VStack(alignment: .leading, spacing: LKSSpacing.md) {
             sortTabs
-            if isGuest {
-                guestPrompt
-            }
+            composerEntry
             content
         }
+        .sheet(item: sheetRouteBinding) { route in
+            switch route {
+            case .login:
+                LoginView()
+            case .composer:
+                CommentComposerView(
+                    viewModel: viewModel,
+                    api: api,
+                    cache: cache,
+                    author: commentAuthor,
+                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                )
+            }
+        }
+        .confirmationDialog(
+            "删除评论",
+            isPresented: Binding(
+                get: { viewModel.deleteRequest != nil },
+                set: { if !$0 { viewModel.dismissDeleteRequest() } }
+            ),
+            presenting: viewModel.deleteRequest
+        ) { request in
+            Button("删除", role: .destructive) {
+                Task {
+                    await viewModel.delete(
+                        request,
+                        api: api,
+                        cache: cache,
+                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    )
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { request in
+            Text(request.rootCommentID > 0 ? "删除后该回复将无法恢复。" : "删除后该评论及回复将无法恢复。")
+        }
+        .onChange(of: sessionManager.state) { _, state in
+            guard case .authenticated = state, viewModel.hasPendingAction else {
+                return
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else {
+                    return
+                }
+                await viewModel.resumePendingAction(
+                    api: api,
+                    cache: cache,
+                    author: commentAuthor,
+                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                )
+            }
+        }
+    }
+
+    private var sheetRouteBinding: Binding<BookCommentsViewModel.SheetRoute?> {
+        Binding(
+            get: { viewModel.sheetRoute },
+            set: { viewModel.setSheetRoute($0, isAuthenticated: sessionManager.isAuthenticated) }
+        )
+    }
+
+    private var commentAuthor: CommentAuthor {
+        let profile = sessionManager.session?.profile
+        return CommentAuthor(
+            uid: profile?.uid ?? 0,
+            nickname: profile?.nickname ?? "",
+            avatarURL: profile?.avatarURL,
+            levelName: nil,
+            level: nil,
+            medals: [],
+            followed: false,
+            canDM: false,
+            dmDisabledReason: nil
+        )
     }
 
     private var sortTabs: some View {
@@ -40,11 +117,32 @@ struct BookCommentsView: View {
         }
     }
 
-    private var guestPrompt: some View {
+    @ViewBuilder
+    private var composerEntry: some View {
+        if isGuest {
+            Button {
+                viewModel.openComposer(isGuest: true)
+            } label: {
+                composerEntryLabel(systemImage: "person.crop.circle", text: "登录 / 注册 后参与评论")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("comments-guest-login-prompt")
+        } else {
+            Button {
+                viewModel.openComposer(isGuest: false)
+            } label: {
+                composerEntryLabel(systemImage: "square.and.pencil", text: "写下你的评论…")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("comments-compose-entry")
+        }
+    }
+
+    private func composerEntryLabel(systemImage: String, text: String) -> some View {
         HStack(spacing: LKSSpacing.sm) {
-            Image(systemName: "person.crop.circle")
+            Image(systemName: systemImage)
                 .foregroundStyle(LKSColor.primary)
-            Text("登录 / 注册 后参与评论")
+            Text(text)
                 .font(LKSFont.caption)
                 .foregroundStyle(LKSColor.onSurfaceVariant)
             Spacer(minLength: 0)
@@ -52,8 +150,7 @@ struct BookCommentsView: View {
         .padding(.horizontal, LKSSpacing.md)
         .frame(minHeight: LKSSize.touchTarget)
         .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("comments-guest-login-prompt")
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -127,7 +224,9 @@ struct BookCommentsView: View {
                         viewModel: viewModel,
                         api: api,
                         cache: cache,
-                        imageCache: imageCache
+                        imageCache: imageCache,
+                        isGuest: isGuest,
+                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .onAppear {
                         guard index == viewModel.items.count - 1 else {

@@ -11,6 +11,41 @@ final class BookCommentsViewModel {
         case failed(String)
     }
 
+    enum PendingAction: Equatable {
+        case compose
+        case reply(ReplyTarget)
+        case like(comment: Comment, rootCommentID: Int)
+        case delete(comment: Comment, rootCommentID: Int)
+    }
+
+    enum SheetRoute: String, Identifiable, Equatable {
+        case login
+        case composer
+
+        var id: String { rawValue }
+    }
+
+    struct ComposerState: Identifiable, Equatable {
+        enum Mode: Equatable {
+            case newComment
+            case reply(ReplyTarget)
+        }
+
+        let id = UUID()
+        var mode: Mode
+        var text: String = ""
+        var mentionUIDs: [Int] = []
+        var mediaJSON: String?
+        var isSending = false
+        var errorMessage: String?
+    }
+
+    struct DeleteRequest: Identifiable, Equatable {
+        let id = UUID()
+        let comment: Comment
+        let rootCommentID: Int
+    }
+
     let bookID: Int
     let scope: CommentScope
     let pageSize: Int
@@ -29,6 +64,13 @@ final class BookCommentsViewModel {
     private(set) var loadedReplies: [Int: [Comment]] = [:]
     private(set) var loadingReplyIDs: Set<Int> = []
     private(set) var replyErrors: [Int: String] = [:]
+    private(set) var sheetRoute: SheetRoute?
+    private(set) var pendingAction: PendingAction?
+    private(set) var composer: ComposerState?
+    private(set) var deleteRequest: DeleteRequest?
+    private(set) var feedbackMessage: String?
+    private(set) var inFlightLikeIDs: Set<Int> = []
+    private(set) var isDeleting = false
 
     private var currentPage = 0
     private var hasLoaded = false
@@ -42,6 +84,317 @@ final class BookCommentsViewModel {
 
     var isEmpty: Bool {
         phase == .loaded && items.isEmpty
+    }
+
+    var hasPendingAction: Bool {
+        pendingAction != nil
+    }
+
+    func openComposer(isGuest: Bool) {
+        if isGuest {
+            pendingAction = .compose
+            sheetRoute = .login
+            return
+        }
+        if composer == nil {
+            composer = ComposerState(mode: .newComment)
+        } else {
+            composer?.errorMessage = nil
+        }
+        sheetRoute = .composer
+    }
+
+    func openReply(to comment: Comment, rootCommentID: Int, isGuest: Bool) {
+        let resolvedRoot = rootCommentID > 0
+            ? rootCommentID
+            : (comment.rootCommentID > 0 ? comment.rootCommentID : comment.id)
+        let isReplyTarget = resolvedRoot != comment.id
+        let target = ReplyTarget(
+            rootCommentID: resolvedRoot,
+            replyToCommentID: isReplyTarget ? comment.id : 0,
+            replyToNickname: isReplyTarget ? comment.author.nickname : nil
+        )
+        if isGuest {
+            pendingAction = .reply(target)
+            sheetRoute = .login
+            return
+        }
+        composer = ComposerState(mode: .reply(target))
+        sheetRoute = .composer
+    }
+
+    func requestDelete(comment: Comment, rootCommentID: Int, isGuest: Bool) {
+        if isGuest {
+            pendingAction = .delete(comment: comment, rootCommentID: rootCommentID)
+            sheetRoute = .login
+            return
+        }
+        deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
+    }
+
+    func dismissDeleteRequest() {
+        deleteRequest = nil
+    }
+
+    func setSheetRoute(_ route: SheetRoute?, isAuthenticated: Bool) {
+        let previous = sheetRoute
+        if previous == .login, route == nil, !isAuthenticated {
+            pendingAction = nil
+        }
+        if previous == .composer, route == nil, composer?.isSending != true {
+            composer = nil
+        }
+        sheetRoute = route
+    }
+
+    func dismissComposer() {
+        guard composer?.isSending != true else {
+            return
+        }
+        composer = nil
+        if sheetRoute == .composer {
+            sheetRoute = nil
+        }
+    }
+
+    func updateComposerText(_ text: String) {
+        guard composer != nil else {
+            return
+        }
+        composer?.text = text
+        composer?.errorMessage = nil
+    }
+
+    func setComposerMentions(_ uids: [Int]) {
+        composer?.mentionUIDs = uids
+    }
+
+    func setComposerMediaJSON(_ json: String?) {
+        composer?.mediaJSON = json
+    }
+
+    func showFeedback(_ message: String) {
+        feedbackMessage = message
+    }
+
+    func clearFeedback() {
+        feedbackMessage = nil
+    }
+
+    func resumePendingAction(
+        api: any APIClient,
+        cache: CommunityCache,
+        author: CommentAuthor,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
+        guard let action = pendingAction else {
+            return
+        }
+        pendingAction = nil
+        if sheetRoute == .login {
+            sheetRoute = nil
+        }
+        switch action {
+        case .compose:
+            if composer == nil {
+                composer = ComposerState(mode: .newComment)
+            } else {
+                composer?.errorMessage = nil
+            }
+            sheetRoute = .composer
+        case .reply(let target):
+            if composer == nil {
+                composer = ComposerState(mode: .reply(target))
+            } else {
+                composer?.errorMessage = nil
+            }
+            sheetRoute = .composer
+        case .like(let comment, let rootCommentID):
+            await toggleLike(
+                comment: comment,
+                rootCommentID: rootCommentID,
+                isGuest: false,
+                api: api,
+                cache: cache,
+                onUnauthorized: onUnauthorized
+            )
+        case .delete(let comment, let rootCommentID):
+            deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
+        }
+    }
+
+    func sendComposer(
+        api: any APIClient,
+        cache: CommunityCache,
+        author: CommentAuthor,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
+        guard var state = composer, !state.isSending else {
+            return
+        }
+        let content = state.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else {
+            state.errorMessage = "请输入评论内容"
+            composer = state
+            return
+        }
+        guard content.count <= CommentComposerLimits.maxLength else {
+            state.errorMessage = "评论最多 \(CommentComposerLimits.maxLength) 字"
+            composer = state
+            return
+        }
+        state.isSending = true
+        state.errorMessage = nil
+        composer = state
+        feedbackMessage = nil
+
+        let replyTarget: ReplyTarget? = {
+            if case .reply(let target) = state.mode {
+                return target
+            }
+            return nil
+        }()
+        let draft = CommentDraft(
+            bookID: bookID,
+            scope: scope,
+            content: content,
+            rootCommentID: replyTarget?.rootCommentID ?? 0,
+            replyCommentID: replyTarget?.replyToCommentID ?? 0,
+            mentionUIDs: state.mentionUIDs,
+            mediaJSON: state.mediaJSON
+        )
+
+        do {
+            let published = try await api.publishBookComment(draft)
+            let applied = applyPublished(published, draft: draft, mode: state.mode, author: author)
+            if composer?.id == state.id {
+                composer = nil
+                if sheetRoute == .composer {
+                    sheetRoute = nil
+                }
+            }
+            await cache.invalidateCommentPages()
+            if !applied {
+                await load(api: api, cache: cache, forceRefresh: true)
+            }
+        } catch APIError.cancelled {
+            if composer?.id == state.id {
+                composer?.isSending = false
+            }
+        } catch APIError.unauthorized {
+            if composer?.id == state.id {
+                composer?.isSending = false
+                composer?.errorMessage = APIError.unauthorized.userMessage
+            }
+            pendingAction = pendingAction(for: state.mode)
+            sheetRoute = .login
+            await onUnauthorized()
+        } catch let error as APIError {
+            if composer?.id == state.id {
+                composer?.isSending = false
+                composer?.errorMessage = error.userMessage
+            }
+        } catch {
+            if composer?.id == state.id {
+                composer?.isSending = false
+                composer?.errorMessage = "发送失败，请稍后重试"
+            }
+        }
+    }
+
+    func toggleLike(
+        comment: Comment,
+        rootCommentID: Int,
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
+        if isGuest {
+            pendingAction = .like(comment: comment, rootCommentID: rootCommentID)
+            sheetRoute = .login
+            return
+        }
+        let current = self.comment(withID: comment.id) ?? comment
+        guard !inFlightLikeIDs.contains(current.id) else {
+            return
+        }
+        inFlightLikeIDs.insert(current.id)
+        feedbackMessage = nil
+        let previous = current
+        let targetLiked = !current.liked
+        let optimisticCount = max(0, current.likeCount + (targetLiked ? 1 : -1))
+        applyCommentUpdate(id: current.id) {
+            $0.copy(likeCount: optimisticCount, liked: targetLiked)
+        }
+
+        do {
+            let result = try await api.likeBookComment(
+                bookID: bookID,
+                scope: scope,
+                commentID: current.id,
+                like: targetLiked
+            )
+            let finalLiked = result.liked
+            let finalCount = result.likeCount ?? optimisticCount
+            applyCommentUpdate(id: current.id) {
+                $0.copy(likeCount: finalCount, liked: finalLiked)
+            }
+            inFlightLikeIDs.remove(current.id)
+            await cache.invalidateCommentPages()
+        } catch APIError.cancelled {
+            rollbackLike(previous)
+        } catch APIError.unauthorized {
+            rollbackLike(previous)
+            pendingAction = .like(comment: previous, rootCommentID: rootCommentID)
+            sheetRoute = .login
+            feedbackMessage = APIError.unauthorized.userMessage
+            await onUnauthorized()
+        } catch let error as APIError {
+            rollbackLike(previous)
+            feedbackMessage = error.userMessage
+        } catch {
+            rollbackLike(previous)
+            feedbackMessage = "点赞失败，请稍后重试"
+        }
+    }
+
+    func delete(
+        _ request: DeleteRequest,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
+        guard !isDeleting else {
+            return
+        }
+        isDeleting = true
+        deleteRequest = nil
+        feedbackMessage = nil
+        defer {
+            isDeleting = false
+        }
+        do {
+            try await api.deleteBookComment(
+                bookID: bookID,
+                scope: scope,
+                commentID: request.comment.id,
+                rootCommentID: request.rootCommentID
+            )
+            removeComment(id: request.comment.id, rootCommentID: request.rootCommentID)
+            await cache.invalidateCommentPages()
+        } catch APIError.cancelled {
+            return
+        } catch APIError.unauthorized {
+            pendingAction = .delete(comment: request.comment, rootCommentID: request.rootCommentID)
+            sheetRoute = .login
+            feedbackMessage = APIError.unauthorized.userMessage
+            await onUnauthorized()
+        } catch let error as APIError {
+            feedbackMessage = error.userMessage
+        } catch {
+            feedbackMessage = "删除失败，请稍后重试"
+        }
     }
 
     func displayedReplies(for comment: Comment) -> [Comment] {
@@ -306,6 +659,189 @@ final class BookCommentsViewModel {
         loadedReplies = [:]
         loadingReplyIDs = []
         replyErrors = [:]
+    }
+
+    private func pendingAction(for mode: ComposerState.Mode) -> PendingAction {
+        switch mode {
+        case .newComment:
+            return .compose
+        case .reply(let target):
+            return .reply(target)
+        }
+    }
+
+    private func rollbackLike(_ previous: Comment) {
+        applyCommentUpdate(id: previous.id) {
+            $0.copy(likeCount: previous.likeCount, liked: previous.liked)
+        }
+        inFlightLikeIDs.remove(previous.id)
+    }
+
+    private func applyPublished(
+        _ published: PublishedComment,
+        draft: CommentDraft,
+        mode: ComposerState.Mode,
+        author: CommentAuthor
+    ) -> Bool {
+        let replyTarget: ReplyTarget? = {
+            if case .reply(let target) = mode {
+                return target
+            }
+            return nil
+        }()
+        guard let comment = makeComment(
+            from: published,
+            draft: draft,
+            replyTarget: replyTarget,
+            author: author
+        ) else {
+            return false
+        }
+        if draft.rootCommentID == 0 {
+            items.insert(comment, at: 0)
+            if let total {
+                self.total = total + 1
+            }
+            if phase != .loaded {
+                phase = .loaded
+            }
+        } else {
+            let rootID = draft.rootCommentID
+            if let index = items.firstIndex(where: { $0.id == rootID }) {
+                var root = items[index]
+                root = root.copy(replyCount: root.replyCount + 1)
+                if expandedReplyIDs.contains(rootID), var loaded = loadedReplies[rootID] {
+                    loaded.append(comment)
+                    loadedReplies[rootID] = loaded
+                } else if root.replies.count < 2 {
+                    root = root.copy(replies: root.replies + [comment])
+                }
+                items[index] = root
+            }
+        }
+        return true
+    }
+
+    private func makeComment(
+        from published: PublishedComment,
+        draft: CommentDraft,
+        replyTarget: ReplyTarget?,
+        author: CommentAuthor
+    ) -> Comment? {
+        if let remote = published.comment {
+            let id = remote.id > 0 ? remote.id : (published.commentID ?? 0)
+            guard id > 0 else {
+                return nil
+            }
+            let resolvedAuthor = remote.author.nickname.isEmpty ? author : remote.author
+            let replyToID = remote.replyToCommentID
+                ?? (draft.replyCommentID > 0 ? draft.replyCommentID : nil)
+            let replyToNickname = remote.replyToNickname ?? replyTarget?.replyToNickname
+            let resolvedType: CommentType = {
+                if case .unknown = remote.commentType {
+                    return scope == .rating ? .rating : .topic
+                }
+                return remote.commentType
+            }()
+            return Comment(
+                id: id,
+                rootCommentID: draft.rootCommentID,
+                replyToCommentID: replyToID,
+                replyToNickname: replyToNickname,
+                author: resolvedAuthor,
+                content: remote.content.isEmpty ? draft.content : remote.content,
+                media: remote.media,
+                publishedAt: remote.publishedAt ?? Date(),
+                likeCount: remote.likeCount,
+                liked: remote.liked,
+                replyCount: remote.replyCount,
+                replies: remote.replies,
+                isMine: true,
+                ratingStars: remote.ratingStars ?? (draft.ratingStars > 0 ? draft.ratingStars : nil),
+                commentType: resolvedType
+            )
+        }
+        guard let id = published.commentID, id > 0 else {
+            return nil
+        }
+        return Comment(
+            id: id,
+            rootCommentID: draft.rootCommentID,
+            replyToCommentID: draft.replyCommentID > 0 ? draft.replyCommentID : nil,
+            replyToNickname: replyTarget?.replyToNickname,
+            author: author,
+            content: draft.content,
+            media: [],
+            publishedAt: Date(),
+            likeCount: 0,
+            liked: false,
+            replyCount: 0,
+            replies: [],
+            isMine: true,
+            ratingStars: draft.ratingStars > 0 ? draft.ratingStars : nil,
+            commentType: scope == .rating ? .rating : .topic
+        )
+    }
+
+    private func removeComment(id: Int, rootCommentID: Int) {
+        if rootCommentID == 0 {
+            items.removeAll { $0.id == id }
+            if let total {
+                self.total = max(0, total - 1)
+            }
+            expandedReplyIDs.remove(id)
+            loadedReplies[id] = nil
+            replyErrors[id] = nil
+            loadingReplyIDs.remove(id)
+        } else if let index = items.firstIndex(where: { $0.id == rootCommentID }) {
+            var root = items[index]
+            root = root.copy(
+                replyCount: max(0, root.replyCount - 1),
+                replies: root.replies.filter { $0.id != id }
+            )
+            items[index] = root
+            if var loaded = loadedReplies[rootCommentID] {
+                loaded.removeAll { $0.id == id }
+                loadedReplies[rootCommentID] = loaded
+            }
+        }
+    }
+
+    private func comment(withID id: Int) -> Comment? {
+        for root in items {
+            if root.id == id {
+                return root
+            }
+            if let reply = root.replies.first(where: { $0.id == id }) {
+                return reply
+            }
+        }
+        for replies in loadedReplies.values {
+            if let reply = replies.first(where: { $0.id == id }) {
+                return reply
+            }
+        }
+        return nil
+    }
+
+    private func applyCommentUpdate(id: Int, _ transform: (Comment) -> Comment) {
+        items = items.map { root in
+            if root.id == id {
+                return transform(root)
+            }
+            if root.replies.contains(where: { $0.id == id }) {
+                return root.copy(replies: root.replies.map { $0.id == id ? transform($0) : $0 })
+            }
+            return root
+        }
+        for key in Array(loadedReplies.keys) {
+            guard var replies = loadedReplies[key],
+                  let index = replies.firstIndex(where: { $0.id == id }) else {
+                continue
+            }
+            replies[index] = transform(replies[index])
+            loadedReplies[key] = replies
+        }
     }
 
     private func fetchPage(

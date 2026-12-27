@@ -39,7 +39,7 @@ extension BFFAPIClient {
         return CommunityMappers.emojis(dto)
     }
 
-    private func volumeID(for scope: CommentScope) -> Int {
+    func volumeID(for scope: CommentScope) -> Int {
         switch scope {
         case .volume(let volumeID): volumeID
         case .book, .rating, .paragraph, .dynamic: 0
