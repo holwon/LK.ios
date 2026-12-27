@@ -222,11 +222,16 @@ struct CoverViewerView: View {
         guard let url else {
             return
         }
+        if let cached = ImageMemoryCache.shared.image(for: url) {
+            image = cached
+            return
+        }
         isLoading = true
         defer { isLoading = false }
 
         let cache = environment?.imageCache
         if let cache, let data = try? await cache.data(for: url), let cached = UIImage(data: data) {
+            ImageMemoryCache.shared.store(cached, for: url)
             image = cached
             return
         }

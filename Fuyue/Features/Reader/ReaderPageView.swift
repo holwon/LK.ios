@@ -158,24 +158,26 @@ final class ReaderPageView: UIView {
         for image in page.images {
             let assetID = image.assetID
             let url = normalizedURL(image.sourceURL)
+            if let cached = ImageMemoryCache.shared.image(for: url) {
+                loadedImages[assetID] = cached
+                continue
+            }
             imageTasks[assetID] = Task { [weak self] in
-                var resolved: Data?
-                if let cache {
-                    resolved = try? await cache.data(for: url)
+                var resolved: UIImage?
+                if let cache, let data = try? await cache.data(for: url) {
+                    resolved = UIImage(data: data)
                 }
                 if resolved == nil,
                    let (downloaded, _) = try? await URLSession.shared.data(from: url) {
-                    resolved = downloaded
+                    if let cache {
+                        try? await cache.store(downloaded, for: url)
+                    }
+                    resolved = UIImage(data: downloaded)
                 }
-                guard let resolved, let loaded = UIImage(data: resolved) else {
+                guard let loaded = resolved, !Task.isCancelled else {
                     return
                 }
-                if let cache {
-                    try? await cache.store(resolved, for: url)
-                }
-                guard !Task.isCancelled else {
-                    return
-                }
+                ImageMemoryCache.shared.store(loaded, for: url)
                 self?.loadedImages[assetID] = loaded
                 self?.setNeedsDisplay()
             }

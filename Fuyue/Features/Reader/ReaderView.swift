@@ -141,29 +141,29 @@ struct ReaderView: View {
     }
 
     private var pagedReader: some View {
-        ZStack(alignment: .top) {
-            pagedContent
-            if isChromeVisible || viewModel.isOfflineContent {
-                VStack(spacing: 0) {
-                    if isChromeVisible {
-                        topBar(overlay: true)
-                            .padding(.horizontal, 8)
-                            .padding(.top, 6)
+        pagedContent
+            .overlay(alignment: .top) {
+                if isChromeVisible || viewModel.isOfflineContent {
+                    VStack(spacing: 0) {
+                        if isChromeVisible {
+                            topBar(overlay: true)
+                                .padding(.horizontal, 8)
+                                .padding(.top, 6)
+                        }
+                        if viewModel.isOfflineContent {
+                            offlineBanner
+                        }
                     }
-                    if viewModel.isOfflineContent {
-                        offlineBanner
-                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
             }
-        }
-        .overlay(alignment: .bottom) {
-            if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
-                bottomBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            .overlay(alignment: .bottom) {
+                if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
+                    bottomBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
     }
 
     private var scrollReader: some View {

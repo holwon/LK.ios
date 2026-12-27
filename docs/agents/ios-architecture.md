@@ -421,7 +421,7 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 - 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`、`.cacheManagement`、`.about`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；同一栈内不混用 destination-based `NavigationLink` 与值路由，否则值路由会压到目标页下方或跨 Tab 串栈。
 - `.contextMenu` 与 `.contentShape(Rectangle())` 必须放在 `NavigationLink` 的 label 内部；放在外层会在 iOS 26 吞掉行中心的点击。
 - 详情页 `load` 先并行发起 `bookDetail`、`bookVolumes`、`readerBootstrap`，`bookDetail` 一返回即展示页面，卷目录与收藏状态随后异步补齐；不要让首屏阻塞在多页目录请求上。
-- 阅读器分页正文用可选中的 `UITextView`（支持长按选择复制）；纯图页居中按可用高度适配，双指缩放由 `UIPinchGestureRecognizer` 处理并提供「还原」按钮；`ReaderViewModel` 在加载当前章后后台预取前后相邻章节到 `ChapterCache`。
+- 阅读器分页正文用可选中的 `UITextView`（支持长按选择复制）；纯图页居中按可用高度适配，双指缩放由 `UIPinchGestureRecognizer` 处理并提供「还原」按钮；`ReaderViewModel` 在加载当前章后后台预取前后相邻章节到 `ChapterCache`。分页器的顶部/底部控制栏用 `.overlay` 挂在内容上，不放进 `ZStack` 参与布局尺寸，避免切换控制栏触发重新分页与页视图重建；图片统一走 `ImageMemoryCache`（`NSCache`）同步命中，页视图重建时不会先画占位灰屏。
 - 搜索与排行榜是发现页导航栏入口，push `SearchView` / `RankView`。
 - 详情页封面可点击打开 `CoverViewerView`（push 到当前 `NavigationStack`）：封面视图加 `.matchedTransitionSource(id:in:)`，大图页加 `.navigationTransition(.zoom(sourceID:in:))` 做 Hero 放大展开，并传入已加载的 `coverImage` 避免二次加载闪白；隐藏导航栏与 TabBar、隐藏状态栏。支持双指缩放（1–6 倍）、放大后拖动平移、双击 2.5 倍切换、未放大时下拉关闭、右上角关闭按钮、长按保存到相册（`NSPhotoLibraryAddUsageDescription`）。
 - 阅读器从详情页 push 到当前 `NavigationStack`（`navigationDestination(item: $viewModel.readerTarget)`），隐藏系统导航栏与 TabBar；为保留系统左边缘右滑返回，`ReaderNavigationPopGestureEnabler` 恢复 `interactivePopGestureRecognizer` 的 delegate，分页器在 `viewDidAppear` 让内部 scroll pan `require(toFail:)` 该系统返回手势。页面中部右滑仍翻页，双指放大时禁用边缘返回。

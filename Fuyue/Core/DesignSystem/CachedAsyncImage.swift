@@ -32,12 +32,19 @@ struct CachedAsyncImage: View {
 
     @MainActor
     private func load() async {
-        image = nil
         guard let url else {
+            image = nil
             return
         }
+        if let cached = ImageMemoryCache.shared.image(for: url) {
+            image = cached
+            onImageLoaded?(cached)
+            return
+        }
+        image = nil
         if let cache, let data = try? await cache.data(for: url),
            let cached = UIImage(data: data) {
+            ImageMemoryCache.shared.store(cached, for: url)
             image = cached
             onImageLoaded?(cached)
             return
@@ -52,6 +59,7 @@ struct CachedAsyncImage: View {
         if let cache {
             try? await cache.store(data, for: url)
         }
+        ImageMemoryCache.shared.store(downloaded, for: url)
         image = downloaded
         onImageLoaded?(downloaded)
     }
