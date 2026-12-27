@@ -1,5 +1,7 @@
 # LKS
 
+[![iOS](https://github.com/holwon/LK.ios/actions/workflows/ios.yml/badge.svg)](https://github.com/holwon/LK.ios/actions/workflows/ios.yml)
+
 轻之国度（lightnovel.fun）的非官方 iOS 阅读客户端，LKS 即 LK 的 iOS 端。Swift + SwiftUI，iOS 26+，Liquid Glass，交互参考 Google Play Books。数据来自站点公开 Web BFF 接口。
 
 ## 定位
@@ -21,6 +23,16 @@ open LKS.xcodeproj
 ./scripts/verify.sh              # 构建 + 单元测试 + 安装到模拟器
 RUN_UI_TESTS=1 ./scripts/verify.sh
 ```
+
+## CI 与安装包
+
+工作流 [`.github/workflows/ios.yml`](.github/workflows/ios.yml) 使用 GitHub 托管的 `xcode-27` 运行器与 Xcode 27.3：
+
+- 推送到 `main` 或提交 PR：生成工程并运行单元测试（`LKSTests`）。
+- 推送到 `main` 或手动触发：额外构建未签名 IPA，作为 Actions Artifact 上传（保留 30 天）。
+- 推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`）：构建未签名 IPA 并创建 GitHub Release，附带 `LKS-<版本>.ipa`。
+
+未签名 IPA 需使用 AltStore / SideStore / Sideloadly / 爱思助手等工具，以自己的 Apple ID 重签后安装，系统要求 iOS 26.0 或更高版本。
 
 ## 功能
 
