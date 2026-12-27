@@ -1,16 +1,19 @@
 import Foundation
 
 final class BFFAPIClient: APIClient, @unchecked Sendable {
-    private let baseURL: URL
-    private let session: URLSession
-    private let sessionProvider: any SessionProviding
+    let baseURL: URL
+    let commentBaseURL: URL
+    let session: URLSession
+    let sessionProvider: any SessionProviding
 
     init(
         baseURL: URL = URL(string: "https://www.lightnovel.fun/api/pc-proxy")!,
+        commentBaseURL: URL = URL(string: "https://api.lightnovel.fun/pc-comment-proxy")!,
         session: URLSession = .shared,
         sessionProvider: any SessionProviding = StaticSessionProvider(key: nil)
     ) {
         self.baseURL = baseURL
+        self.commentBaseURL = commentBaseURL
         self.session = session
         self.sessionProvider = sessionProvider
     }
@@ -354,7 +357,7 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         )
     }
 
-    private func perform(path: String, body: [String: Any], retryable: Bool) async throws -> Data {
+    func perform(path: String, body: [String: Any], retryable: Bool, baseURL override: URL? = nil) async throws -> Data {
         let bodyData: Data
         do {
             bodyData = try JSONSerialization.data(withJSONObject: body)
@@ -362,10 +365,11 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
             throw APIError.decoding("请求参数编码失败")
         }
 
+        let targetBaseURL = override ?? baseURL
         var attempt = 0
         while true {
             do {
-                return try await performOnce(path: path, bodyData: bodyData)
+                return try await performOnce(baseURL: targetBaseURL, path: path, bodyData: bodyData)
             } catch let error as APIError {
                 if attempt == 0, retryable, error.isTransient {
                     attempt += 1
@@ -376,7 +380,7 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         }
     }
 
-    private func performOnce(path: String, bodyData: Data) async throws -> Data {
+    private func performOnce(baseURL: URL, path: String, bodyData: Data) async throws -> Data {
         guard let url = URL(string: baseURL.absoluteString + path) else {
             throw APIError.network("无效的请求地址")
         }
@@ -438,7 +442,7 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         }
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -461,7 +465,7 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         return ""
     }
 
-    private func clampedPageSize(_ value: Int) -> Int {
+    func clampedPageSize(_ value: Int) -> Int {
         min(max(value, 1), 50)
     }
 }

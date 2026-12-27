@@ -19,17 +19,20 @@ final class SessionManager {
     @ObservationIgnored private let sessionStore: SessionStore
     @ObservationIgnored private let libraryStore: LibraryStore
     @ObservationIgnored private let cacheCleaner: SessionCacheCleaner
+    @ObservationIgnored private let communityCache: CommunityCache?
 
     init(
         api: any APIClient,
         sessionStore: SessionStore,
         libraryStore: LibraryStore,
-        cacheCleaner: SessionCacheCleaner = .live
+        cacheCleaner: SessionCacheCleaner = .live,
+        communityCache: CommunityCache? = nil
     ) {
         self.api = api
         self.sessionStore = sessionStore
         self.libraryStore = libraryStore
         self.cacheCleaner = cacheCleaner
+        self.communityCache = communityCache
         state = sessionStore.session == nil ? .guest : .restoring
     }
 
@@ -85,6 +88,7 @@ final class SessionManager {
                 return
             }
             await migrateGuestLibrary(to: session.uid)
+            await communityCache?.clear()
             state = .authenticated(session)
             notice = nil
         } catch {
@@ -103,6 +107,7 @@ final class SessionManager {
         if let uid = current?.uid {
             cacheCleaner.clear(uid: uid)
         }
+        await communityCache?.clear()
         state = .guest
         loginError = nil
         notice = nil
@@ -156,6 +161,7 @@ final class SessionManager {
         if let uid {
             cacheCleaner.clear(uid: uid)
         }
+        await communityCache?.clear()
         state = .guest
         notice = "登录已失效，请重新登录"
     }

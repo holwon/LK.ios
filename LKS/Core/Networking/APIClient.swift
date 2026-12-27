@@ -22,6 +22,8 @@ protocol APIClient: Sendable {
     func deleteHistory(bookID: Int) async throws
     func readerSettings() async throws -> ReaderSettings?
     func saveReaderSettings(_ settings: ReaderSettings) async throws
+    func bookComments(query: CommentQuery) async throws -> CommentPage
+    func commentEmojiList() async throws -> [CommentEmoji]
 }
 
 protocol SessionProviding: Sendable {

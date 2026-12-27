@@ -132,6 +132,73 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: uidCache.path))
     }
 
+    func testLogoutClearsCommunityCache() async throws {
+        let cache = CommunityCache()
+        try await seedCommunityCache(cache)
+        let keychain = InMemoryKeychainStore()
+        try SessionStore(keychain: keychain).save(Self.session)
+        let api = FakeAPIClient()
+        api.restoreSessionValue = Self.session
+        let manager = SessionManager(
+            api: api,
+            sessionStore: SessionStore(keychain: keychain),
+            libraryStore: makeLibraryStore(),
+            cacheCleaner: SessionCacheCleaner(applicationSupportBase: nil, cachesBase: nil),
+            communityCache: cache
+        )
+        await manager.restore()
+
+        await manager.logout()
+
+        let cachedPage = await cache.commentPage(for: Self.cacheQuery)
+        let cachedEmojis = await cache.emojiCatalog()
+        XCTAssertNil(cachedPage)
+        XCTAssertNil(cachedEmojis)
+    }
+
+    func testLoginClearsCommunityCache() async throws {
+        let cache = CommunityCache()
+        try await seedCommunityCache(cache)
+        let api = FakeAPIClient()
+        api.loginSession = Self.session
+        let manager = SessionManager(
+            api: api,
+            sessionStore: SessionStore(keychain: InMemoryKeychainStore()),
+            libraryStore: makeLibraryStore(),
+            cacheCleaner: SessionCacheCleaner(applicationSupportBase: nil, cachesBase: nil),
+            communityCache: cache
+        )
+
+        await manager.login(username: "alice", password: "secret")
+
+        let cachedPage = await cache.commentPage(for: Self.cacheQuery)
+        let cachedEmojis = await cache.emojiCatalog()
+        XCTAssertNil(cachedPage)
+        XCTAssertNil(cachedEmojis)
+    }
+
+    func testSessionExpiryClearsCommunityCache() async throws {
+        let cache = CommunityCache()
+        let api = FakeAPIClient()
+        api.loginSession = Self.session
+        let manager = SessionManager(
+            api: api,
+            sessionStore: SessionStore(keychain: InMemoryKeychainStore()),
+            libraryStore: makeLibraryStore(),
+            cacheCleaner: SessionCacheCleaner(applicationSupportBase: nil, cachesBase: nil),
+            communityCache: cache
+        )
+        await manager.login(username: "alice", password: "secret")
+        try await seedCommunityCache(cache)
+
+        await manager.handleSessionExpired()
+
+        let cachedPage = await cache.commentPage(for: Self.cacheQuery)
+        let cachedEmojis = await cache.emojiCatalog()
+        XCTAssertNil(cachedPage)
+        XCTAssertNil(cachedEmojis)
+    }
+
     func testLoginKeepsGuestLibraryRecords() async throws {
         let store = makeLibraryStore()
         try await store.saveShelf([
@@ -212,4 +279,34 @@ final class SessionManagerTests: XCTestCase {
         securityKey: "key-42",
         profile: UserProfile(uid: 42, nickname: "小浮", avatarURL: nil, coinBalance: 100)
     )
+
+    private static let cacheQuery = CommentQuery(scope: .book, bookID: 1338, page: 1, pageSize: 20, sort: .hot)
+
+    private func seedCommunityCache(_ cache: CommunityCache) async throws {
+        let page = CommentPage(
+            items: [
+                Comment(
+                    id: 1,
+                    author: CommentAuthor(
+                        uid: 1,
+                        nickname: "读者",
+                        avatarURL: nil,
+                        levelName: nil,
+                        level: nil,
+                        medals: [],
+                        followed: false,
+                        canDM: false,
+                        dmDisabledReason: nil
+                    ),
+                    content: "评论"
+                )
+            ],
+            page: 1,
+            hasMore: false
+        )
+        await cache.storeCommentPage(page, for: Self.cacheQuery)
+        await cache.storeEmojiCatalog([
+            CommentEmoji(id: 1, code: "[s:1]", url: URL(string: "https://static.example.test/1.gif")!)
+        ])
+    }
 }

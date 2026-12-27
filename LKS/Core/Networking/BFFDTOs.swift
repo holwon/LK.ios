@@ -123,6 +123,11 @@ struct BookDTO: Decodable, Sendable {
     let ratingScore: Double?
     let ratingScore10: Double?
     let ratingStarsAverage: Double?
+    let ratingCount: Int?
+    let ratingDisplayable: FlexibleBool?
+    let ratingStatus: String?
+    let ratingMinCount: Int?
+    let ratingMinWordCount: Int?
     let rating: FlexibleRating?
     let tags: [TagDTO]?
     let visibleTags: [TagDTO]?
@@ -418,6 +423,11 @@ enum BFFMappers {
             defaultChapterID: dto.defaultChapterId,
             workType: workType(dto.workType),
             ratingScore: dto.ratingScore ?? dto.ratingScore10 ?? dto.ratingStarsAverage ?? dto.rating?.value,
+            ratingStarsAverage: dto.ratingStarsAverage,
+            ratingCount: dto.ratingCount,
+            ratingDisplayable: dto.ratingDisplayable?.value,
+            ratingStatus: dto.ratingStatus,
+            ratingMinCount: dto.ratingMinCount,
             tags: (dto.tags ?? dto.visibleTags ?? []).compactMap(\.name),
             alternateVersions: (dto.alternateVersions ?? []).map { book($0) },
             volumes: (dto.volumes ?? []).map { volume($0) },

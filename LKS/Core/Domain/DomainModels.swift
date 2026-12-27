@@ -23,6 +23,11 @@ struct Book: Identifiable, Hashable, Sendable {
     let defaultChapterID: Int?
     let workType: WorkType
     let ratingScore: Double?
+    let ratingStarsAverage: Double?
+    let ratingCount: Int?
+    let ratingDisplayable: Bool?
+    let ratingStatus: String?
+    let ratingMinCount: Int?
     let tags: [String]
     let alternateVersions: [Book]
     let volumes: [Volume]
@@ -43,6 +48,11 @@ struct Book: Identifiable, Hashable, Sendable {
         defaultChapterID: Int? = nil,
         workType: WorkType = .unknown(""),
         ratingScore: Double? = nil,
+        ratingStarsAverage: Double? = nil,
+        ratingCount: Int? = nil,
+        ratingDisplayable: Bool? = nil,
+        ratingStatus: String? = nil,
+        ratingMinCount: Int? = nil,
         tags: [String] = [],
         alternateVersions: [Book] = [],
         volumes: [Volume] = [],
@@ -62,10 +72,44 @@ struct Book: Identifiable, Hashable, Sendable {
         self.defaultChapterID = defaultChapterID
         self.workType = workType
         self.ratingScore = ratingScore
+        self.ratingStarsAverage = ratingStarsAverage
+        self.ratingCount = ratingCount
+        self.ratingDisplayable = ratingDisplayable
+        self.ratingStatus = ratingStatus
+        self.ratingMinCount = ratingMinCount
         self.tags = tags
         self.alternateVersions = alternateVersions
         self.volumes = volumes
         self.isCompleted = isCompleted
+    }
+
+    var hasDisplayableRating: Bool {
+        guard let average = ratingStarsAverage, average > 0 else {
+            return false
+        }
+        if ratingDisplayable == false {
+            return false
+        }
+        if ratingStatus == "insufficient_rating_count" {
+            return false
+        }
+        let count = ratingCount ?? 0
+        if count <= 0 {
+            return false
+        }
+        if let ratingMinCount, count < ratingMinCount {
+            return false
+        }
+        return true
+    }
+
+    var ratingSummary: RatingSummary {
+        RatingSummary(
+            average: hasDisplayableRating ? ratingStarsAverage : nil,
+            count: ratingCount ?? 0,
+            displayable: hasDisplayableRating,
+            status: ratingStatus
+        )
     }
 }
 

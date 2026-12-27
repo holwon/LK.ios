@@ -5,12 +5,14 @@ struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BookDetailViewModel
+    @State private var commentsViewModel: BookCommentsViewModel
     @State private var isCoverViewerPresented = false
     @State private var coverImage: UIImage?
     @Namespace private var coverNamespace
 
     init(bookID: Int) {
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
+        _commentsViewModel = State(initialValue: BookCommentsViewModel(bookID: bookID))
     }
 
     var body: some View {
@@ -47,6 +49,12 @@ struct BookDetailView: View {
                 isGuest: environment.isGuest
             )
         }
+        .task {
+            await commentsViewModel.loadIfNeeded(
+                api: environment.api,
+                cache: environment.communityCache
+            )
+        }
         .navigationDestination(item: $viewModel.readerTarget) { target in
             ReaderView(target: target)
                 .environment(environment)
@@ -81,10 +89,18 @@ struct BookDetailView: View {
                 summarySection
                 alternateVersionsSection
                 catalogSection
+                ratingSection
+                commentsSection
             }
             .padding(.horizontal, LKSSpacing.screenMargin)
             .padding(.top, LKSSpacing.lg)
             .padding(.bottom, 96)
+        }
+        .refreshable {
+            await commentsViewModel.refresh(
+                api: environment.api,
+                cache: environment.communityCache
+            )
         }
     }
 
@@ -128,17 +144,11 @@ struct BookDetailView: View {
                         .font(LKSFont.caption)
                         .foregroundStyle(LKSColor.onSurfaceVariant)
 
-                    if let rating = viewModel.book?.ratingScore {
-                        HStack(spacing: LKSSpacing.xs) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(LKSColor.star)
-                            Text(String(format: "%.1f", rating))
-                                .font(LKSFont.captionMedium)
-                                .foregroundStyle(LKSColor.onSurface)
-                                .monospacedDigit()
-                        }
-                    }
+                    RatingSummaryView(
+                        summary: viewModel.book?.ratingSummary,
+                        compact: true,
+                        accessibilityIdentifier: "book-detail-rating"
+                    )
                 }
             }
 
@@ -410,7 +420,33 @@ struct BookDetailView: View {
         }
     }
 
-    private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private var ratingSection: some View {
+        section(title: "评分", accessibilityIdentifier: "book-rating-section") {
+            RatingSummaryView(
+                summary: viewModel.book?.ratingSummary,
+                accessibilityIdentifier: "book-rating-summary"
+            )
+            .padding(.vertical, LKSSpacing.xs)
+        }
+    }
+
+    private var commentsSection: some View {
+        section(title: "作品评论", accessibilityIdentifier: "book-comments-section") {
+            BookCommentsView(
+                viewModel: commentsViewModel,
+                isGuest: environment.isGuest,
+                api: environment.api,
+                cache: environment.communityCache,
+                imageCache: environment.imageCache
+            )
+        }
+    }
+
+    private func section<Content: View>(
+        title: String,
+        accessibilityIdentifier: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         VStack(alignment: .leading, spacing: LKSSpacing.md) {
             Rectangle()
                 .fill(LKSColor.outlineVariant)
@@ -418,6 +454,7 @@ struct BookDetailView: View {
             Text(title)
                 .font(LKSFont.sectionTitle)
                 .foregroundStyle(LKSColor.onSurface)
+                .accessibilityIdentifier(accessibilityIdentifier ?? title)
             content()
         }
     }

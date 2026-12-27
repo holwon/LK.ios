@@ -14,7 +14,8 @@ struct LKSApp: App {
         _sessionManager = State(initialValue: SessionManager(
             api: environment.api,
             sessionStore: environment.sessionStore,
-            libraryStore: environment.libraryStore
+            libraryStore: environment.libraryStore,
+            communityCache: environment.communityCache
         ))
     }
 

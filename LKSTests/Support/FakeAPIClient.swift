@@ -74,6 +74,11 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum BookCommentsResponse {
+        case success(CommentPage)
+        case failure(any Error)
+    }
+
     var homeFeedResponses: [HomeFeedResponse] = []
     private(set) var homeFeedCalls: [HomeFeedCall] = []
 
@@ -135,6 +140,12 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var readerSettingsValue: ReaderSettings?
     var readerSettingsError: (any Error)?
     var savedReaderSettings: [ReaderSettings] = []
+
+    var bookCommentsResponses: [BookCommentsResponse] = []
+    private(set) var bookCommentsCalls: [CommentQuery] = []
+    var commentEmojis: [CommentEmoji] = []
+    var commentEmojiError: (any Error)?
+    private(set) var commentEmojiCallCount = 0
 
     var homeFeedCallCount: Int { homeFeedCalls.count }
 
@@ -300,6 +311,19 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         savedReaderSettings.append(settings)
     }
 
+    func bookComments(query: CommentQuery) async throws -> CommentPage {
+        bookCommentsCalls.append(query)
+        return try consume(&bookCommentsResponses)
+    }
+
+    func commentEmojiList() async throws -> [CommentEmoji] {
+        commentEmojiCallCount += 1
+        if let commentEmojiError {
+            throw commentEmojiError
+        }
+        return commentEmojis
+    }
+
     private func consume<T>(_ responses: inout [T]) throws -> T {
         guard !responses.isEmpty else {
             throw APIError.network("没有预设响应")
@@ -380,6 +404,18 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     private func consume(_ responses: inout [ChapterParagraphsResponse]) throws -> ChapterDocument {
+        guard !responses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch responses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    private func consume(_ responses: inout [BookCommentsResponse]) throws -> CommentPage {
         guard !responses.isEmpty else {
             throw APIError.network("没有预设响应")
         }
