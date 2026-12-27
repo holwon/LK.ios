@@ -7,7 +7,7 @@
 - App 名：LKS（LK 的 iOS 端）。Bundle ID：`app.lks.reader`。
 - iOS 26.0+，iPhone 竖屏，Swift 6，SwiftUI。
 - 个人侧载，不公开分发。
-- 数据来源：`https://www.lightnovel.fun/api/pc-proxy` 的 Web BFF。
+- 数据来源：`https://www.lightnovel.fun/api/pc-proxy` 的 Web BFF；评论读取优先 `https://api.lightnovel.fun/pc-comment-proxy`，失败回退主 BFF。
 
 ## 目录
 
@@ -24,8 +24,12 @@ LKS/
     Discover/          发现与排行
     Search/            搜索
     BookDetail/        书籍详情与目录
-    Reader/            阅读器
+    Reader/            阅读器、本卷评论、段评面板
     Library/           书架与历史
+    Community/         作品评论、评分、本卷/段评、举报、输入器
+    Dynamic/           动态流、详情、发布、互动
+    UserProfile/       用户主页、关注/粉丝列表
+    Messages/          消息中心、私信会话
     Account/           我的、关于、缓存管理
     Login/             登录
   Resources/           Assets
@@ -341,7 +345,15 @@ enum APIError: Error, Equatable, Sendable {
 }
 ```
 
-`BFFAPIClient` 是唯一实现。它持有 `SessionProviding`，需要登录的接口自动注入 `security_key`。所有请求 `POST application/json`，超时 30 秒，读请求失败最多重试 1 次。`code:8` 映射 `.unauthorized`。
+`BFFAPIClient` 是唯一实现。它持有 `SessionProviding`，需要登录的接口自动注入 `security_key`。所有请求 `POST application/json`，超时 30 秒，读请求失败最多重试 1 次。`code:8` 映射 `.unauthorized`，并在抛出前通知 `SessionManager.handleSessionExpired()` 清理会话/缓存、显示重新登录提示（统一覆盖读与写请求）。
+
+第二版社区/消息扩展：
+- 领域模型见 `Core/Domain/CommunityModels.swift`、`MessageModels.swift`、`DMModels.swift`、`DynamicModels.swift`、`UserModels.swift`、`ReportModels.swift`、`ParagraphCommentModels.swift`。
+- 评论/评分/本卷/段评读取走评论代理，失败回退主 BFF 一次；写操作、举报、用户、消息、私信、动态、图片上传走主 BFF。
+- 分页换算封装在网络层：书籍评论、段评、关注/粉丝为 1 起页；消息分类列表为 0 起页；`public-user-home-v1` 与 `public-user-bookshelf-v1` 实测为 1 起页；私信列表/消息默认发送 0 起页并按响应 `page_info.cur`/`pagination` 自动适配 1 起页服务端（若 0 起页被拒绝则回退 1 起页）。
+- 缓存：`CommunityCache` 内存缓存评论/评分/段评/用户主页/动态详情 30 分钟、动态流 5 分钟；`MessageCache` 内存缓存消息与私信 30 秒，不写磁盘、不打印内容；登录、退出登录与会话失效清空全部社区/消息/私信缓存与未读徽标。
+- 登录门禁：游客写操作弹 `LoginView`，登录后恢复草稿/上下文；举报草稿（原因、说明、拉黑选项）在会话失效重新登录后保留；发布动态在会话失效时在发布 sheet 上弹出登录并保留草稿。
+- 评论内容解析 `CommentContentParser` 将表情码、链接、换行渲染为安全文本；`CommentTextView` 使用 `CommentParseMemo` 按正文与表情目录数量缓存解析结果，避免长列表滚动重复解析。图片九宫格使用 `LazyVGrid` + `CachedAsyncImage` + `MediaImageViewer` 全屏缩放。
 
 `HomeChannel` 到路径的映射：`home-feed-v1`、`home-recent-updates-feed-v1`、`home-original-feed-v1`、`home-fanfic-feed-v1`、`home-epub-feed-v1`、`home-lightnovel-feed-v1`。
 
@@ -361,12 +373,15 @@ final class AppEnvironment {
     let searchHistoryStore: SearchHistoryStore
     let chapterCache: ChapterCache
     let imageCache: ImageCache
+    let communityCache: CommunityCache
+    let dynamicUnreadStore: DynamicUnreadStore
+    let messageStore: MessageUnreadStore
 
     var session: Session? { sessionStore.session }
     var isGuest: Bool { session == nil }
 
     static func live() -> AppEnvironment
-    static func preview() -> AppEnvironment
+    static func uiTesting() -> AppEnvironment
 }
 ```
 
@@ -413,13 +428,15 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 - 按钮（`LKSButtonStyles`）：主按钮 `LKSPrimaryButtonStyle`（primary 填充胶囊，一屏最多一个）；次按钮 `LKSSecondaryButtonStyle`（primaryContainer）或 `LKSOutlineButtonStyle`（描边）；图标按钮 `LKSIconButtonStyle`（48×48 圆形）。
 - 导航：TabBar 用系统 `TabView`（自动 Liquid Glass）；页面用 `.navigationTitle` + `.navigationBarTitleDisplayMode(.large/.inline)`；频道/榜单/书架分段用 `UnderlineTab`（选中 primary 文字 + 2pt primary 下划线）。
 - 内容网格：iPhone 竖屏 3 列 2:3 封面；无障碍大字号时降为 2 列。
-- 玻璃只用于功能层：系统 TabBar/导航栏/工具栏/sheet；阅读器顶部与底部浮动条各一个 `GlassEffectContainer`（同屏 ≤ 2 簇）。内容层（卡片、封面、列表、搜索胶囊、chips、详情按钮）一律不透明填充。
-- 支持 Reduce Transparency（玻璃回退不透明底色）、Increase Contrast（描边/边框）、Reduce Motion、Dynamic Type、VoiceOver。
+- 玻璃只用于功能层：系统 TabBar/导航栏/工具栏/sheet；阅读器顶部与底部浮动条各一个 `GlassEffectContainer`（同屏 ≤ 2 簇，顶部在无障碍字号下收进「更多」菜单）。内容层（卡片、封面、列表、搜索胶囊、chips、详情按钮、评论/动态/消息/私信气泡、用户主页头部与输入器）一律不透明填充，不使用 `.glassEffect`。
+- 支持 Reduce Transparency（`AdaptiveGlassPanel` 与私信输入栏回退不透明底色）、Increase Contrast（描边/边框）、Reduce Motion（关闭非必要动画）、Dynamic Type、VoiceOver；图标按钮均有中文 `accessibilityLabel`，交互命中区 ≥ 44pt。
+- 反馈提示统一使用 `LKSToast`（`onSurface` 底 + `surface` 文字），不再硬编码 `.white`/`.black`。
 
 ## 导航
 
 - 三 Tab：发现 / 书架 / 我的。每个 Tab 独立 `NavigationStack`。
-- 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`、`.cacheManagement`、`.about`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；同一栈内不混用 destination-based `NavigationLink` 与值路由，否则值路由会压到目标页下方或跨 Tab 串栈。
+- 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`、`.cacheManagement`、`.about`，以及第二版的 `.userProfile`、`.followList`、`.dynamicFeed`、`.dynamicDetail`、`.dynamicDetailComment`、`.messageCenter`、`.dmConversation`、`.bookDetailComment`、`.reader`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；sheet 内的评分列表、本卷评论与段评面板各自用带 `path` 的 `NavigationStack` 并挂 `.appRoutes(environment:)`，使评论作者可继续 push 到用户主页等目标。
+- 消息中心通过 `MessageRouteResolver` 把 `MessageTarget` 映射为 `AppRoute`：书评/评分定位到书籍详情根评论，本卷评论打开阅读器并弹出本卷评论 sheet，段评打开阅读器并定位段落面板，动态评论进入动态详情并高亮评论，用户/书籍进入对应页面。
 - `.contextMenu` 与 `.contentShape(Rectangle())` 必须放在 `NavigationLink` 的 label 内部；放在外层会在 iOS 26 吞掉行中心的点击。
 - 详情页 `load` 先并行发起 `bookDetail`、`bookVolumes`、`readerBootstrap`，`bookDetail` 一返回即展示页面，卷目录与收藏状态随后异步补齐；不要让首屏阻塞在多页目录请求上。
 - 阅读器分页正文用可选中的 `UITextView`（支持长按选择复制）；纯图页居中按可用高度适配，双指缩放由 `UIPinchGestureRecognizer` 处理并提供「还原」按钮；`ReaderViewModel` 在加载当前章后后台预取前后相邻章节到 `ChapterCache`。分页器的顶部/底部控制栏用 `.overlay` 挂在内容上，不放进 `ZStack` 参与布局尺寸，避免切换控制栏触发重新分页与页视图重建；图片统一走 `ImageMemoryCache`（`NSCache`）同步命中，页视图重建时不会先画占位灰屏。
@@ -438,7 +455,8 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 ## 工程规则
 
 - 新文件放对应 feature 目录；共享类型放 Core。
-- 不引入第三方依赖；图片用 `AsyncImage` + `ImageCache`。
-- 不打印 `security_key`、密码、正文。
+- 不引入第三方依赖；社区图片统一用 `CachedAsyncImage` + `ImageCache`/`ImageMemoryCache`。
+- 不打印 `security_key`、密码、评论/动态/消息/私信正文；消息与私信仅内存缓存 30 秒，不写入磁盘。
+- 社区写接口（发表、回复、点赞、删除、评分、段评、举报、关注、私信、发布动态、上传图片）仅由契约单元测试验证请求参数，真实账号手动验证待补。
 - 所有用户可见文案中文。
 - 每个 ticket 完成时运行 `xcodebuild build` 与相关测试。
