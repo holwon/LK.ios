@@ -354,6 +354,7 @@ struct LibraryState: Hashable, Sendable {
 struct ReaderLine: Hashable, Sendable {
     let text: String
     let anchorRange: Range<Int>
+    var lineHeight: CGFloat?
 }
 
 struct ReaderPageImage: Identifiable, Hashable, Sendable {
@@ -372,4 +373,5 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
     let images: [ReaderPageImage]
     let anchorRange: Range<Int>
     let text: String
+    var topOffset: CGFloat = 0
 }

@@ -79,7 +79,7 @@ final class ReaderPageView: UIView {
 
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
-        var y = contentRect.minY
+        var y = contentRect.minY + min(page.topOffset, max(0, contentRect.height - baseLineHeight))
 
         for line in page.lines {
             let attributed = NSAttributedString(
@@ -95,7 +95,7 @@ final class ReaderPageView: UIView {
             var descent: CGFloat = 0
             var leading: CGFloat = 0
             _ = CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading)
-            let lineHeight = max(baseLineHeight, ascent + descent + leading)
+            let lineHeight = line.lineHeight ?? max(baseLineHeight, ascent + descent + leading)
             guard y + lineHeight <= contentRect.maxY + 0.5 else {
                 break
             }

@@ -192,7 +192,6 @@ struct ReaderView: View {
                             onToggleChrome: toggleChrome
                         )
                         .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("reader-pager")
                     } else {
                         ProgressView("正在排版…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -169,6 +169,26 @@ final class CoreTextPaginatorTests: XCTestCase {
         XCTAssertEqual(pages[0].anchorRange, 0..<3)
     }
 
+    func testLastPageExpandsLineSpacingToFillContentHeight() {
+        let text = String(repeating: "末页排版应当均匀铺满可用高度，避免底部出现大片留白。", count: 26)
+        let document = makeDocument(blocks: [
+            .paragraph(paragraph(text, indentEm: 2, anchorRange: 0..<text.unicodeScalars.count))
+        ])
+        let viewport = CGSize(width: 320, height: 480)
+
+        let pages = CoreTextPaginator().paginate(document: document, settings: settings, size: viewport)
+
+        XCTAssertGreaterThan(pages.count, 1)
+        let last = try? XCTUnwrap(pages.last)
+        let natural = settings.fontSize * settings.lineHeight
+        XCTAssertGreaterThan(last?.lines.count ?? 0, 1)
+        XCTAssertGreaterThan(last?.lines.last?.lineHeight ?? 0, natural)
+        XCTAssertEqual(
+            pages.flatMap { $0.lines.map(\.text) }.joined(),
+            "\u{3000}\u{3000}" + text
+        )
+    }
+
     private func makeDocument(blocks: [ReaderBlock]) -> ChapterDocument {
         ChapterDocument(
             id: 1,
