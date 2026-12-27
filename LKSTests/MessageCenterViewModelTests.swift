@@ -3,14 +3,35 @@ import XCTest
 
 @MainActor
 final class MessageCenterViewModelTests: XCTestCase {
-    func testDefaultTabsExcludeDMAndKeepFiveCategories() {
+    func testDefaultTabsIncludeDMFirstAndKeepSixCategories() {
         let viewModel = MessageCenterViewModel()
 
-        XCTAssertEqual(viewModel.tabs, [.reply, .mention, .like, .fan, .system])
-        XCTAssertEqual(viewModel.selectedCategory, .reply)
+        XCTAssertEqual(viewModel.tabs, [.dm, .reply, .mention, .like, .fan, .system])
+        XCTAssertEqual(viewModel.selectedCategory, .dm)
         XCTAssertEqual(MessageCategory.dm.displayName, "我的消息")
         XCTAssertEqual(MessageCategory.mention.displayName, "@ 我的")
         XCTAssertEqual(MessageCategory.system.displayName, "系统通知")
+    }
+
+    func testOpenDMMarksCategoryReadViaDMEndpointWithoutCategoryListFetch() async {
+        let api = FakeAPIClient()
+        api.messageSummaryResponses = [
+            .success(MessageSummary(unreadCount: 3, replyCount: 1, dmCount: 2))
+        ]
+        let store = MessageUnreadStore(cache: MessageCache())
+        await store.refresh(api: api, isLoggedIn: true)
+        let viewModel = MessageCenterViewModel()
+
+        await viewModel.open(category: .dm, api: api, cache: store.cache, store: store, isLoggedIn: true)
+
+        XCTAssertEqual(viewModel.selectedCategory, .dm)
+        XCTAssertTrue(api.messageListCalls.isEmpty)
+        XCTAssertEqual(api.markDMReadCallCount, 1)
+        XCTAssertTrue(api.markMessagesReadCalls.isEmpty)
+        XCTAssertEqual(store.unreadCount(for: .dm), 0)
+        XCTAssertEqual(store.unreadCount(for: .reply), 1)
+        XCTAssertEqual(store.totalUnread, 1)
+        XCTAssertEqual(viewModel.phase, .idle)
     }
 
     func testOpenLoadsSelectedCategoryAndMarksItRead() async {
@@ -66,11 +87,11 @@ final class MessageCenterViewModelTests: XCTestCase {
             ))
         ]
         let cache = MessageCache()
-        let viewModel = MessageCenterViewModel()
+        let viewModel = MessageCenterViewModel(initialCategory: .reply)
         await viewModel.loadIfNeeded(category: .reply, api: api, cache: cache)
         XCTAssertEqual(viewModel.items.map(\.id), [1])
 
-        let cached = MessageCenterViewModel()
+        let cached = MessageCenterViewModel(initialCategory: .reply)
         await cached.loadIfNeeded(category: .reply, api: api, cache: cache)
         XCTAssertEqual(cached.items.map(\.id), [1])
         XCTAssertEqual(api.messageListCalls.count, 1)
@@ -137,7 +158,7 @@ final class MessageCenterViewModelTests: XCTestCase {
         ]
         let store = MessageUnreadStore(cache: MessageCache())
         await store.refresh(api: api, isLoggedIn: true)
-        let viewModel = MessageCenterViewModel()
+        let viewModel = MessageCenterViewModel(initialCategory: .reply)
         await viewModel.loadIfNeeded(category: .reply, api: api, cache: store.cache)
         XCTAssertEqual(viewModel.items.first?.unread, true)
 

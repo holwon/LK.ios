@@ -59,6 +59,11 @@ protocol APIClient: Sendable {
     func messageUnreadSummary() async throws -> MessageSummary
     func messageList(category: MessageCategory, page: Int, pageSize: Int) async throws -> MessagePage
     func markMessagesRead(scope: MessageReadScope) async throws
+    func dmConversations(page: Int, pageSize: Int) async throws -> DMPage
+    func dmMessages(peerUID: Int, page: Int, pageSize: Int) async throws -> DMMessagePage
+    func sendDM(peerUID: Int, content: String) async throws -> DMMessage?
+    func markDMRead() async throws
+    func dmThreadState(peerUID: Int) async throws -> DMThreadState
 }
 
 protocol SessionProviding: Sendable {

@@ -59,11 +59,21 @@ final class MessageCenterUITests: XCTestCase {
         messageRow.tap()
 
         XCTAssertTrue(app.navigationBars["消息中心"].waitForExistence(timeout: 10), "应进入消息中心")
-        XCTAssertTrue(app.buttons["message-tab-reply"].waitForExistence(timeout: 10))
+        let dmTab = app.buttons["message-tab-dm"]
+        XCTAssertTrue(dmTab.waitForExistence(timeout: 10), "消息中心应包含「我的消息」私信分类")
+        let replyTab = app.buttons["message-tab-reply"]
+        XCTAssertTrue(replyTab.exists)
         XCTAssertTrue(app.buttons["message-tab-mention"].exists)
         XCTAssertTrue(app.buttons["message-tab-like"].exists)
         XCTAssertTrue(app.buttons["message-tab-fan"].exists)
         XCTAssertTrue(app.buttons["message-tab-system"].exists)
+        XCTAssertLessThanOrEqual(dmTab.frame.minX, replyTab.frame.minX, "「我的消息」应为第一个分类")
+
+        dmTab.tap()
+        let dmContent = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'dm-conversations-'"))
+            .firstMatch
+        XCTAssertTrue(dmContent.waitForExistence(timeout: 10), "选择我的消息应展示私信会话区域")
 
         app.buttons["message-tab-like"].tap()
         XCTAssertTrue(app.buttons["message-tab-like"].exists)

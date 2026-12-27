@@ -612,6 +612,22 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         let pageSize: Int
     }
 
+    struct DMConversationCall: Equatable {
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct DMMessageCall: Equatable {
+        let peerUID: Int
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct DMSendCall: Equatable {
+        let peerUID: Int
+        let content: String
+    }
+
     var messageSummaryResponses: [Result<MessageSummary, any Error>] = []
     private(set) var messageSummaryCallCount = 0
 
@@ -620,6 +636,21 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     var markMessagesReadResponses: [Result<Void, any Error>] = []
     private(set) var markMessagesReadCalls: [MessageReadScope] = []
+
+    var dmConversationResponses: [Result<DMPage, any Error>] = []
+    private(set) var dmConversationCalls: [DMConversationCall] = []
+
+    var dmMessageResponses: [Result<DMMessagePage, any Error>] = []
+    private(set) var dmMessageCalls: [DMMessageCall] = []
+
+    var sendDMResponses: [Result<DMMessage?, any Error>] = []
+    private(set) var sendDMCalls: [DMSendCall] = []
+
+    var markDMReadResponses: [Result<Void, any Error>] = []
+    private(set) var markDMReadCallCount = 0
+
+    var dmThreadStateResponses: [Result<DMThreadState, any Error>] = []
+    private(set) var dmThreadStateCalls: [Int] = []
 
     var publicUserHomeResponses: [PublicUserHomeResponse] = []
     private(set) var publicUserHomeCalls: [UserPageCall] = []
@@ -854,6 +885,46 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             return
         }
         try markMessagesReadResponses.removeFirst().get()
+    }
+
+    func dmConversations(page: Int, pageSize: Int) async throws -> DMPage {
+        dmConversationCalls.append(DMConversationCall(page: page, pageSize: pageSize))
+        guard !dmConversationResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try dmConversationResponses.removeFirst().get()
+    }
+
+    func dmMessages(peerUID: Int, page: Int, pageSize: Int) async throws -> DMMessagePage {
+        dmMessageCalls.append(DMMessageCall(peerUID: peerUID, page: page, pageSize: pageSize))
+        guard !dmMessageResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try dmMessageResponses.removeFirst().get()
+    }
+
+    func sendDM(peerUID: Int, content: String) async throws -> DMMessage? {
+        sendDMCalls.append(DMSendCall(peerUID: peerUID, content: content))
+        guard !sendDMResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try sendDMResponses.removeFirst().get()
+    }
+
+    func markDMRead() async throws {
+        markDMReadCallCount += 1
+        guard !markDMReadResponses.isEmpty else {
+            return
+        }
+        try markDMReadResponses.removeFirst().get()
+    }
+
+    func dmThreadState(peerUID: Int) async throws -> DMThreadState {
+        dmThreadStateCalls.append(peerUID)
+        guard !dmThreadStateResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try dmThreadStateResponses.removeFirst().get()
     }
 
     func dynamicComments(_ query: DynamicCommentQuery) async throws -> DynamicCommentPage {

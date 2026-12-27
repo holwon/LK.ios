@@ -12,6 +12,7 @@ enum AppRoute: Hashable, Sendable, Identifiable {
     case dynamicDetail(dynamicID: Int)
     case dynamicDetailComment(dynamicID: Int, commentID: Int)
     case messageCenter
+    case dmConversation(peerUID: Int, peerName: String)
     case bookDetailComment(bookID: Int, commentID: Int)
     case reader(target: ReaderTarget, volumeCommentsVolumeID: Int?, paragraphNo: Int?)
 

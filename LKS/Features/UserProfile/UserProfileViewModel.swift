@@ -25,6 +25,12 @@ final class UserProfileViewModel {
         case failed(String)
     }
 
+    enum DMAction: Equatable {
+        case login
+        case openConversation
+        case blocked(String)
+    }
+
     let uid: Int
     let pageSize: Int
 
@@ -91,11 +97,38 @@ final class UserProfileViewModel {
     }
 
     var isSelf: Bool {
-        relation.isSelf
+        relation.isSelf || (viewerUID != nil && viewerUID == uid)
     }
 
     var canShowFollowButton: Bool {
-        !relation.isSelf
+        !isSelf
+    }
+
+    var canShowDMButton: Bool {
+        !isSelf
+    }
+
+    var dmDisabledReason: String {
+        let reason = relation.dmDisabledReason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return reason.isEmpty ? "对方暂时无法接收私信" : reason
+    }
+
+    func dmAction(isGuest: Bool) -> DMAction {
+        if isGuest {
+            return .login
+        }
+        return relation.canDM ? .openConversation : .blocked(dmDisabledReason)
+    }
+
+    func handleDMTap(isGuest: Bool) {
+        switch dmAction(isGuest: isGuest) {
+        case .login:
+            showsLoginSheet = true
+        case .openConversation:
+            break
+        case .blocked(let reason):
+            feedbackMessage = reason
+        }
     }
 
     func loadIfNeeded(api: any APIClient, cache: CommunityCache) async {

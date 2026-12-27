@@ -57,17 +57,17 @@ final class MessageUnreadStore {
         guard isLoggedIn else {
             return
         }
-        // DM read acknowledgement is wired up with the DM ticket.
-        guard category != .dm else {
-            return
-        }
         let previous = summary
         let updated = previous.clearing(category)
         summary = updated
         await cache.storeSummary(updated)
         await cache.markCategoryRead(category)
         do {
-            try await api.markMessagesRead(scope: .category(category))
+            if category == .dm {
+                try await api.markDMRead()
+            } else {
+                try await api.markMessagesRead(scope: .category(category))
+            }
         } catch {
             // Local badge stays cleared; the next unread refresh reconciles with the server.
         }
@@ -82,6 +82,11 @@ final class MessageUnreadStore {
         await cache.markAllRead()
         do {
             try await api.markMessagesRead(scope: .all)
+        } catch {
+            // Local badges stay cleared; the next unread refresh reconciles with the server.
+        }
+        do {
+            try await api.markDMRead()
         } catch {
             // Local badges stay cleared; the next unread refresh reconciles with the server.
         }

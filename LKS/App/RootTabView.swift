@@ -100,6 +100,8 @@ private extension View {
                 DynamicDetailView(dynamicID: dynamicID, focusCommentID: commentID)
             case .messageCenter:
                 MessageCenterView()
+            case .dmConversation(let peerUID, let peerName):
+                DMConversationView(peerUID: peerUID, peerName: peerName)
             case .bookDetailComment(let bookID, let commentID):
                 BookDetailView(bookID: bookID, focusCommentID: commentID)
             case .reader(let target, let volumeCommentsVolumeID, let paragraphNo):

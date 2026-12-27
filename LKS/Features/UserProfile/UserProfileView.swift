@@ -210,11 +210,59 @@ struct UserProfileView: View {
                     .accessibilityLabel(viewModel.relation.followed ? "取消关注" : "关注")
                     .accessibilityValue(viewModel.relation.followed ? "已关注" : "未关注")
                     .accessibilityIdentifier("profile-follow-button")
+
+                    if viewModel.canShowDMButton {
+                        dmButton
+                    }
                 }
                 .padding(.horizontal, LKSSpacing.screenMargin)
                 .padding(.vertical, LKSSpacing.sm)
-                .background(LKSColor.surface)
+                if viewModel.canShowDMButton, !environment.isGuest, !viewModel.relation.canDM {
+                    Text(viewModel.dmDisabledReason)
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, LKSSpacing.screenMargin)
+                        .padding(.bottom, LKSSpacing.sm)
+                        .accessibilityIdentifier("profile-dm-disabled-reason")
+                }
             }
+            .background(LKSColor.surface)
+        }
+    }
+
+    @ViewBuilder
+    private var dmButton: some View {
+        switch viewModel.dmAction(isGuest: environment.isGuest) {
+        case .login:
+            Button("私信") {
+                viewModel.handleDMTap(isGuest: true)
+            }
+            .buttonStyle(ProfileDMButtonStyle())
+            .accessibilityLabel("私信")
+            .accessibilityHint("登录后发送私信")
+            .accessibilityIdentifier("profile-dm-button")
+        case .openConversation:
+            NavigationLink(
+                value: AppRoute.dmConversation(
+                    peerUID: uid,
+                    peerName: viewModel.user?.displayName ?? "用户 \(uid)"
+                )
+            ) {
+                Text("私信")
+            }
+            .buttonStyle(ProfileDMButtonStyle())
+            .accessibilityLabel("私信")
+            .accessibilityHint("进入与\(viewModel.user?.displayName ?? "对方")的私信会话")
+            .accessibilityIdentifier("profile-dm-button")
+        case .blocked(let reason):
+            Button("私信") {
+                viewModel.handleDMTap(isGuest: false)
+            }
+            .buttonStyle(ProfileDMButtonStyle())
+            .accessibilityLabel("私信")
+            .accessibilityHint(reason)
+            .accessibilityIdentifier("profile-dm-button")
         }
     }
 
@@ -268,6 +316,21 @@ struct UserProfileView: View {
                 )
                 .overlay {
                     Capsule().stroke(followed ? LKSColor.outline : Color.clear, lineWidth: 1)
+                }
+                .opacity(configuration.isPressed ? 0.8 : 1)
+        }
+    }
+
+    private struct ProfileDMButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(LKSFont.button)
+                .foregroundStyle(LKSColor.primary)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.buttonHeight)
+                .padding(.horizontal, LKSSpacing.xl)
+                .background(LKSColor.surface, in: Capsule())
+                .overlay {
+                    Capsule().stroke(LKSColor.outline, lineWidth: 1)
                 }
                 .opacity(configuration.isPressed ? 0.8 : 1)
         }

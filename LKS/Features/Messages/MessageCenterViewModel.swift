@@ -27,10 +27,9 @@ final class MessageCenterViewModel {
         }
     }
 
-    static let defaultTabs: [MessageCategory] = [.reply, .mention, .like, .fan, .system]
+    static let defaultTabs: [MessageCategory] = [.dm, .reply, .mention, .like, .fan, .system]
 
     let pageSize: Int
-    // Ticket 13 inserts `.dm` at the front of this array.
     var tabs: [MessageCategory]
     private(set) var selectedCategory: MessageCategory
     private(set) var states: [MessageCategory: ListState] = [:]
@@ -84,6 +83,10 @@ final class MessageCenterViewModel {
     ) async {
         selectedCategory = category
         guard isLoggedIn else {
+            return
+        }
+        if category == .dm {
+            await store.markCategoryRead(.dm, api: api, isLoggedIn: true)
             return
         }
         await loadIfNeeded(category: category, api: api, cache: cache)
@@ -373,7 +376,7 @@ final class MessageCenterViewModel {
 
     func reset() {
         states = [:]
-        selectedCategory = tabs.first ?? .reply
+        selectedCategory = tabs.first ?? .dm
         replyItem = nil
         replyText = ""
         replyErrorMessage = nil

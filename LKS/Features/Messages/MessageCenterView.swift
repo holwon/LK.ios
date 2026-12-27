@@ -125,6 +125,8 @@ struct MessageCenterView: View {
     private var content: some View {
         if !sessionManager.isAuthenticated {
             guestContent
+        } else if viewModel.selectedCategory == .dm {
+            DMConversationsView()
         } else {
             switch viewModel.phase {
             case .idle, .loading:
