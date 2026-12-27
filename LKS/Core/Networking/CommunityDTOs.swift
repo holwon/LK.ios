@@ -202,6 +202,8 @@ struct CommentPageDTO: Decodable, Sendable {
     let pagination: PaginationDTO?
     let total: Int?
     let hasNext: FlexibleBool?
+    let hasMore: FlexibleBool?
+    let commentCount: FlexibleInt?
     let rootComment: FlexibleObject<CommentDTO>?
     let ratingState: CommentRatingStateDTO?
     let ratingSummary: CommentRatingSummaryDTO?
@@ -306,7 +308,9 @@ enum CommunityMappers {
         let total = dto.pageInfo?.count ?? dto.pagination?.total ?? dto.total
 
         let hasMore: Bool
-        if let value = dto.pageInfo?.hasNext?.value {
+        if let value = dto.hasMore?.value {
+            hasMore = value
+        } else if let value = dto.pageInfo?.hasNext?.value {
             hasMore = value
         } else if let value = dto.hasNext?.value {
             hasMore = value
@@ -333,6 +337,22 @@ enum CommunityMappers {
             rootComment: dto.rootComment?.value.map { comment($0) },
             ratingState: state,
             ratingSummary: ratingSummary(dto, state: state)
+        )
+    }
+
+    static func paragraphCommentPage(
+        _ dto: CommentPageDTO,
+        requestedPage: Int,
+        requestedPageSize: Int
+    ) -> ParagraphCommentPage {
+        let base = commentPage(dto, requestedPage: requestedPage, requestedPageSize: requestedPageSize)
+        let count = dto.commentCount?.value ?? base.total
+        return ParagraphCommentPage(
+            items: base.items,
+            page: base.page,
+            hasMore: base.hasMore,
+            total: count,
+            commentCount: count
         )
     }
 

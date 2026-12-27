@@ -10,8 +10,16 @@ enum CommentAction: Hashable, Sendable {
 }
 
 enum CommentActions {
-    static func available(for comment: Comment, showsReport: Bool) -> [CommentAction] {
-        var actions: [CommentAction] = [.reply, .like, .copyLink, .openWeb]
+    static func available(
+        for comment: Comment,
+        showsReport: Bool,
+        showsWebActions: Bool = true
+    ) -> [CommentAction] {
+        var actions: [CommentAction] = [.reply, .like]
+        if showsWebActions {
+            actions.append(.copyLink)
+            actions.append(.openWeb)
+        }
         if comment.isMine {
             actions.append(.delete)
         }

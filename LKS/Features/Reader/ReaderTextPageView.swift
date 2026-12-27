@@ -1,11 +1,15 @@
 import SwiftUI
 import UIKit
 
-final class ReaderTextPageView: UIView {
+final class ReaderTextPageView: UIView, UITextViewDelegate {
     private let textView = UITextView()
     private var page: ReaderPage?
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
+    private var paragraphs: [ReaderParagraphDescriptor] = []
+    private var badgeControls: [Int: ParagraphBadgeControl] = [:]
+    private var lineUTF16Ranges: [NSRange] = []
+    var onParagraphComment: ((Int) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -19,6 +23,7 @@ final class ReaderTextPageView: UIView {
         textView.dataDetectorTypes = []
         textView.adjustsFontForContentSizeCategory = false
         textView.textDragInteraction?.isEnabled = true
+        textView.delegate = self
         addSubview(textView)
         textView.translatesAutoresizingMaskIntoConstraints = false
     }
@@ -27,22 +32,34 @@ final class ReaderTextPageView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    var renderedAttributedText: NSAttributedString? {
+        textView.attributedText
+    }
+
     func configure(
         page: ReaderPage,
         settings: ReaderSettings,
-        theme: ReaderTheme
+        theme: ReaderTheme,
+        paragraphs: [ReaderParagraphDescriptor] = []
     ) {
         let needsReload = self.page != page || self.settings != settings || self.theme != theme
         self.page = page
         self.settings = settings
         self.theme = theme
+        self.paragraphs = paragraphs
         backgroundColor = theme.uiBackgroundColor
         textView.textColor = theme.uiTextColor
-        guard needsReload else {
-            return
+        if needsReload {
+            textView.attributedText = Self.attributedText(for: page, settings: settings, theme: theme)
+            textView.accessibilityLabel = page.text
+            lineUTF16Ranges = Self.lineUTF16Ranges(for: page)
         }
-        textView.attributedText = Self.attributedText(for: page, settings: settings, theme: theme)
-        textView.accessibilityLabel = page.text
+        updateBadges()
+    }
+
+    func update(paragraphs: [ReaderParagraphDescriptor]) {
+        self.paragraphs = paragraphs
+        updateBadges()
     }
 
     override func layoutSubviews() {
@@ -54,6 +71,176 @@ final class ReaderTextPageView: UIView {
             width: contentRect.width,
             height: max(0, contentRect.height - (page?.topOffset ?? 0))
         )
+        layoutBadges()
+    }
+
+    private func updateBadges() {
+        guard let page else {
+            removeAllBadges()
+            return
+        }
+        let placements = ParagraphBadgeMapper.placements(for: page, paragraphs: paragraphs)
+        let active = Set(placements.map(\.paragraphNo))
+        for number in badgeControls.keys where !active.contains(number) {
+            badgeControls[number]?.removeFromSuperview()
+            badgeControls.removeValue(forKey: number)
+        }
+        for placement in placements {
+            if let control = badgeControls[placement.paragraphNo] {
+                control.update(count: placement.count)
+            } else {
+                let control = ParagraphBadgeControl(
+                    paragraphNo: placement.paragraphNo,
+                    count: placement.count
+                )
+                control.addTarget(self, action: #selector(handleBadgeTap(_:)), for: .touchUpInside)
+                addSubview(control)
+                badgeControls[placement.paragraphNo] = control
+            }
+        }
+        setNeedsLayout()
+    }
+
+    private func removeAllBadges() {
+        for control in badgeControls.values {
+            control.removeFromSuperview()
+        }
+        badgeControls.removeAll()
+    }
+
+    private func layoutBadges() {
+        guard let page, !badgeControls.isEmpty else {
+            return
+        }
+        let placements = ParagraphBadgeMapper.placements(for: page, paragraphs: paragraphs)
+        guard !placements.isEmpty else {
+            return
+        }
+        textView.layoutManager.ensureLayout(for: textView.textContainer)
+        let contentRect = bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let textOrigin = textView.frame.origin
+        for placement in placements {
+            guard let control = badgeControls[placement.paragraphNo],
+                  placement.lineIndex < lineUTF16Ranges.count else {
+                continue
+            }
+            let range = lineUTF16Ranges[placement.lineIndex]
+            guard range.length > 0 else {
+                continue
+            }
+            let glyphRange = textView.layoutManager.glyphRange(
+                forCharacterRange: range,
+                actualCharacterRange: nil
+            )
+            guard glyphRange.length > 0 else {
+                continue
+            }
+            let lineFragment = textView.layoutManager.lineFragmentRect(
+                forGlyphAt: glyphRange.location,
+                effectiveRange: nil
+            )
+            let used = textView.layoutManager.lineFragmentUsedRect(
+                forGlyphAt: glyphRange.location,
+                effectiveRange: nil
+            )
+            let baseline = textView.layoutManager.location(forGlyphAt: glyphRange.location)
+            let font = Self.font(
+                at: range.location,
+                in: textView.attributedText,
+                fallback: settings
+            )
+            let ascent = font.ascender
+            let descent = -font.descender
+            let textRect = CGRect(
+                x: textOrigin.x + used.minX,
+                y: textOrigin.y + baseline.y - ascent,
+                width: max(1, used.width),
+                height: max(1, ascent + descent)
+            )
+            let lineRect = lineFragment.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
+            let frames = ParagraphBadgeLayout.frames(
+                textRect: textRect,
+                lineRect: lineRect,
+                visualSize: control.visualSize,
+                contentRect: contentRect,
+                viewSize: bounds.size
+            )
+            control.frame = frames.hit
+        }
+    }
+
+    @objc private func handleBadgeTap(_ sender: ParagraphBadgeControl) {
+        onParagraphComment?(sender.paragraphNo)
+    }
+
+    func textView(
+        _ textView: UITextView,
+        editMenuForTextIn range: NSRange,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        guard let paragraphNo = paragraphNumber(forSelectedRange: range) else {
+            return nil
+        }
+        let action = UIAction(
+            title: "发表段评",
+            image: UIImage(systemName: "text.bubble")
+        ) { [weak self] _ in
+            self?.onParagraphComment?(paragraphNo)
+        }
+        return UIMenu(children: [action] + suggestedActions)
+    }
+
+    private func paragraphNumber(forSelectedRange range: NSRange) -> Int? {
+        guard let page, range.length > 0 else {
+            return nil
+        }
+        let selectionUpper = range.location + range.length
+        let lineNumbers = ParagraphBadgeMapper.lineParagraphNumbers(page: page, paragraphs: paragraphs)
+        var matched: Set<Int> = []
+        for (index, lineRange) in lineUTF16Ranges.enumerated() {
+            let lineUpper = lineRange.location + lineRange.length
+            guard range.location < lineUpper, selectionUpper > lineRange.location else {
+                continue
+            }
+            guard index < lineNumbers.count, let number = lineNumbers[index] else {
+                return nil
+            }
+            matched.insert(number)
+        }
+        guard matched.count == 1, let number = matched.first,
+              paragraphs.first(where: { $0.number == number })?.hasHash == true
+        else {
+            return nil
+        }
+        return number
+    }
+
+    private static func font(
+        at location: Int,
+        in attributed: NSAttributedString?,
+        fallback: ReaderSettings
+    ) -> UIFont {
+        if let attributed, location < attributed.length,
+           let value = attributed.attribute(.font, at: location, effectiveRange: nil),
+           let font = value as? UIFont {
+            return font
+        }
+        return UIFont.systemFont(ofSize: CGFloat(fallback.fontSize))
+    }
+
+    static func lineUTF16Ranges(for page: ReaderPage) -> [NSRange] {
+        var ranges: [NSRange] = []
+        ranges.reserveCapacity(page.lines.count)
+        var location = 0
+        for (index, line) in page.lines.enumerated() {
+            let length = (line.text as NSString).length
+            ranges.append(NSRange(location: location, length: length))
+            location += length
+            if index < page.lines.count - 1 {
+                location += 1
+            }
+        }
+        return ranges
     }
 
     static func attributedText(

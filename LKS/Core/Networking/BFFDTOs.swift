@@ -241,6 +241,11 @@ struct ParagraphDTO: Decodable, Sendable {
     let text: String?
     let paragraphText: String?
     let firstLineIndent: Int?
+    let paragraphHash: String?
+    let selectionHash: String?
+    let commentCount: FlexibleInt?
+    let bodyVersion: Int?
+    let selectionBodyVersion: Int?
 }
 
 struct BodySnapshotDTO: Decodable, Sendable {
@@ -292,6 +297,11 @@ struct SelectionNodeDTO: Decodable, Sendable {
     let render: RenderDTO?
     let asset: AssetDTO?
     let assetId: Int?
+    let paragraphHash: String?
+    let selectionHash: String?
+    let commentCount: FlexibleInt?
+    let bodyVersion: Int?
+    let selectionBodyVersion: Int?
 }
 
 struct ChapterParagraphsDTO: Decodable, Sendable {
@@ -299,6 +309,7 @@ struct ChapterParagraphsDTO: Decodable, Sendable {
     let bookId: Int?
     let chapterNo: Int?
     let bodyVersion: Int?
+    let selectionBodyVersion: Int?
     let selectionText: String?
     let paragraphs: [ParagraphDTO]?
     let selectionNodes: [SelectionNodeDTO]?
@@ -555,7 +566,9 @@ enum BFFMappers {
                     spacingBefore: 0,
                     spacingAfter: 12,
                     anchorRange: nil,
-                    emphasisRanges: parsed.emphasisRanges
+                    emphasisRanges: parsed.emphasisRanges,
+                    paragraphHash: paragraph.paragraphHash ?? paragraph.selectionHash,
+                    commentCount: paragraph.commentCount?.value ?? 0
                 ))
             }
         }
@@ -587,7 +600,9 @@ enum BFFMappers {
                 spacingBefore: node.render?.blockSpacingBefore ?? 0,
                 spacingAfter: node.render?.blockSpacingAfter ?? 0,
                 anchorRange: range,
-                emphasisRanges: parsed.emphasisRanges
+                emphasisRanges: parsed.emphasisRanges,
+                paragraphHash: node.selectionHash ?? node.paragraphHash,
+                commentCount: node.commentCount?.value ?? 0
             ))
         }
     }
@@ -607,6 +622,9 @@ enum BFFMappers {
             title: chapter.title,
             chapterNo: paragraphs.chapterNo ?? chapter.chapterNo,
             bodyVersion: paragraphs.bodyVersion ?? chapter.body.bodyVersion,
+            selectionBodyVersion: paragraphs.selectionBodyVersion
+                ?? paragraphs.bodyVersion
+                ?? chapter.body.bodyVersion,
             blocks: blocks(paragraphs),
             anchor: anchor,
             anchorQuality: anchor == nil ? .none : .paragraphOnly

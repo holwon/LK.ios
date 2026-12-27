@@ -459,8 +459,20 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         if let message = json["msg"] as? String, !message.isEmpty {
             return message
         }
-        if let data = json["data"] as? [String: Any], let message = data["message"] as? String, !message.isEmpty {
-            return message
+        for key in ["error", "error_code", "reason"] {
+            if let value = json[key] as? String, !value.isEmpty {
+                return value
+            }
+        }
+        if let data = json["data"] as? [String: Any] {
+            if let message = data["message"] as? String, !message.isEmpty {
+                return message
+            }
+            for key in ["error", "error_code", "reason"] {
+                if let value = data[key] as? String, !value.isEmpty {
+                    return value
+                }
+            }
         }
         return ""
     }

@@ -30,6 +30,18 @@ struct BookCommentsView: View {
                     author: commentAuthor,
                     onUnauthorized: { await sessionManager.handleSessionExpired() }
                 )
+            case .report(let target):
+                ReportSheet(
+                    target: target,
+                    api: api,
+                    onSubmitted: { message in
+                        viewModel.showFeedback(message)
+                    },
+                    onUnauthorized: {
+                        viewModel.handleReportUnauthorized(target: target)
+                        await sessionManager.handleSessionExpired()
+                    }
+                )
             }
         }
         .confirmationDialog(
@@ -227,6 +239,13 @@ struct BookCommentsView: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: isGuest,
+                        onReport: { targetComment, rootCommentID in
+                            viewModel.openReport(
+                                comment: targetComment,
+                                rootCommentID: rootCommentID,
+                                isGuest: isGuest
+                            )
+                        },
                         onAuthorTap: onAuthorTap,
                         onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )

@@ -1,25 +1,16 @@
 import Foundation
 
-struct FlexibleInt: Decodable, Sendable {
-    let value: Int?
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            value = nil
-        } else if let int = try? container.decode(Int.self) {
-            value = int
-        } else if let double = try? container.decode(Double.self) {
-            value = Int(double)
-        } else if let string = try? container.decode(String.self) {
-            value = Int(string.trimmingCharacters(in: .whitespacesAndNewlines))
-        } else {
-            value = nil
-        }
+extension FlexibleInt {
+    init(_ value: Int?) {
+        self.init(anyValue: value)
     }
 
-    init(_ value: Int?) {
-        self.value = value
+    private init(anyValue: Int?) {
+        if let anyValue {
+            self = try! JSONDecoder().decode(FlexibleInt.self, from: Data("\(anyValue)".utf8))
+        } else {
+            self = try! JSONDecoder().decode(FlexibleInt.self, from: Data("null".utf8))
+        }
     }
 }
 

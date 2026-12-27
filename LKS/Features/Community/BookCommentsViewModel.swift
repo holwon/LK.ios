@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class BookCommentsViewModel {
+final class BookCommentsViewModel: CommentRowViewModel {
     enum Phase: Equatable {
         case idle
         case loading
@@ -16,13 +16,21 @@ final class BookCommentsViewModel {
         case reply(ReplyTarget)
         case like(comment: Comment, rootCommentID: Int)
         case delete(comment: Comment, rootCommentID: Int)
+        case report(ReportTarget)
     }
 
-    enum SheetRoute: String, Identifiable, Equatable {
+    enum SheetRoute: Identifiable, Equatable {
         case login
         case composer
+        case report(ReportTarget)
 
-        var id: String { rawValue }
+        var id: String {
+            switch self {
+            case .login: "login"
+            case .composer: "composer"
+            case .report(let target): "report-\(target.id)"
+            }
+        }
     }
 
     struct ComposerState: Identifiable, Equatable {
@@ -132,6 +140,78 @@ final class BookCommentsViewModel {
         deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
     }
 
+    func openReport(comment: Comment, rootCommentID: Int, isGuest: Bool) {
+        openReport(target: reportTarget(for: comment, rootCommentID: rootCommentID), isGuest: isGuest)
+    }
+
+    func openReport(target: ReportTarget, isGuest: Bool) {
+        if isGuest {
+            pendingAction = .report(target)
+            sheetRoute = .login
+            return
+        }
+        sheetRoute = .report(target)
+    }
+
+    func handleReportUnauthorized(target: ReportTarget) {
+        pendingAction = .report(target)
+        sheetRoute = .login
+    }
+
+    func reportTarget(for comment: Comment, rootCommentID: Int) -> ReportTarget {
+        let resolvedRoot: Int
+        if rootCommentID > 0 {
+            resolvedRoot = rootCommentID
+        } else if comment.rootCommentID > 0 {
+            resolvedRoot = comment.rootCommentID
+        } else {
+            resolvedRoot = comment.id
+        }
+        let parentID = resolvedRoot == comment.id ? 0 : resolvedRoot
+        let snapshot = comment.content
+        switch scope {
+        case .book:
+            return .bookComment(
+                bookID: bookID,
+                volumeID: 0,
+                commentID: comment.id,
+                parentID: parentID,
+                contentSnapshot: snapshot
+            )
+        case .volume(let volumeID):
+            return .bookComment(
+                bookID: bookID,
+                volumeID: volumeID,
+                commentID: comment.id,
+                parentID: parentID,
+                contentSnapshot: snapshot
+            )
+        case .rating:
+            return .ratingComment(
+                bookID: bookID,
+                commentID: comment.id,
+                parentID: parentID,
+                contentSnapshot: snapshot
+            )
+        case .paragraph:
+            return .paragraphComment(
+                bookID: bookID,
+                chapterID: 0,
+                volumeID: 0,
+                commentID: comment.id,
+                parentID: parentID,
+                contentSnapshot: snapshot
+            )
+        case .dynamic:
+            return .dynamicComment(
+                dynamicID: 0,
+                commentID: comment.id,
+                parentID: parentID,
+                contentSnapshot: snapshot
+            )
+        }
+    }
+
     func dismissDeleteRequest() {
         deleteRequest = nil
     }
@@ -220,6 +300,8 @@ final class BookCommentsViewModel {
             )
         case .delete(let comment, let rootCommentID):
             deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
+        case .report(let target):
+            sheetRoute = .report(target)
         }
     }
 
@@ -493,7 +575,7 @@ final class BookCommentsViewModel {
             guard current == generation else {
                 return
             }
-            if items.isEmpty {
+            if !hasLoaded {
                 phase = .failed(error.userMessage)
             } else {
                 refreshErrorMessage = error.userMessage
@@ -502,7 +584,7 @@ final class BookCommentsViewModel {
             guard current == generation else {
                 return
             }
-            if items.isEmpty {
+            if !hasLoaded {
                 phase = .failed("评论加载失败，请稍后重试")
             } else {
                 refreshErrorMessage = "评论刷新失败，请重试"

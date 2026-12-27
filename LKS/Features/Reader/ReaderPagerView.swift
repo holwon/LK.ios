@@ -16,6 +16,8 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let canGoPreviousChapter: Bool
     let canGoNextChapter: Bool
     let imageCache: ImageCache?
+    let paragraphs: [ReaderParagraphDescriptor]
+    let onParagraphComment: (Int) -> Void
     @Binding var isZoomed: Bool
     let onPageChanged: (Int) -> Void
     let onBoundary: (ReaderChapterDirection) -> Void
@@ -26,6 +28,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onPageChanged = onPageChanged
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
+        controller.onParagraphComment = onParagraphComment
         controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
@@ -36,7 +39,8 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             theme: theme,
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
-            imageCache: imageCache
+            imageCache: imageCache,
+            paragraphs: paragraphs
         )
         return controller
     }
@@ -45,6 +49,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onPageChanged = onPageChanged
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
+        controller.onParagraphComment = onParagraphComment
         controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
@@ -55,7 +60,8 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             theme: theme,
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
-            imageCache: imageCache
+            imageCache: imageCache,
+            paragraphs: paragraphs
         )
     }
 }
@@ -75,6 +81,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var imageCache: ImageCache?
     private var canGoPreviousChapter = false
     private var canGoNextChapter = false
+    private var paragraphs: [ReaderParagraphDescriptor] = []
     private var displayedPageIndex = 0
     private var isAnimating = false
     private var zoomScale: CGFloat = 1
@@ -100,8 +107,10 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     var onPageChanged: ((Int) -> Void)?
     var onBoundary: ((ReaderChapterDirection) -> Void)?
     var onToggleChrome: (() -> Void)?
+    var onParagraphComment: ((Int) -> Void)?
     var onZoomChanged: ((Bool) -> Void)?
     private var zoomedState = false
+    private weak var tapGesture: UITapGestureRecognizer?
 
     init() {
         super.init(transitionStyle: .scroll, navigationOrientation: .horizontal, options: nil)
@@ -121,6 +130,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         tap.delegate = self
         tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
+        tapGesture = tap
 
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         pinch.delegate = self
@@ -153,7 +163,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         theme: ReaderTheme,
         canGoPreviousChapter: Bool,
         canGoNextChapter: Bool,
-        imageCache: ImageCache?
+        imageCache: ImageCache?,
+        paragraphs: [ReaderParagraphDescriptor]
     ) {
         let needsReload = self.chapterID != chapterID || self.layoutVersion != layoutVersion
         self.chapterID = chapterID
@@ -164,6 +175,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.canGoPreviousChapter = canGoPreviousChapter
         self.canGoNextChapter = canGoNextChapter
         self.imageCache = imageCache
+        self.paragraphs = paragraphs
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
 
@@ -191,6 +203,13 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 direction: direction,
                 animated: animated
             )
+        } else {
+            for controller in viewControllers ?? [] {
+                (controller as? ReaderPageViewController)?.updateParagraphs(
+                    paragraphs,
+                    onParagraphComment: onParagraphComment
+                )
+            }
         }
     }
 
@@ -348,7 +367,9 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 page: pages[index],
                 settings: settings,
                 theme: theme,
-                imageCache: imageCache
+                imageCache: imageCache,
+                paragraphs: paragraphs,
+                onParagraphComment: onParagraphComment
             )
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
             controller.onNextPage = { [weak self] in self?.turnPage(forward: true) }
@@ -374,6 +395,23 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        guard gestureRecognizer === tapGesture else {
+            return true
+        }
+        var view = touch.view
+        while let current = view {
+            if current is ParagraphBadgeControl {
+                return false
+            }
+            view = current.superview
+        }
+        return true
     }
 
     private func item(for viewController: UIViewController) -> Item? {
@@ -468,6 +506,8 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     private let theme: ReaderTheme
     private let imageCache: ImageCache?
     private let usesTextView: Bool
+    private var paragraphs: [ReaderParagraphDescriptor]
+    private var onParagraphComment: ((Int) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
 
@@ -475,13 +515,17 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        imageCache: ImageCache?
+        imageCache: ImageCache?,
+        paragraphs: [ReaderParagraphDescriptor],
+        onParagraphComment: ((Int) -> Void)?
     ) {
         self.page = page
         pageIndex = page.index
         self.settings = settings
         self.theme = theme
         self.imageCache = imageCache
+        self.paragraphs = paragraphs
+        self.onParagraphComment = onParagraphComment
         usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
     }
@@ -497,16 +541,19 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         if usesTextView {
             textPageView.frame = view.bounds
             textPageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            textPageView.configure(page: page, settings: settings, theme: theme)
+            textPageView.onParagraphComment = onParagraphComment
+            textPageView.configure(page: page, settings: settings, theme: theme, paragraphs: paragraphs)
             contentView = textPageView
         } else {
             pageView.frame = view.bounds
             pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            pageView.onParagraphComment = onParagraphComment
             pageView.configure(
                 page: page,
                 settings: settings,
                 theme: theme,
-                imageCache: imageCache
+                imageCache: imageCache,
+                paragraphs: paragraphs
             )
             contentView = pageView
         }
@@ -527,6 +574,18 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             ]
         }
         view.addSubview(contentView)
+    }
+
+    func updateParagraphs(
+        _ paragraphs: [ReaderParagraphDescriptor],
+        onParagraphComment: ((Int) -> Void)?
+    ) {
+        self.paragraphs = paragraphs
+        self.onParagraphComment = onParagraphComment
+        textPageView.onParagraphComment = onParagraphComment
+        pageView.onParagraphComment = onParagraphComment
+        textPageView.update(paragraphs: paragraphs)
+        pageView.update(paragraphs: paragraphs)
     }
 
 }

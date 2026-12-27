@@ -21,12 +21,24 @@ enum ReaderPageMetrics {
 }
 
 final class ReaderPageView: UIView {
+    private struct LineLayout {
+        let ctLine: CTLine
+        let baselineY: CGFloat
+        let lineRect: CGRect
+        let textRect: CGRect
+        let lineHeight: CGFloat
+    }
+
     private var page: ReaderPage?
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
     private var imageCache: ImageCache?
     private var loadedImages: [Int: UIImage] = [:]
     private var imageTasks: [Int: Task<Void, Never>] = [:]
+    private var paragraphs: [ReaderParagraphDescriptor] = []
+    private var badgeControls: [Int: ParagraphBadgeControl] = [:]
+    private var pageTextElement: UIAccessibilityElement?
+    var onParagraphComment: ((Int) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -45,13 +57,15 @@ final class ReaderPageView: UIView {
         page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        imageCache: ImageCache?
+        imageCache: ImageCache?,
+        paragraphs: [ReaderParagraphDescriptor] = []
     ) {
         let needsReload = self.page != page || self.settings != settings
         self.page = page
         self.settings = settings
         self.theme = theme
         self.imageCache = imageCache
+        self.paragraphs = paragraphs
         backgroundColor = theme.uiBackgroundColor
         accessibilityLabel = page.text.isEmpty ? "空白页" : page.text
         accessibilityValue = "第 \(page.index + 1) 页"
@@ -62,18 +76,115 @@ final class ReaderPageView: UIView {
             loadedImages.removeAll()
             loadImages()
         }
+        updateBadges()
         setNeedsDisplay()
     }
 
-    override func draw(_ rect: CGRect) {
-        guard let context = UIGraphicsGetCurrentContext(), let page else {
+    func update(paragraphs: [ReaderParagraphDescriptor]) {
+        self.paragraphs = paragraphs
+        updateBadges()
+        setNeedsDisplay()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layoutBadges()
+        if !badgeControls.isEmpty {
+            pageTextElement?.accessibilityFrameInContainerSpace = bounds
+        }
+    }
+
+    private func updateBadges() {
+        guard let page else {
+            removeAllBadges()
             return
         }
-        theme.uiBackgroundColor.setFill()
-        context.fill(bounds)
+        let placements = ParagraphBadgeMapper.placements(for: page, paragraphs: paragraphs)
+        let active = Set(placements.map(\.paragraphNo))
+        for number in badgeControls.keys where !active.contains(number) {
+            badgeControls[number]?.removeFromSuperview()
+            badgeControls.removeValue(forKey: number)
+        }
+        for placement in placements {
+            if let control = badgeControls[placement.paragraphNo] {
+                control.update(count: placement.count)
+            } else {
+                let control = ParagraphBadgeControl(
+                    paragraphNo: placement.paragraphNo,
+                    count: placement.count
+                )
+                control.addTarget(self, action: #selector(handleBadgeTap(_:)), for: .touchUpInside)
+                addSubview(control)
+                badgeControls[placement.paragraphNo] = control
+            }
+        }
+        updateAccessibility()
+        setNeedsLayout()
+    }
 
+    private func removeAllBadges() {
+        for control in badgeControls.values {
+            control.removeFromSuperview()
+        }
+        badgeControls.removeAll()
+        updateAccessibility()
+    }
+
+    private func updateAccessibility() {
+        if badgeControls.isEmpty {
+            isAccessibilityElement = true
+            accessibilityElements = nil
+            accessibilityLabel = page?.text.isEmpty == false ? page?.text : "空白页"
+            accessibilityValue = "第 \((page?.index ?? 0) + 1) 页"
+            return
+        }
+        isAccessibilityElement = false
+        let element = pageTextElement ?? UIAccessibilityElement(accessibilityContainer: self)
+        element.accessibilityLabel = page?.text.isEmpty == false ? page?.text : "空白页"
+        element.accessibilityValue = "第 \((page?.index ?? 0) + 1) 页"
+        element.accessibilityTraits = .staticText
+        element.accessibilityFrameInContainerSpace = bounds
+        pageTextElement = element
+        accessibilityElements = [element] + badgeControls.values.sorted { $0.paragraphNo < $1.paragraphNo }
+    }
+
+    private func layoutBadges() {
+        guard let page, !badgeControls.isEmpty else {
+            return
+        }
+        let placements = ParagraphBadgeMapper.placements(for: page, paragraphs: paragraphs)
+        guard !placements.isEmpty, bounds.width > 1, bounds.height > 1 else {
+            return
+        }
+        let contentRect = pageContentRect(for: page)
+        guard contentRect.width > 1, contentRect.height > 1 else {
+            return
+        }
+        let lines = layoutLines(page: page, in: contentRect).lines
+        for placement in placements {
+            guard let control = badgeControls[placement.paragraphNo],
+                  placement.lineIndex < lines.count else {
+                continue
+            }
+            let layout = lines[placement.lineIndex]
+            let frames = ParagraphBadgeLayout.frames(
+                textRect: layout.textRect,
+                lineRect: layout.lineRect,
+                visualSize: control.visualSize,
+                contentRect: contentRect,
+                viewSize: bounds.size
+            )
+            control.frame = frames.hit
+        }
+    }
+
+    @objc private func handleBadgeTap(_ sender: ParagraphBadgeControl) {
+        onParagraphComment?(sender.paragraphNo)
+    }
+
+    private func pageContentRect(for page: ReaderPage) -> CGRect {
         let isImageOnly = page.lines.isEmpty && !page.images.isEmpty
-        let contentRect = isImageOnly
+        return isImageOnly
             ? bounds.inset(
                 by: UIEdgeInsets(
                     top: ReaderPageMetrics.top * 0.4,
@@ -83,13 +194,14 @@ final class ReaderPageView: UIView {
                 )
             )
             : bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
-        guard contentRect.width > 1, contentRect.height > 1 else {
-            return
-        }
+    }
 
+    private func layoutLines(page: ReaderPage, in contentRect: CGRect) -> (lines: [LineLayout], bottomY: CGFloat) {
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
         var y = contentRect.minY + min(page.topOffset, max(0, contentRect.height - baseLineHeight))
+        var result: [LineLayout] = []
+        result.reserveCapacity(page.lines.count)
 
         for line in page.lines {
             let attributed = NSMutableAttributedString(
@@ -116,17 +228,63 @@ final class ReaderPageView: UIView {
             guard y + lineHeight <= contentRect.maxY + 0.5 else {
                 break
             }
-
-            context.saveGState()
-            context.textMatrix = .identity
-            context.translateBy(x: contentRect.minX, y: y + ascent)
-            context.scaleBy(x: 1, y: -1)
-            context.textPosition = .zero
-            CTLineDraw(ctLine, context)
-            context.restoreGState()
+            let width: CGFloat
+            if line.isJustified {
+                width = contentRect.width
+            } else {
+                let typographicWidth = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
+                width = min(contentRect.width, max(1, typographicWidth))
+            }
+            let lineRect = CGRect(
+                x: contentRect.minX,
+                y: y,
+                width: contentRect.width,
+                height: lineHeight
+            )
+            let textRect = CGRect(
+                x: contentRect.minX,
+                y: y,
+                width: width,
+                height: max(1, ascent + descent)
+            )
+            result.append(
+                LineLayout(
+                    ctLine: ctLine,
+                    baselineY: y + ascent,
+                    lineRect: lineRect,
+                    textRect: textRect,
+                    lineHeight: lineHeight
+                )
+            )
             y += lineHeight
         }
+        return (result, y)
+    }
 
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), let page else {
+            return
+        }
+        theme.uiBackgroundColor.setFill()
+        context.fill(bounds)
+
+        let contentRect = pageContentRect(for: page)
+        guard contentRect.width > 1, contentRect.height > 1 else {
+            return
+        }
+        let layout = layoutLines(page: page, in: contentRect)
+        for item in layout.lines {
+            context.saveGState()
+            context.textMatrix = .identity
+            context.translateBy(x: contentRect.minX, y: item.baselineY)
+            context.scaleBy(x: 1, y: -1)
+            context.textPosition = .zero
+            CTLineDraw(item.ctLine, context)
+            context.restoreGState()
+        }
+
+        var y = layout.bottomY
+        let isImageOnly = page.lines.isEmpty && !page.images.isEmpty
         for image in page.images {
             let aspect = image.aspectRatio.isFinite && image.aspectRatio > 0.05
                 ? image.aspectRatio

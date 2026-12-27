@@ -34,6 +34,14 @@ protocol APIClient: Sendable {
     func toggleUserFollow(uid: Int, follow: Bool) async throws -> UserFollowResult
     func myProfile() async throws -> PublicUser
     func userFeed(uid: Int, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage
+    func reportReasons() async throws -> ReportReasons
+    func submitReport(_ draft: ReportDraft) async throws
+    func paragraphComments(_ query: ParagraphCommentQuery) async throws -> ParagraphCommentPage
+    func paragraphCommentReplies(_ query: ParagraphCommentReplyQuery) async throws -> ParagraphCommentPage
+    func publishParagraphComment(_ draft: ParagraphCommentDraft) async throws -> PublishedComment
+    func publishParagraphCommentReply(_ draft: ParagraphCommentReplyDraft) async throws -> PublishedComment
+    func toggleParagraphCommentVote(_ vote: ParagraphCommentVote) async throws -> CommentLikeResult
+    func deleteParagraphComment(_ request: ParagraphCommentDeleteRequest) async throws
 }
 
 protocol SessionProviding: Sendable {
