@@ -28,6 +28,7 @@ struct DynamicAuthorHeader: View {
     let item: DynamicItem
     var identifierPrefix: String
     var avatarSize: CGFloat = 40
+    var onDelete: (() -> Void)?
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
@@ -51,6 +52,21 @@ struct DynamicAuthorHeader: View {
                     .font(LKSFont.badge)
                     .foregroundStyle(LKSColor.onSurfaceVariant)
                     .accessibilityLabel("发布时间 \(time)")
+            }
+            if let onDelete {
+                Menu {
+                    Button(role: .destructive, action: onDelete) {
+                        Label("删除动态", systemImage: "trash")
+                    }
+                    .accessibilityIdentifier("\(identifierPrefix)-delete")
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                        .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("动态操作")
+                .accessibilityIdentifier("\(identifierPrefix)-menu")
             }
         }
     }
@@ -331,11 +347,16 @@ struct DynamicCardView: View {
     var emojiCatalog: [String: CommentEmoji] = [:]
     var onLike: (() -> Void)?
     var onFavorite: (() -> Void)?
+    var onDelete: (() -> Void)?
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
         VStack(alignment: .leading, spacing: LKSSpacing.md) {
-            DynamicAuthorHeader(item: item, identifierPrefix: "dynamic-\(item.id)")
+            DynamicAuthorHeader(
+                item: item,
+                identifierPrefix: "dynamic-\(item.id)",
+                onDelete: onDelete
+            )
             detailLink
             if !item.media.isEmpty {
                 DynamicImageGrid(

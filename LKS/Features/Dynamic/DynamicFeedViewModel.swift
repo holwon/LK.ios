@@ -26,6 +26,8 @@ final class DynamicFeedViewModel {
     let interactions = DynamicInteractionCoordinator()
     private(set) var selectedTab: DynamicFeedTab = .mixed
     private(set) var emojiCatalog: [String: CommentEmoji] = [:]
+    private(set) var deleteRequest: Int?
+    private(set) var isDeleting = false
     private var states: [DynamicFeedTab: FeedState] = [:]
     private var generations: [DynamicFeedTab: Int] = [:]
     private var hasLoadedEmojiCatalog = false
@@ -140,7 +142,11 @@ final class DynamicFeedViewModel {
         }
     }
 
-    func refreshAfterPublish(api: any APIClient, cache: CommunityCache) async {
+    func refreshAfterPublish(
+        api: any APIClient,
+        cache: CommunityCache,
+        published: PublishedDynamic? = nil
+    ) async {
         await cache.invalidateDynamicFeeds()
         let currentTab = selectedTab
         for tab in DynamicFeedTab.allCases where tab != currentTab {
@@ -149,6 +155,70 @@ final class DynamicFeedViewModel {
             }
         }
         await loadFirstPage(tab: currentTab, api: api, cache: cache, forceRefresh: true)
+        if let item = published?.item {
+            await prependPublishedItem(item, tab: currentTab, cache: cache)
+        }
+    }
+
+    private func prependPublishedItem(_ item: DynamicItem, tab: DynamicFeedTab, cache: CommunityCache) async {
+        guard var state = states[tab] else {
+            return
+        }
+        state.items.removeAll { $0.id == item.id }
+        state.items.insert(item, at: 0)
+        states[tab] = state
+        let page = DynamicPage(
+            items: state.items,
+            page: 1,
+            hasMore: state.hasMore,
+            nextCursor: state.nextCursor
+        )
+        await cache.storeDynamicFeed(page, for: tab, cursor: nil, page: 1, pageSize: pageSize)
+    }
+
+    func requestDelete(dynamicID: Int, viewerUID: Int?) {
+        guard let item = item(withID: dynamicID), item.isOwned(by: viewerUID) else {
+            return
+        }
+        deleteRequest = dynamicID
+    }
+
+    func dismissDeleteRequest() {
+        deleteRequest = nil
+    }
+
+    func confirmDelete(
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
+        guard let dynamicID = deleteRequest, !isDeleting else {
+            return
+        }
+        isDeleting = true
+        do {
+            try await api.deleteDynamic(dynamicID: dynamicID)
+            isDeleting = false
+            deleteRequest = nil
+            await handleDynamicDeleted(id: dynamicID, cache: cache)
+        } catch APIError.cancelled {
+            isDeleting = false
+        } catch APIError.unauthorized {
+            isDeleting = false
+            deleteRequest = nil
+            interactions.showFeedback(APIError.unauthorized.userMessage)
+            await onUnauthorized()
+        } catch {
+            isDeleting = false
+            deleteRequest = nil
+            let message: String
+            if let apiError = error as? APIError {
+                message = apiError.userMessage
+            } else {
+                message = "删除失败，请稍后重试"
+            }
+            interactions.showFeedback(message)
+        }
     }
 
     func removeDynamic(id: Int) {

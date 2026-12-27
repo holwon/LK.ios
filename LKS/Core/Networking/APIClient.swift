@@ -44,6 +44,8 @@ protocol APIClient: Sendable {
     func toggleDynamicCommentVote(dynamicID: Int, commentID: Int, like: Bool) async throws -> CommentLikeResult
     func deleteDynamicComment(dynamicID: Int, commentID: Int) async throws
     func deleteDynamic(dynamicID: Int) async throws
+    func dynamicTopicTags(query: String, limit: Int) async throws -> [TopicTag]
+    func publishShortPost(_ draft: DynamicPublishDraft) async throws -> PublishedDynamic
     func dynamicUnread() async throws -> DynamicUnread
     func markDynamicRead(tab: DynamicFeedTab, lastReadDynamicID: Int, lastReadFeedTime: String) async throws
     func reportReasons() async throws -> ReportReasons

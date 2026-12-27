@@ -17,6 +17,8 @@ final class DynamicDetailViewModel {
     private(set) var phase: Phase = .idle
     private(set) var refreshError: String?
     private(set) var emojiCatalog: [String: CommentEmoji] = [:]
+    private(set) var deleteError: String?
+    private(set) var isDeleting = false
     private var generation = 0
     private var hasLoadedEmojiCatalog = false
 
@@ -86,6 +88,53 @@ final class DynamicDetailViewModel {
             return nil
         }
         return .dynamic(dynamicID: item.id, contentSnapshot: item.content)
+    }
+
+    func delete(
+        viewerUID: Int?,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async -> Bool {
+        guard let current = item else {
+            return false
+        }
+        guard current.isOwned(by: viewerUID) else {
+            deleteError = "只能删除自己的动态"
+            return false
+        }
+        guard !isDeleting else {
+            return false
+        }
+        isDeleting = true
+        deleteError = nil
+        do {
+            try await api.deleteDynamic(dynamicID: current.id)
+            isDeleting = false
+            item = nil
+            await cache.invalidateDynamic(dynamicID: current.id)
+            return true
+        } catch APIError.cancelled {
+            isDeleting = false
+            return false
+        } catch APIError.unauthorized {
+            isDeleting = false
+            deleteError = APIError.unauthorized.userMessage
+            await onUnauthorized()
+            return false
+        } catch {
+            isDeleting = false
+            if let apiError = error as? APIError {
+                deleteError = apiError.userMessage
+            } else {
+                deleteError = "删除失败，请稍后重试"
+            }
+            return false
+        }
+    }
+
+    func clearDeleteError() {
+        deleteError = nil
     }
 
     func updateCommentCount(_ count: Int) {

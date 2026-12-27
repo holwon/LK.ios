@@ -156,6 +156,10 @@ final class DynamicInteractionCoordinator {
         feedbackMessage = nil
     }
 
+    func showFeedback(_ message: String) {
+        feedbackMessage = message
+    }
+
     private func rollbackLike(
         _ previous: DynamicItem,
         itemForID: @MainActor (Int) -> DynamicItem?,
