@@ -94,6 +94,16 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum ReportReasonsResponse {
+        case success(ReportReasons)
+        case failure(any Error)
+    }
+
+    enum SubmitReportResponse {
+        case success
+        case failure(any Error)
+    }
+
     struct LikeCommentCall: Equatable {
         let bookID: Int
         let scope: CommentScope
@@ -182,6 +192,10 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     private(set) var likeCommentCalls: [LikeCommentCall] = []
     var deleteCommentResponses: [DeleteCommentResponse] = []
     private(set) var deleteCommentCalls: [DeleteCommentCall] = []
+    var reportReasonsResponses: [ReportReasonsResponse] = []
+    private(set) var reportReasonsCallCount = 0
+    var submitReportResponses: [SubmitReportResponse] = []
+    private(set) var submitReportCalls: [ReportDraft] = []
 
     var homeFeedCallCount: Int { homeFeedCalls.count }
 
@@ -411,6 +425,32 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             return
         }
         switch deleteCommentResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func reportReasons() async throws -> ReportReasons {
+        reportReasonsCallCount += 1
+        guard !reportReasonsResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch reportReasonsResponses.removeFirst() {
+        case .success(let reasons):
+            return reasons
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func submitReport(_ draft: ReportDraft) async throws {
+        submitReportCalls.append(draft)
+        guard !submitReportResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch submitReportResponses.removeFirst() {
         case .success:
             return
         case .failure(let error):

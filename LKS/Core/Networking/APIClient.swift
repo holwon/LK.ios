@@ -27,6 +27,8 @@ protocol APIClient: Sendable {
     func publishBookComment(_ draft: CommentDraft) async throws -> PublishedComment
     func likeBookComment(bookID: Int, scope: CommentScope, commentID: Int, like: Bool) async throws -> CommentLikeResult
     func deleteBookComment(bookID: Int, scope: CommentScope, commentID: Int, rootCommentID: Int) async throws
+    func reportReasons() async throws -> ReportReasons
+    func submitReport(_ draft: ReportDraft) async throws
 }
 
 protocol SessionProviding: Sendable {
