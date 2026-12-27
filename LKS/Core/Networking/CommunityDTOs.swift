@@ -2,26 +2,32 @@ import Foundation
 
 struct FlexibleDate: Decodable, Sendable {
     let date: Date?
+    let rawText: String?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             date = nil
+            rawText = nil
             return
         }
         if let value = try? container.decode(Double.self) {
             date = Self.date(fromNumber: value)
+            rawText = nil
             return
         }
         if let value = try? container.decode(Int.self) {
             date = Self.date(fromNumber: Double(value))
+            rawText = nil
             return
         }
         if let value = try? container.decode(String.self) {
             date = Self.date(fromString: value)
+            rawText = value
             return
         }
         date = nil
+        rawText = nil
     }
 
     static func date(fromNumber value: Double) -> Date? {

@@ -613,62 +613,79 @@ private struct DynamicSummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: LKSSpacing.sm) {
-            HStack(spacing: LKSSpacing.sm) {
-                ZStack {
-                    Circle().fill(LKSColor.surfaceContainer)
-                    if item.author.avatarURL != nil {
-                        CachedAsyncImage(url: item.author.avatarURL, cache: environment?.imageCache, contentMode: .fill)
-                            .frame(width: 32, height: 32)
-                            .clipShape(Circle())
-                    } else {
-                        Image(systemName: "person.fill")
-                            .font(.caption)
-                            .foregroundStyle(LKSColor.onSurfaceVariant)
-                    }
-                }
-                .frame(width: 32, height: 32)
-                .accessibilityHidden(true)
-
-                Text(item.author.nickname.isEmpty ? "用户 \(item.author.uid)" : item.author.nickname)
-                    .font(LKSFont.bodyMedium)
-                    .foregroundStyle(LKSColor.onSurface)
-                Spacer(minLength: LKSSpacing.sm)
-                if let time = CommentTimeFormatter.string(from: item.time) {
-                    Text(time)
-                        .font(LKSFont.badge)
-                        .foregroundStyle(LKSColor.onSurfaceVariant)
-                }
-            }
-
-            if !item.content.isEmpty {
-                Text(item.content)
-                    .font(LKSFont.body)
-                    .foregroundStyle(LKSColor.onSurface)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if !item.media.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
+            NavigationLink(value: AppRoute.dynamicDetail(dynamicID: item.id)) {
+                VStack(alignment: .leading, spacing: LKSSpacing.sm) {
                     HStack(spacing: LKSSpacing.sm) {
-                        ForEach(item.media) { media in
-                            CachedAsyncImage(url: media.url, cache: environment?.imageCache, contentMode: .fill)
-                                .frame(width: 120, height: 120)
-                                .clipShape(RoundedRectangle(cornerRadius: LKSRadius.cover, style: .continuous))
-                                .accessibilityLabel("动态图片")
+                        ZStack {
+                            Circle().fill(LKSColor.surfaceContainer)
+                            if item.author.avatarURL != nil {
+                                CachedAsyncImage(
+                                    url: item.author.avatarURL,
+                                    cache: environment?.imageCache,
+                                    contentMode: .fill
+                                )
+                                .frame(width: 32, height: 32)
+                                .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(LKSColor.onSurfaceVariant)
+                            }
+                        }
+                        .frame(width: 32, height: 32)
+                        .accessibilityHidden(true)
+
+                        Text(item.author.displayName)
+                            .font(LKSFont.bodyMedium)
+                            .foregroundStyle(LKSColor.onSurface)
+                        Spacer(minLength: LKSSpacing.sm)
+                        if let time = CommentTimeFormatter.string(from: item.time) {
+                            Text(time)
+                                .font(LKSFont.badge)
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                        }
+                    }
+
+                    if !item.content.isEmpty {
+                        Text(item.content)
+                            .font(LKSFont.body)
+                            .foregroundStyle(LKSColor.onSurface)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if !item.media.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: LKSSpacing.sm) {
+                                ForEach(item.media) { media in
+                                    CachedAsyncImage(
+                                        url: media.url,
+                                        cache: environment?.imageCache,
+                                        contentMode: .fill
+                                    )
+                                    .frame(width: 120, height: 120)
+                                    .clipShape(RoundedRectangle(cornerRadius: LKSRadius.cover, style: .continuous))
+                                    .accessibilityLabel("动态图片")
+                                }
+                            }
+                        }
+                    }
+
+                    if !item.topics.isEmpty {
+                        HStack(spacing: LKSSpacing.sm) {
+                            ForEach(item.topics.prefix(4)) { topic in
+                                Text("#\(topic.name)")
+                                    .font(LKSFont.badge)
+                                    .foregroundStyle(LKSColor.primary)
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-
-            if !item.topics.isEmpty {
-                HStack(spacing: LKSSpacing.sm) {
-                    ForEach(item.topics.prefix(4)) { topic in
-                        Text("#\(topic.name)")
-                            .font(LKSFont.badge)
-                            .foregroundStyle(LKSColor.primary)
-                    }
-                }
-            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile-dynamic-detail-\(item.id)")
+            .accessibilityHint("查看动态详情")
 
             if let book = item.bookReference {
                 NavigationLink(value: AppRoute.bookDetail(bookID: book.bookID)) {

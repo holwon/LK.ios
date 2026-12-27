@@ -1,0 +1,251 @@
+import SwiftUI
+
+struct DynamicFeedView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(SessionManager.self) private var sessionManager
+    @State private var viewModel = DynamicFeedViewModel()
+    @State private var showsLoginSheet = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            tabBar
+            content
+        }
+        .background(LKSColor.surface)
+        .navigationTitle("动态")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await viewModel.loadIfNeeded(
+                api: environment.api,
+                cache: environment.communityCache,
+                unreadStore: environment.dynamicUnreadStore,
+                isLoggedIn: sessionManager.isAuthenticated
+            )
+        }
+        .onChange(of: sessionManager.state) { _, newState in
+            guard case .authenticated = newState else {
+                return
+            }
+            Task {
+                await viewModel.refresh(api: environment.api, cache: environment.communityCache)
+                await environment.dynamicUnreadStore.markOpened(
+                    api: environment.api,
+                    isLoggedIn: true,
+                    tab: .mixed,
+                    firstItem: viewModel.mixedFirstItem
+                )
+            }
+        }
+        .sheet(isPresented: $showsLoginSheet) {
+            LoginView()
+        }
+    }
+
+    private var isGuestFollow: Bool {
+        viewModel.selectedTab == .follow && !sessionManager.isAuthenticated
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: LKSSpacing.xl) {
+                ForEach(DynamicFeedTab.allCases, id: \.self) { tab in
+                    UnderlineTab(
+                        title: tab.title,
+                        isSelected: viewModel.selectedTab == tab,
+                        accessibilityLabel: tab.title,
+                        accessibilityIdentifier: "dynamic-tab-\(tab.rawValue)"
+                    ) {
+                        if tab == .follow, !sessionManager.isAuthenticated {
+                            viewModel.showGuestFollowGate()
+                        } else {
+                            Task {
+                                await viewModel.select(
+                                    tab,
+                                    api: environment.api,
+                                    cache: environment.communityCache
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, LKSSpacing.screenMargin)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(LKSColor.outlineVariant)
+                .frame(height: 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.items.isEmpty {
+            switch viewModel.phase {
+            case .idle, .loading:
+                loadingView
+            case .failed(let message):
+                if isGuestFollow {
+                    followLoginPrompt
+                } else {
+                    ErrorStateView(message: message) {
+                        Task {
+                            await viewModel.retry(api: environment.api, cache: environment.communityCache)
+                        }
+                    }
+                    .accessibilityIdentifier("dynamic-feed-error")
+                }
+            case .loaded:
+                if isGuestFollow {
+                    followLoginPrompt
+                } else {
+                    emptyView
+                }
+            }
+        } else {
+            feedList
+        }
+    }
+
+    private var loadingView: some View {
+        VStack(spacing: LKSSpacing.md) {
+            ProgressView()
+            Text("正在加载动态…")
+                .font(LKSFont.caption)
+                .foregroundStyle(LKSColor.onSurfaceVariant)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("dynamic-feed-loading")
+    }
+
+    private var followLoginPrompt: some View {
+        VStack(spacing: LKSSpacing.md) {
+            Image(systemName: "person.2")
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(LKSColor.onSurfaceVariant)
+            Text("登录后查看关注动态")
+                .font(LKSFont.headline)
+                .foregroundStyle(LKSColor.onSurface)
+                .accessibilityIdentifier("dynamic-feed-follow-login")
+            Text("关注的人发布的新动态会显示在这里")
+                .font(LKSFont.caption)
+                .foregroundStyle(LKSColor.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+            Button("登录") {
+                showsLoginSheet = true
+            }
+            .buttonStyle(LKSPrimaryButtonStyle())
+            .fixedSize()
+            .accessibilityIdentifier("dynamic-feed-login")
+        }
+        .padding(LKSSpacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyView: some View {
+        ScrollView {
+            EmptyStateView(
+                title: "暂无动态",
+                message: viewModel.selectedTab == .follow ? "关注的人还没有发布动态" : "还没有人发布动态",
+                systemImage: "bubble.left.and.bubble.right"
+            )
+            .frame(minHeight: 420)
+        }
+        .refreshable {
+            await viewModel.refresh(api: environment.api, cache: environment.communityCache)
+        }
+        .accessibilityIdentifier("dynamic-feed-empty")
+    }
+
+    private var feedList: some View {
+        ScrollView {
+            LazyVStack(spacing: LKSSpacing.md) {
+                if let refreshError = viewModel.refreshError {
+                    HStack(spacing: LKSSpacing.sm) {
+                        Text("刷新失败：\(refreshError)")
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                        Spacer(minLength: 0)
+                        Button("重试") {
+                            Task {
+                                await viewModel.refresh(
+                                    api: environment.api,
+                                    cache: environment.communityCache
+                                )
+                            }
+                        }
+                        .font(LKSFont.captionMedium)
+                        .foregroundStyle(LKSColor.primary)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
+                        .accessibilityIdentifier("dynamic-feed-refresh-retry")
+                    }
+                    .accessibilityIdentifier("dynamic-feed-refresh-error")
+                }
+                ForEach(viewModel.items) { item in
+                    DynamicCardView(item: item, emojiCatalog: viewModel.emojiCatalog)
+                        .onAppear {
+                            if item.id == viewModel.items.last?.id {
+                                Task {
+                                    await viewModel.loadNextPage(
+                                        api: environment.api,
+                                        cache: environment.communityCache
+                                    )
+                                }
+                            }
+                        }
+                }
+                footer
+            }
+            .padding(.horizontal, LKSSpacing.screenMargin)
+            .padding(.top, LKSSpacing.md)
+            .padding(.bottom, 96)
+        }
+        .refreshable {
+            await viewModel.refresh(api: environment.api, cache: environment.communityCache)
+        }
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if viewModel.isLoadingMore {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, LKSSpacing.lg)
+                .accessibilityIdentifier("dynamic-feed-loading-more")
+        } else if let error = viewModel.loadMoreError {
+            HStack(spacing: LKSSpacing.sm) {
+                Text(error)
+                    .font(LKSFont.caption)
+                    .foregroundStyle(LKSColor.onSurfaceVariant)
+                Button("重试") {
+                    Task {
+                        await viewModel.retryLoadMore(
+                            api: environment.api,
+                            cache: environment.communityCache
+                        )
+                    }
+                }
+                .font(LKSFont.captionMedium)
+                .foregroundStyle(LKSColor.primary)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
+                .accessibilityIdentifier("dynamic-feed-load-more-retry")
+            }
+            .padding(.vertical, LKSSpacing.md)
+        } else if viewModel.hasMore {
+            Button("加载更多") {
+                Task {
+                    await viewModel.loadNextPage(
+                        api: environment.api,
+                        cache: environment.communityCache
+                    )
+                }
+            }
+            .font(LKSFont.bodyMedium)
+            .foregroundStyle(LKSColor.primary)
+            .frame(maxWidth: .infinity, minHeight: LKSSize.touchTarget)
+            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("dynamic-feed-load-more")
+        }
+    }
+}

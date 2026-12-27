@@ -173,6 +173,7 @@ struct PageInfoDTO: Decodable, Sendable {
     let size: Int?
     let cur: Int?
     let hasNext: FlexibleBool?
+    let nextCursor: FlexibleString?
 }
 
 struct BookListDTO: Decodable, Sendable {

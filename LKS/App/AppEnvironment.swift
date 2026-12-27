@@ -14,6 +14,7 @@ final class AppEnvironment {
     let chapterCache: ChapterCache
     let imageCache: ImageCache
     let communityCache: CommunityCache
+    let dynamicUnreadStore: DynamicUnreadStore
 
     var session: Session? {
         sessionStore.session
@@ -33,7 +34,8 @@ final class AppEnvironment {
         searchHistoryStore: SearchHistoryStore,
         chapterCache: ChapterCache,
         imageCache: ImageCache,
-        communityCache: CommunityCache
+        communityCache: CommunityCache,
+        dynamicUnreadStore: DynamicUnreadStore
     ) {
         self.api = api
         self.sessionStore = sessionStore
@@ -45,6 +47,7 @@ final class AppEnvironment {
         self.chapterCache = chapterCache
         self.imageCache = imageCache
         self.communityCache = communityCache
+        self.dynamicUnreadStore = dynamicUnreadStore
     }
 
     static func live() -> AppEnvironment {
@@ -69,7 +72,8 @@ final class AppEnvironment {
             searchHistoryStore: SearchHistoryStore(scope: scope),
             chapterCache: ChapterCache(scope: scope),
             imageCache: ImageCache(scope: scope),
-            communityCache: CommunityCache()
+            communityCache: CommunityCache(),
+            dynamicUnreadStore: DynamicUnreadStore()
         )
     }
 }

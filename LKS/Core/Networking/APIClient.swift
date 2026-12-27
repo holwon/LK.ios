@@ -34,6 +34,10 @@ protocol APIClient: Sendable {
     func toggleUserFollow(uid: Int, follow: Bool) async throws -> UserFollowResult
     func myProfile() async throws -> PublicUser
     func userFeed(uid: Int, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage
+    func dynamicFeed(tab: DynamicFeedTab, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage
+    func dynamicDetail(dynamicID: Int) async throws -> DynamicItem
+    func dynamicUnread() async throws -> DynamicUnread
+    func markDynamicRead(tab: DynamicFeedTab, lastReadDynamicID: Int, lastReadFeedTime: String) async throws
     func reportReasons() async throws -> ReportReasons
     func submitReport(_ draft: ReportDraft) async throws
     func paragraphComments(_ query: ParagraphCommentQuery) async throws -> ParagraphCommentPage

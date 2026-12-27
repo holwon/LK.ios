@@ -1,5 +1,42 @@
 import Foundation
 
+enum DynamicFeedTab: String, CaseIterable, Hashable, Sendable {
+    case mixed
+    case follow
+
+    var title: String {
+        switch self {
+        case .mixed: "综合"
+        case .follow: "关注"
+        }
+    }
+}
+
+struct DynamicUnread: Hashable, Sendable {
+    let allUnread: Int
+    let followUnread: Int
+    let newsUnread: Int
+    let storageReady: Bool
+
+    init(
+        allUnread: Int = 0,
+        followUnread: Int = 0,
+        newsUnread: Int = 0,
+        storageReady: Bool = false
+    ) {
+        self.allUnread = allUnread
+        self.followUnread = followUnread
+        self.newsUnread = newsUnread
+        self.storageReady = storageReady
+    }
+
+    static let zero = DynamicUnread()
+
+    var hasUnread: Bool {
+        allUnread > 0
+    }
+}
+
 struct DynamicMedia: Identifiable, Hashable, Sendable {
     let url: URL
     let width: Int?
@@ -51,6 +88,9 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
     let favorited: Bool
     let time: Date?
     let read: Bool
+    let title: String
+    let summary: String
+    let feedTimeText: String?
 
     init(
         id: Int,
@@ -66,7 +106,10 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
         liked: Bool = false,
         favorited: Bool = false,
         time: Date? = nil,
-        read: Bool = false
+        read: Bool = false,
+        title: String = "",
+        summary: String = "",
+        feedTimeText: String? = nil
     ) {
         self.id = id
         self.author = author
@@ -82,6 +125,9 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
         self.favorited = favorited
         self.time = time
         self.read = read
+        self.title = title
+        self.summary = summary
+        self.feedTimeText = feedTimeText
     }
 }
 

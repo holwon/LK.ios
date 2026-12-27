@@ -47,6 +47,10 @@ private extension View {
                 UserProfileView(uid: uid)
             case .followList(let uid, let kind):
                 FollowListView(uid: uid, kind: kind)
+            case .dynamicFeed:
+                DynamicFeedView()
+            case .dynamicDetail(let dynamicID):
+                DynamicDetailView(dynamicID: dynamicID)
             }
         }
     }

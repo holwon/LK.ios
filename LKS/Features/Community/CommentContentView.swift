@@ -140,163 +140,18 @@ struct CommentImageGrid: View {
             get: { viewerIndex.map(ViewerSelection.init(index:)) },
             set: { viewerIndex = $0?.index }
         )) { selection in
-            CommentImageViewer(media: media, initialIndex: selection.index, imageCache: imageCache)
+            MediaImageViewer(
+                items: media.map { MediaViewerItem(url: $0.url, width: $0.width, height: $0.height) },
+                initialIndex: selection.index,
+                imageCache: imageCache,
+                labelPrefix: "评论图片",
+                identifierPrefix: "comment-image"
+            )
         }
     }
 
     private struct ViewerSelection: Identifiable {
         let index: Int
         var id: Int { index }
-    }
-}
-
-struct CommentImageViewer: View {
-    let media: [CommentMedia]
-    let initialIndex: Int
-    var imageCache: ImageCache?
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var index: Int
-    @State private var scale: CGFloat = 1
-    @State private var lastScale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var lastOffset: CGSize = .zero
-
-    init(media: [CommentMedia], initialIndex: Int, imageCache: ImageCache? = nil) {
-        self.media = media
-        self.initialIndex = initialIndex
-        self.imageCache = imageCache
-        _index = State(initialValue: initialIndex)
-    }
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            if media.indices.contains(index) {
-                CachedAsyncImage(url: media[index].url, cache: imageCache, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .scaleEffect(scale)
-                    .offset(offset)
-                    .gesture(magnificationGesture)
-                    .simultaneousGesture(dragGesture)
-                    .onTapGesture(count: 2) {
-                        toggleDoubleTapZoom()
-                    }
-                    .accessibilityLabel("评论图片 \(index + 1)，共 \(media.count) 张，可双指缩放")
-                    .accessibilityIdentifier("comment-image-viewer-image")
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
-                    .background(.black.opacity(0.45), in: Circle())
-            }
-            .padding(LKSSpacing.lg)
-            .accessibilityLabel("关闭评论图片")
-            .accessibilityIdentifier("comment-image-viewer-close")
-        }
-        .overlay(alignment: .bottom) {
-            if media.count > 1 {
-                HStack(spacing: LKSSpacing.lg) {
-                    Button {
-                        show(index - 1)
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
-                    }
-                    .disabled(index <= 0)
-                    .accessibilityLabel("上一张")
-                    Text("\(index + 1) / \(media.count)")
-                        .font(LKSFont.caption)
-                        .foregroundStyle(.white)
-                        .monospacedDigit()
-                    Button {
-                        show(index + 1)
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
-                    }
-                    .disabled(index >= media.count - 1)
-                    .accessibilityLabel("下一张")
-                }
-                .foregroundStyle(.white)
-                .padding(.bottom, LKSSpacing.xl)
-            }
-        }
-        .statusBarHidden(true)
-    }
-
-    private var magnificationGesture: some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                let next = min(max(lastScale * value.magnification, 1), 6)
-                scale = next
-                if next <= 1 {
-                    offset = .zero
-                }
-            }
-            .onEnded { _ in
-                lastScale = scale
-                lastOffset = offset
-            }
-    }
-
-    private var dragGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in
-                guard scale > 1.01 else {
-                    return
-                }
-                offset = CGSize(
-                    width: lastOffset.width + value.translation.width,
-                    height: lastOffset.height + value.translation.height
-                )
-            }
-            .onEnded { _ in
-                guard scale > 1.01 else {
-                    return
-                }
-                clampOffset()
-                lastOffset = offset
-            }
-    }
-
-    private func show(_ nextIndex: Int) {
-        guard media.indices.contains(nextIndex) else {
-            return
-        }
-        index = nextIndex
-        resetZoom()
-    }
-
-    private func toggleDoubleTapZoom() {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-            if scale > 1.01 {
-                resetZoom()
-            } else {
-                scale = 2.5
-                lastScale = 2.5
-            }
-        }
-    }
-
-    private func resetZoom() {
-        scale = 1
-        lastScale = 1
-        offset = .zero
-        lastOffset = .zero
-    }
-
-    private func clampOffset() {
-        let maxOffset = max(0, (scale - 1) * 180)
-        offset.width = min(max(offset.width, -maxOffset), maxOffset)
-        offset.height = min(max(offset.height, -maxOffset), maxOffset)
     }
 }

@@ -65,6 +65,10 @@ struct CommentAuthor: Hashable, Sendable {
     let canDM: Bool
     let dmDisabledReason: String?
 
+    var displayName: String {
+        nickname.isEmpty ? "用户 \(uid)" : nickname
+    }
+
     var levelText: String? {
         if let levelName, !levelName.isEmpty {
             return levelName

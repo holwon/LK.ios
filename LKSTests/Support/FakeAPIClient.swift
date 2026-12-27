@@ -485,6 +485,39 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum DynamicFeedResponse {
+        case success(DynamicPage)
+        case failure(any Error)
+    }
+
+    enum DynamicDetailResponse {
+        case success(DynamicItem)
+        case failure(any Error)
+    }
+
+    enum DynamicUnreadResponse {
+        case success(DynamicUnread)
+        case failure(any Error)
+    }
+
+    enum MarkDynamicReadResponse {
+        case success
+        case failure(any Error)
+    }
+
+    struct DynamicFeedCall: Equatable {
+        let tab: DynamicFeedTab
+        let cursor: String?
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct MarkDynamicReadCall: Equatable {
+        let tab: DynamicFeedTab
+        let lastReadDynamicID: Int
+        let lastReadFeedTime: String
+    }
+
     struct UserPageCall: Equatable {
         let uid: Int
         let page: Int
@@ -523,6 +556,18 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     var userFeedResponses: [UserFeedResponse] = []
     private(set) var userFeedCalls: [UserFeedCall] = []
+
+    var dynamicFeedResponses: [DynamicFeedResponse] = []
+    private(set) var dynamicFeedCalls: [DynamicFeedCall] = []
+
+    var dynamicDetailResponses: [DynamicDetailResponse] = []
+    private(set) var dynamicDetailCalls: [Int] = []
+
+    var dynamicUnreadResponses: [DynamicUnreadResponse] = []
+    private(set) var dynamicUnreadCallCount = 0
+
+    var markDynamicReadResponses: [MarkDynamicReadResponse] = []
+    private(set) var markDynamicReadCalls: [MarkDynamicReadCall] = []
 
     func publicUserHome(uid: Int, page: Int, pageSize: Int) async throws -> PublicUserPage {
         publicUserHomeCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
@@ -600,6 +645,70 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         switch userFeedResponses.removeFirst() {
         case .success(let value):
             return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func dynamicFeed(tab: DynamicFeedTab, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage {
+        dynamicFeedCalls.append(
+            DynamicFeedCall(tab: tab, cursor: cursor, page: page, pageSize: pageSize)
+        )
+        guard !dynamicFeedResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch dynamicFeedResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func dynamicDetail(dynamicID: Int) async throws -> DynamicItem {
+        dynamicDetailCalls.append(dynamicID)
+        guard !dynamicDetailResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch dynamicDetailResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func dynamicUnread() async throws -> DynamicUnread {
+        dynamicUnreadCallCount += 1
+        guard !dynamicUnreadResponses.isEmpty else {
+            return .zero
+        }
+        switch dynamicUnreadResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func markDynamicRead(
+        tab: DynamicFeedTab,
+        lastReadDynamicID: Int,
+        lastReadFeedTime: String
+    ) async throws {
+        markDynamicReadCalls.append(
+            MarkDynamicReadCall(
+                tab: tab,
+                lastReadDynamicID: lastReadDynamicID,
+                lastReadFeedTime: lastReadFeedTime
+            )
+        )
+        guard !markDynamicReadResponses.isEmpty else {
+            return
+        }
+        switch markDynamicReadResponses.removeFirst() {
+        case .success:
+            return
         case .failure(let error):
             throw error
         }

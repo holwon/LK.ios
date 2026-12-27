@@ -2,7 +2,9 @@ import SwiftUI
 
 struct DiscoverView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel = DiscoverViewModel()
 
     private var columns: [GridItem] {
@@ -22,6 +24,21 @@ struct DiscoverView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.dynamicFeed) {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                        if environment.dynamicUnreadStore.hasUnread {
+                            Circle()
+                                .fill(LKSColor.error)
+                                .frame(width: 8, height: 8)
+                                .offset(x: 5, y: -5)
+                        }
+                    }
+                }
+                .accessibilityLabel(environment.dynamicUnreadStore.hasUnread ? "动态，有未读" : "动态")
+                .accessibilityIdentifier("discover-dynamic-entry")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.rankList) {
                     Image(systemName: "trophy")
                 }
@@ -36,6 +53,26 @@ struct DiscoverView: View {
         }
         .task {
             await viewModel.loadIfNeeded(api: environment.api)
+        }
+        .onAppear {
+            refreshDynamicUnread()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                refreshDynamicUnread()
+            }
+        }
+        .onChange(of: sessionManager.state) { _, _ in
+            refreshDynamicUnread()
+        }
+    }
+
+    private func refreshDynamicUnread() {
+        Task {
+            await environment.dynamicUnreadStore.refresh(
+                api: environment.api,
+                isLoggedIn: sessionManager.isAuthenticated
+            )
         }
     }
 

@@ -8,6 +8,8 @@ enum AppRoute: Hashable, Sendable, Identifiable {
     case about
     case userProfile(uid: Int)
     case followList(uid: Int, kind: FollowListKind)
+    case dynamicFeed
+    case dynamicDetail(dynamicID: Int)
 
     var id: AppRoute { self }
 }

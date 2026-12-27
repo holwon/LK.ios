@@ -2,6 +2,8 @@ import Foundation
 
 actor CommunityCache {
     static let publicTTL: TimeInterval = 30 * 60
+    static let dynamicFeedTTL: TimeInterval = 5 * 60
+    static let dynamicDetailTTL: TimeInterval = 30 * 60
 
     struct Entry<Value: Sendable> {
         let value: Value
@@ -16,6 +18,8 @@ actor CommunityCache {
     var userBookshelves: [UserPageKey: Entry<PublicBookshelfPage>] = [:]
     var followPages: [FollowPageKey: Entry<FollowPage>] = [:]
     var userFeeds: [UserFeedKey: Entry<DynamicPage>] = [:]
+    var dynamicFeeds: [DynamicFeedKey: Entry<DynamicPage>] = [:]
+    var dynamicDetails: [Int: Entry<DynamicItem>] = [:]
     private let ttl: TimeInterval
 
     init(ttl: TimeInterval = CommunityCache.publicTTL) {
@@ -95,9 +99,15 @@ actor CommunityCache {
         userBookshelves.removeAll()
         followPages.removeAll()
         userFeeds.removeAll()
+        dynamicFeeds.removeAll()
+        dynamicDetails.removeAll()
     }
 
     func isFresh(_ storedAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(storedAt) < ttl
+    }
+
+    func isFresh(_ storedAt: Date, now: Date, ttl: TimeInterval) -> Bool {
         now.timeIntervalSince(storedAt) < ttl
     }
 }
