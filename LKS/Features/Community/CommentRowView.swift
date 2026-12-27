@@ -16,8 +16,7 @@ protocol CommentRowViewModel: AnyObject {
         rootCommentID: Int,
         isGuest: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void
+        cache: CommunityCache
     ) async
     func openReply(to comment: Comment, rootCommentID: Int, isGuest: Bool)
     func requestDelete(comment: Comment, rootCommentID: Int, isGuest: Bool)
@@ -34,9 +33,8 @@ struct CommentRowView: View {
     var rootCommentID: Int = 0
     var isGuest: Bool = false
     var showsWebActions = true
+    var linkContext: CommentLinkContext?
     var onReport: ((Comment, Int) -> Void)?
-    var onAuthorTap: ((CommentAuthor) -> Void)?
-    var onUnauthorized: @MainActor () async -> Void = {}
 
     @Environment(\.openURL) private var openURL
 
@@ -73,12 +71,14 @@ struct CommentRowView: View {
         .id("comment-\(comment.id)")
     }
 
+    private var authorRoute: AppRoute? {
+        comment.author.uid > 0 ? .userProfile(uid: comment.author.uid) : nil
+    }
+
     private var avatar: some View {
         Group {
-            if let onAuthorTap {
-                Button {
-                    onAuthorTap(comment.author)
-                } label: {
+            if let authorRoute {
+                NavigationLink(value: authorRoute) {
                     avatarCircle
                         .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget, alignment: .topLeading)
                         .contentShape(Rectangle())
@@ -132,10 +132,8 @@ struct CommentRowView: View {
 
     @ViewBuilder
     private var nicknameLabel: some View {
-        if let onAuthorTap {
-            Button {
-                onAuthorTap(comment.author)
-            } label: {
+        if let authorRoute {
+            NavigationLink(value: authorRoute) {
                 Text(displayNickname)
                     .font(LKSFont.bodyMedium)
                     .foregroundStyle(LKSColor.onSurface)
@@ -187,8 +185,7 @@ struct CommentRowView: View {
                     rootCommentID: resolvedRootID,
                     isGuest: isGuest,
                     api: api,
-                    cache: cache,
-                    onUnauthorized: onUnauthorized
+                    cache: cache
                 )
             }
         } label: {
@@ -266,8 +263,7 @@ struct CommentRowView: View {
                         rootCommentID: resolvedRootID,
                         isGuest: isGuest,
                         api: api,
-                        cache: cache,
-                        onUnauthorized: onUnauthorized
+                        cache: cache
                     )
                 }
             } label: {
@@ -315,8 +311,16 @@ struct CommentRowView: View {
         return comment.id
     }
 
+    private var resolvedLinkContext: CommentLinkContext {
+        linkContext ?? .book(bookID: viewModel.bookID)
+    }
+
     private func copyLink() {
-        guard let url = CommentLink.webURL(bookID: viewModel.bookID, comment: comment, rootCommentID: resolvedRootID) else {
+        guard let url = CommentLink.webURL(
+            context: resolvedLinkContext,
+            comment: comment,
+            rootCommentID: resolvedRootID
+        ) else {
             return
         }
         UIPasteboard.general.string = url.absoluteString
@@ -324,7 +328,11 @@ struct CommentRowView: View {
     }
 
     private func openInWeb() {
-        guard let url = CommentLink.webURL(bookID: viewModel.bookID, comment: comment, rootCommentID: resolvedRootID) else {
+        guard let url = CommentLink.webURL(
+            context: resolvedLinkContext,
+            comment: comment,
+            rootCommentID: resolvedRootID
+        ) else {
             return
         }
         openURL(url)
@@ -349,9 +357,9 @@ struct CommentRowView: View {
                                 isReply: true,
                                 rootCommentID: resolvedRootID,
                                 isGuest: isGuest,
-                                onReport: onReport,
-                                onAuthorTap: onAuthorTap,
-                                onUnauthorized: onUnauthorized
+                                showsWebActions: showsWebActions,
+                                linkContext: linkContext,
+                                onReport: onReport
                             )
                         }
                     }

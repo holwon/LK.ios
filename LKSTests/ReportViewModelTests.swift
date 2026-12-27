@@ -211,18 +211,17 @@ final class ReportViewModelTests: XCTestCase {
         XCTAssertEqual(api.submitReportCalls.first?.blockUser, false)
     }
 
-    func testSubmitUnauthorizedNotifiesCallbackAndKeepsInput() async {
+    func testSubmitUnauthorizedRequiresLoginAndKeepsInput() async {
         let api = FakeAPIClient()
         api.reportReasonsResponses = [.success(defaultReasons)]
         api.submitReportResponses = [.failure(APIError.unauthorized)]
         let viewModel = ReportViewModel(target: .bookComment(bookID: 1338, commentID: 11))
         await viewModel.load(api: api)
         viewModel.updateReasonText("这是垃圾广告内容请处理")
-        var unauthorized = false
 
-        await viewModel.submit(api: api, onUnauthorized: { unauthorized = true })
+        await viewModel.submit(api: api)
 
-        XCTAssertTrue(unauthorized)
+        XCTAssertTrue(viewModel.requiresLogin)
         XCTAssertFalse(viewModel.didSubmit)
         XCTAssertEqual(viewModel.errorMessage, "登录已失效，请重新登录")
         XCTAssertEqual(viewModel.reasonText, "这是垃圾广告内容请处理")
@@ -370,14 +369,12 @@ final class ReportViewModelTests: XCTestCase {
         viewModel.selectReason("abuse_harass")
         viewModel.updateReasonText("这是已经填写好的举报说明文字")
         viewModel.setBlockUser(true)
-        var captured: ReportDraftSnapshot?
 
-        await viewModel.submit(api: api, onUnauthorized: {
-            captured = viewModel.snapshot
-        })
+        await viewModel.submit(api: api)
 
+        XCTAssertTrue(viewModel.requiresLogin)
         XCTAssertEqual(
-            captured,
+            viewModel.snapshot,
             ReportDraftSnapshot(
                 selectedReasonCode: "abuse_harass",
                 reasonText: "这是已经填写好的举报说明文字",

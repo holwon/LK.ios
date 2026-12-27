@@ -6,7 +6,6 @@ struct BookCommentsView: View {
     let api: any APIClient
     let cache: CommunityCache
     var imageCache: ImageCache?
-    var onAuthorTap: ((CommentAuthor) -> Void)?
 
     @Environment(SessionManager.self) private var sessionManager
 
@@ -28,8 +27,7 @@ struct BookCommentsView: View {
                     api: api,
                     cache: cache,
                     author: commentAuthor,
-                    imageCache: imageCache,
-                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    imageCache: imageCache
                 )
             case .report(let target):
                 ReportSheet(
@@ -42,9 +40,8 @@ struct BookCommentsView: View {
                     onDraftSnapshot: { snapshot in
                         viewModel.updateReportDraftSnapshot(snapshot)
                     },
-                    onUnauthorized: {
+                    onRequiresLogin: {
                         viewModel.handleReportUnauthorized(target: target)
-                        await sessionManager.handleSessionExpired()
                     }
                 )
             }
@@ -62,8 +59,7 @@ struct BookCommentsView: View {
                     await viewModel.delete(
                         request,
                         api: api,
-                        cache: cache,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        cache: cache
                     )
                 }
             }
@@ -83,10 +79,20 @@ struct BookCommentsView: View {
                 await viewModel.resumePendingAction(
                     api: api,
                     cache: cache,
-                    author: commentAuthor,
-                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    author: commentAuthor
                 )
             }
+        }
+    }
+
+    private var commentLinkContext: CommentLinkContext {
+        switch viewModel.scope {
+        case .rating:
+            return .rating(bookID: viewModel.bookID)
+        case .volume:
+            return .volume(bookID: viewModel.bookID)
+        case .book, .paragraph, .dynamic:
+            return .book(bookID: viewModel.bookID)
         }
     }
 
@@ -244,6 +250,7 @@ struct BookCommentsView: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: isGuest,
+                        linkContext: commentLinkContext,
                         onReport: { targetComment, rootCommentID in
                             viewModel.openReport(
                                 comment: targetComment,
@@ -251,8 +258,6 @@ struct BookCommentsView: View {
                                 isGuest: isGuest
                             )
                         },
-                        onAuthorTap: onAuthorTap,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .onAppear {
                         guard index == viewModel.items.count - 1 else {

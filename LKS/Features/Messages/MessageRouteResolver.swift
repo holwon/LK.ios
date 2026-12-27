@@ -20,6 +20,12 @@ enum MessageRouteResolver {
             }
             return .bookDetail(bookID: bookID)
 
+        case .ratingComment(let bookID, let commentID):
+            if commentID > 0 {
+                return .bookDetailRatingComment(bookID: bookID, commentID: commentID)
+            }
+            return .bookDetail(bookID: bookID)
+
         case .paragraphComment(let bookID, let chapterID, let paragraphNo):
             guard chapterID > 0 else {
                 return .bookDetail(bookID: bookID)

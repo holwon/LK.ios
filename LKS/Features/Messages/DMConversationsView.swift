@@ -170,10 +170,7 @@ struct DMConversationsView: View {
         await viewModel.loadIfNeeded(
             accountUID: uid,
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
@@ -184,10 +181,7 @@ struct DMConversationsView: View {
         await viewModel.retry(
             accountUID: uid,
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
@@ -198,10 +192,7 @@ struct DMConversationsView: View {
         await viewModel.refresh(
             accountUID: uid,
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
@@ -212,10 +203,7 @@ struct DMConversationsView: View {
         await viewModel.loadMore(
             accountUID: uid,
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
@@ -226,10 +214,7 @@ struct DMConversationsView: View {
         await viewModel.retryLoadMore(
             accountUID: uid,
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 }

@@ -276,11 +276,7 @@ struct RatingSheetView: View {
     private func submit() {
         isTextFocused = false
         Task {
-            await viewModel.submit(
-                api: api,
-                cache: cache,
-                onUnauthorized: { await sessionManager.handleSessionExpired() }
-            )
+            await viewModel.submit(api: api, cache: cache)
         }
     }
 }

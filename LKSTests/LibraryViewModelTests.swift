@@ -95,20 +95,17 @@ final class LibraryViewModelTests: XCTestCase {
         XCTAssertEqual(local.progressPercent, 0.6)
     }
 
-    func testUnauthorizedSyncNotifiesSessionExpiry() async {
+    func testUnauthorizedSyncLeavesLocalDataWithoutError() async throws {
+        let store = makeStore()
+        try await store.saveShelf([Self.shelfRecord(bookID: 5)])
         let api = FakeAPIClient()
         api.bookshelfError = APIError.unauthorized
-        var expired = false
         let viewModel = LibraryViewModel()
 
-        await viewModel.load(
-            store: makeStore(),
-            api: api,
-            isLoggedIn: true,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.load(store: store, api: api, isLoggedIn: true)
 
-        XCTAssertTrue(expired)
+        XCTAssertEqual(viewModel.shelf.map(\.bookID), [5])
+        XCTAssertNil(viewModel.errorMessage)
     }
 
     func testGuestRemoveFromShelfUpdatesLocalStore() async throws {

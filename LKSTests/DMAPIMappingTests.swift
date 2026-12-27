@@ -407,25 +407,35 @@ final class DMAPIMappingTests: XCTestCase {
             let captured = try Self.capture(request)
             requests.append(captured)
             let sent = captured.body["page"] as? Int ?? -1
-            let serverPage = sent == 0 ? 1 : sent
+            // Simulates a backend that ignores page=0 and returns the 1-based first page.
+            let serverPage = sent <= 1 ? 1 : sent
+            let conversationID = serverPage == 1 ? 701 : 702
+            let hasNext = serverPage == 1 ? 1 : 0
             return Self.response(json: """
             {
               "code": 0,
               "data": {
-                "list": [],
-                "page_info": {"cur": \(serverPage), "size": 20, "count": 40, "has_next": 1}
+                "list": [
+                  {"id": \(conversationID), "peer_uid": \(conversationID), "user": {"uid": \(conversationID), "nickname": "读者\(conversationID)"}}
+                ],
+                "page_info": {"cur": \(serverPage), "size": 20, "count": 2, "has_next": \(hasNext)}
               }
             }
             """)
         }
         let client = makeClient(securityKey: "dm-key")
 
-        _ = try await client.dmConversations(page: 1, pageSize: 20)
-        _ = try await client.dmConversations(page: 2, pageSize: 20)
+        let first = try await client.dmConversations(page: 1, pageSize: 20)
+        let second = try await client.dmConversations(page: 2, pageSize: 20)
 
-        XCTAssertEqual(requests.count, 2)
-        XCTAssertEqual(requests[0].body["page"] as? Int, 0)
-        XCTAssertEqual(requests[1].body["page"] as? Int, 2)
+        XCTAssertEqual(requests.map { $0.body["page"] as? Int }, [0, 2])
+        XCTAssertEqual(first.items.map(\.id), [701])
+        XCTAssertEqual(second.items.map(\.id), [702])
+        XCTAssertEqual(first.items.map(\.id) + second.items.map(\.id), [701, 702], "不应重复或跳过第一页")
+        XCTAssertTrue(first.hasMore)
+        XCTAssertFalse(second.hasMore)
+        XCTAssertEqual(first.page, 1)
+        XCTAssertEqual(second.page, 2)
     }
 
     func testDMMessagesFallsBackToOneBasedPageWhenZeroRejected() async throws {

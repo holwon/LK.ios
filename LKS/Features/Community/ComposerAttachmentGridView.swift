@@ -47,7 +47,7 @@ struct ComposerAttachmentGridView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 18))
-                        .foregroundStyle(.white, .black.opacity(0.55))
+                        .foregroundStyle(LKSColor.onPrimary, LKSColor.onSurface.opacity(0.55))
                         .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                 }

@@ -157,8 +157,7 @@ final class FollowListViewModel {
         user: FollowUser,
         isGuest: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         if isGuest {
             hasPendingFollow = true
@@ -170,8 +169,7 @@ final class FollowListViewModel {
             uid: user.uid,
             targetFollowed: !user.followed,
             api: api,
-            cache: cache,
-            onUnauthorized: onUnauthorized
+            cache: cache
         )
     }
 
@@ -208,8 +206,7 @@ final class FollowListViewModel {
         uid targetUID: Int,
         targetFollowed: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         guard !inFlightFollowUIDs.contains(targetUID) else {
             return
@@ -234,7 +231,6 @@ final class FollowListViewModel {
             pendingFollowUID = targetUID
             showsLoginSheet = true
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             users = previous
             inFlightFollowUIDs.remove(targetUID)

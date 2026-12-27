@@ -213,6 +213,32 @@ final class UserProfileViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.bookshelfRefreshError)
     }
 
+    func testRefreshDynamicsFailureSurfacesErrorAndKeepsLoadedItems() async {
+        let api = FakeAPIClient()
+        api.publicUserHomeResponses = [
+            .success(makeHome(uid: 7, books: [], hasMore: false))
+        ]
+        api.userFeedResponses = [
+            .success(DynamicPage(items: [makeDynamic(101)], page: 1, hasMore: false, nextCursor: nil)),
+            .failure(APIError.timeout),
+            .success(DynamicPage(items: [makeDynamic(102)], page: 1, hasMore: false, nextCursor: nil))
+        ]
+        let cache = CommunityCache()
+        let viewModel = UserProfileViewModel(uid: 7)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+        await viewModel.selectSegment(.dynamics, api: api, cache: cache)
+        XCTAssertEqual(viewModel.dynamics.map(\.id), [101])
+
+        await viewModel.refresh(api: api, cache: cache)
+        XCTAssertEqual(viewModel.dynamics.map(\.id), [101], "刷新失败应保留已加载动态")
+        XCTAssertEqual(viewModel.dynamicsRefreshError, APIError.timeout.userMessage)
+        XCTAssertEqual(viewModel.dynamicsPhase, .loaded)
+
+        await viewModel.refresh(api: api, cache: cache)
+        XCTAssertEqual(viewModel.dynamics.map(\.id), [102])
+        XCTAssertNil(viewModel.dynamicsRefreshError)
+    }
+
     func testFollowOptimisticallyUpdatesStateAndFollowerCountAndInvalidatesCache() async {
         let api = FakeAPIClient()
         api.publicUserHomeResponses = [
@@ -337,23 +363,16 @@ final class UserProfileViewModelTests: XCTestCase {
         XCTAssertTrue(api.toggleFollowCalls.isEmpty, "登录后若服务端仍不允许关注则不发写请求")
     }
 
-    func testFollowUnauthorizedNotifiesHandlerAndKeepsPendingAction() async {
+    func testFollowUnauthorizedKeepsPendingActionAndShowsLogin() async {
         let api = FakeAPIClient()
         api.publicUserHomeResponses = [.success(makeHome(uid: 7, followed: false))]
         api.toggleFollowResponses = [.failure(APIError.unauthorized)]
         let cache = CommunityCache()
         let viewModel = UserProfileViewModel(uid: 7)
         await viewModel.loadIfNeeded(api: api, cache: cache)
-        var expired = false
 
-        await viewModel.toggleFollow(
-            isGuest: false,
-            api: api,
-            cache: cache,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.toggleFollow(isGuest: false, api: api, cache: cache)
 
-        XCTAssertTrue(expired)
         XCTAssertTrue(viewModel.showsLoginSheet)
         XCTAssertTrue(viewModel.hasPendingFollow)
         XCTAssertFalse(viewModel.relation.followed)

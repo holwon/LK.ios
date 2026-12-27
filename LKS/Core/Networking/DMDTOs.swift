@@ -453,6 +453,9 @@ enum DMMappers {
         if let rawHasNext {
             return rawHasNext
         }
+        if let infoHasNext = info?.hasNext {
+            return infoHasNext
+        }
         if let pageCount = info?.pageCount ?? rawPageCount,
            let apiPage = info?.cur ?? rawPage {
             let current = apiPage == 0 ? requestedPage - 1 : apiPage - 1

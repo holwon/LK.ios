@@ -36,8 +36,7 @@ final class DMConversationsViewModel {
     func loadIfNeeded(
         accountUID: Int,
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         prepare(accountUID: accountUID)
         guard !hasLoaded, phase != .loading else {
@@ -47,32 +46,28 @@ final class DMConversationsViewModel {
             accountUID: accountUID,
             api: api,
             cache: cache,
-            forceRefresh: false,
-            onUnauthorized: onUnauthorized
+            forceRefresh: false
         )
     }
 
     func retry(
         accountUID: Int,
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         prepare(accountUID: accountUID)
         await load(
             accountUID: accountUID,
             api: api,
             cache: cache,
-            forceRefresh: false,
-            onUnauthorized: onUnauthorized
+            forceRefresh: false
         )
     }
 
     func refresh(
         accountUID: Int,
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         prepare(accountUID: accountUID)
         guard hasLoaded else {
@@ -80,8 +75,7 @@ final class DMConversationsViewModel {
                 accountUID: accountUID,
                 api: api,
                 cache: cache,
-                forceRefresh: true,
-                onUnauthorized: onUnauthorized
+                forceRefresh: true
             )
             return
         }
@@ -106,7 +100,6 @@ final class DMConversationsViewModel {
                 return
             }
             refreshErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             guard currentGeneration == generation else {
                 return
@@ -123,8 +116,7 @@ final class DMConversationsViewModel {
     func loadMore(
         accountUID: Int,
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         guard phase == .loaded, hasMore, !isLoadingMore else {
             return
@@ -162,7 +154,6 @@ final class DMConversationsViewModel {
             }
             isLoadingMore = false
             loadMoreErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             guard currentGeneration == generation else {
                 return
@@ -181,10 +172,9 @@ final class DMConversationsViewModel {
     func retryLoadMore(
         accountUID: Int,
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
-        await loadMore(accountUID: accountUID, api: api, cache: cache, onUnauthorized: onUnauthorized)
+        await loadMore(accountUID: accountUID, api: api, cache: cache)
     }
 
     func markAllRead() {
@@ -221,8 +211,7 @@ final class DMConversationsViewModel {
         accountUID: Int,
         api: any APIClient,
         cache: MessageCache,
-        forceRefresh: Bool,
-        onUnauthorized: @MainActor () async -> Void
+        forceRefresh: Bool
     ) async {
         let currentGeneration = nextGeneration()
         phase = .loading
@@ -244,7 +233,6 @@ final class DMConversationsViewModel {
                 return
             }
             phase = .failed(APIError.unauthorized.userMessage)
-            await onUnauthorized()
         } catch let error as APIError {
             guard currentGeneration == generation else {
                 return

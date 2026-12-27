@@ -51,8 +51,8 @@ enum CommentMentionResolver {
     }
 }
 
-struct ComposerImageAttachment: Identifiable, Equatable, Sendable {
-    enum Status: Equatable, Sendable {
+struct ComposerImageAttachment: Identifiable, Hashable, Sendable {
+    enum Status: Hashable, Sendable {
         case uploading
         case uploaded(UploadedMedia)
         case failed(String)

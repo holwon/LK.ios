@@ -297,8 +297,7 @@ struct LibraryView: View {
         await viewModel.load(
             store: environment.libraryStore,
             api: environment.api,
-            isLoggedIn: sessionManager.isAuthenticated,
-            onUnauthorized: { await sessionManager.handleSessionExpired() }
+            isLoggedIn: sessionManager.isAuthenticated
         )
     }
 
@@ -307,8 +306,7 @@ struct LibraryView: View {
             bookID: bookID,
             store: environment.libraryStore,
             api: environment.api,
-            isLoggedIn: sessionManager.isAuthenticated,
-            onUnauthorized: { await sessionManager.handleSessionExpired() }
+            isLoggedIn: sessionManager.isAuthenticated
         )
     }
 
@@ -317,8 +315,7 @@ struct LibraryView: View {
             bookID: bookID,
             store: environment.libraryStore,
             api: environment.api,
-            isLoggedIn: sessionManager.isAuthenticated,
-            onUnauthorized: { await sessionManager.handleSessionExpired() }
+            isLoggedIn: sessionManager.isAuthenticated
         )
     }
 }

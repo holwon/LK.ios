@@ -7,7 +7,6 @@ struct PublishDynamicSheet: View {
     let cache: CommunityCache
     var imageCache: ImageCache?
     var onPublished: (PublishedDynamic) -> Void = { _ in }
-    var onUnauthorized: @MainActor () async -> Void = {}
 
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
@@ -505,13 +504,13 @@ struct PublishDynamicSheet: View {
     private func submit() {
         guard viewModel.canSubmit else {
             Task {
-                await viewModel.submit(api: api, cache: cache, onUnauthorized: handleUnauthorized)
+                await submitAndHandleLogin()
             }
             return
         }
         isContentFocused = false
         Task {
-            await viewModel.submit(api: api, cache: cache, onUnauthorized: handleUnauthorized)
+            await submitAndHandleLogin()
             if let published = viewModel.publishedDynamic {
                 onPublished(published)
                 dismiss()
@@ -519,8 +518,10 @@ struct PublishDynamicSheet: View {
         }
     }
 
-    private func handleUnauthorized() async {
-        showsLoginSheet = true
-        await onUnauthorized()
+    private func submitAndHandleLogin() async {
+        await viewModel.submit(api: api, cache: cache)
+        if viewModel.requiresLogin {
+            showsLoginSheet = true
+        }
     }
 }

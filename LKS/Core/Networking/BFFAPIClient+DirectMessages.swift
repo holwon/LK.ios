@@ -162,7 +162,9 @@ extension BFFAPIClient {
 actor DMPagingState {
     // Site JS/backend versions disagree on whether DM pages start at 0 or 1.
     // Start with the 0-based convention, then lock to whichever base the server
-    // reports in page_info.cur / pagination.page so pagination never skips a page.
+    // reports in page_info.cur / pagination.page. A backend that ignores page=0
+    // and returns cur=1 locks us to one-based, so the next UI page requests 2
+    // and never duplicates page 1 or skips a page.
     enum Base {
         case zeroBased
         case oneBased

@@ -30,6 +30,56 @@ final class BookCommentInteractionTests: XCTestCase {
         XCTAssertEqual(replyLink.fragment, "comment-12")
     }
 
+    func testCommentLinkBuildsRatingDynamicAndParagraphURLs() throws {
+        let root = comment(id: 11, content: "根评论")
+        let ratingLink = try XCTUnwrap(CommentLink.webURL(
+            context: .rating(bookID: 1338),
+            comment: root,
+            rootCommentID: 11
+        ))
+        XCTAssertEqual(ratingLink.path, "/book/1338")
+        XCTAssertEqual(ratingLink.query, "rating=1&comment_id=11")
+        XCTAssertEqual(ratingLink.fragment, "comment-11")
+
+        let reply = comment(id: 12, rootID: 11, content: "回复")
+        let ratingReply = try XCTUnwrap(CommentLink.webURL(
+            context: .rating(bookID: 1338),
+            comment: reply,
+            rootCommentID: 11
+        ))
+        XCTAssertEqual(ratingReply.query, "rating=1&comment_id=11&reply_id=12")
+
+        let dynamicLink = try XCTUnwrap(CommentLink.webURL(
+            context: .dynamic(dynamicID: 501),
+            comment: root,
+            rootCommentID: 11
+        ))
+        XCTAssertEqual(dynamicLink.path, "/activity/501")
+        XCTAssertNil(dynamicLink.query)
+        XCTAssertEqual(dynamicLink.fragment, "comment-11")
+        XCTAssertEqual(
+            CommentLink.dynamicURL(dynamicID: 501)?.absoluteString,
+            "https://www.lightnovel.fun/activity/501"
+        )
+
+        let paragraphLink = try XCTUnwrap(CommentLink.webURL(
+            context: .paragraph(bookID: 1338, chapterID: 324572, paragraphNo: 7),
+            comment: root,
+            rootCommentID: 11
+        ))
+        XCTAssertEqual(paragraphLink.path, "/reader/1338/324572")
+        XCTAssertNil(paragraphLink.query)
+        XCTAssertEqual(paragraphLink.fragment, "comment-11")
+    }
+
+    func testCommentActionsIncludeWebActionsForDynamicAndParagraphComments() {
+        let other = comment(id: 2, isMine: false)
+        XCTAssertEqual(
+            CommentActions.available(for: other, showsReport: true, showsWebActions: true),
+            [.reply, .like, .copyLink, .openWeb, .report]
+        )
+    }
+
     func testCommentActionsHideDeleteForOthersAndShowReportOnlyWhenEnabled() {
         let mine = comment(id: 1, isMine: true)
         let other = comment(id: 2, isMine: false)
@@ -249,18 +299,11 @@ final class BookCommentInteractionTests: XCTestCase {
         api.publishCommentResponses = [.failure(APIError.unauthorized)]
         let cache = CommunityCache()
         let viewModel = await makeLoadedViewModel(api: api, cache: cache)
-        var expired = false
 
         viewModel.openComposer(isGuest: false)
         viewModel.updateComposerText("失效后保留")
-        await viewModel.sendComposer(
-            api: api,
-            cache: cache,
-            author: viewer,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.sendComposer(api: api, cache: cache, author: viewer)
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.sheetRoute, .login)
         XCTAssertEqual(viewModel.composer?.text, "失效后保留")
         XCTAssertEqual(viewModel.composer?.errorMessage, "登录已失效，请重新登录")
@@ -379,28 +422,20 @@ final class BookCommentInteractionTests: XCTestCase {
         ]
         let cache = CommunityCache()
         let viewModel = await makeLoadedViewModel(api: api, cache: cache, likeCount: 2, liked: false)
-        var expired = false
 
         await viewModel.toggleLike(
             comment: viewModel.items[0],
             rootCommentID: 0,
             isGuest: false,
             api: api,
-            cache: cache,
-            onUnauthorized: { expired = true }
+            cache: cache
         )
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.sheetRoute, .login)
         XCTAssertEqual(viewModel.items[0].liked, false)
         XCTAssertEqual(viewModel.items[0].likeCount, 2)
 
-        await viewModel.resumePendingAction(
-            api: api,
-            cache: cache,
-            author: viewer,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.resumePendingAction(api: api, cache: cache, author: viewer)
 
         XCTAssertEqual(viewModel.items[0].liked, true)
         XCTAssertEqual(viewModel.items[0].likeCount, 3)
@@ -470,32 +505,70 @@ final class BookCommentInteractionTests: XCTestCase {
         XCTAssertEqual(viewModel.feedbackMessage, "没有权限访问或者内容已删除")
     }
 
+    func testDeleteOwnRootCommentViaCommandPassedRootIDNormalizesToZeroAndRemovesRoot() async {
+        let api = FakeAPIClient()
+        let second = comment(id: 2, content: "第二条")
+        let root = comment(id: 1, content: "根评论", isMine: true)
+        api.bookCommentsResponses = [
+            .success(CommentPage(items: [root, second], page: 1, hasMore: false, total: 2))
+        ]
+        api.deleteCommentResponses = [.success]
+        let cache = CommunityCache()
+        let viewModel = BookCommentsViewModel(bookID: 1338)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+
+        viewModel.requestDelete(comment: root, rootCommentID: root.id, isGuest: false)
+        let request = try? XCTUnwrap(viewModel.deleteRequest)
+        XCTAssertEqual(request?.rootCommentID, 0)
+        await viewModel.delete(request!, api: api, cache: cache)
+
+        XCTAssertEqual(
+            api.deleteCommentCalls,
+            [FakeAPIClient.DeleteCommentCall(bookID: 1338, scope: .book, commentID: 1, rootCommentID: 0)]
+        )
+        XCTAssertEqual(viewModel.items.map(\.id), [2])
+        XCTAssertEqual(viewModel.total, 1)
+    }
+
+    func testDeleteReplyViaCommandPassedRootIDUpdatesReplyCount() async {
+        let api = FakeAPIClient()
+        let reply = comment(id: 11, rootID: 1, content: "回复", isMine: true)
+        let root = comment(id: 1, content: "根评论", replies: [reply], replyCount: 2)
+        api.bookCommentsResponses = [
+            .success(CommentPage(items: [root], page: 1, hasMore: false, total: 1))
+        ]
+        api.deleteCommentResponses = [.success]
+        let cache = CommunityCache()
+        let viewModel = BookCommentsViewModel(bookID: 1338)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+
+        viewModel.requestDelete(comment: reply, rootCommentID: root.id, isGuest: false)
+        let request = try? XCTUnwrap(viewModel.deleteRequest)
+        await viewModel.delete(request!, api: api, cache: cache)
+
+        XCTAssertEqual(
+            api.deleteCommentCalls,
+            [FakeAPIClient.DeleteCommentCall(bookID: 1338, scope: .book, commentID: 11, rootCommentID: 1)]
+        )
+        XCTAssertEqual(viewModel.items.map(\.id), [1])
+        XCTAssertEqual(viewModel.items[0].replyCount, 1)
+        XCTAssertTrue(viewModel.items[0].replies.isEmpty)
+    }
+
     func testDeleteUnauthorizedShowsLoginAndResumesAfterLogin() async {
         let api = FakeAPIClient()
         api.deleteCommentResponses = [.failure(APIError.unauthorized)]
         let cache = CommunityCache()
         let viewModel = await makeLoadedViewModel(api: api, cache: cache)
-        var expired = false
 
         viewModel.requestDelete(comment: viewModel.items[0], rootCommentID: 0, isGuest: false)
         let request = try? XCTUnwrap(viewModel.deleteRequest)
-        await viewModel.delete(
-            request!,
-            api: api,
-            cache: cache,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.delete(request!, api: api, cache: cache)
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.sheetRoute, .login)
         XCTAssertEqual(viewModel.items.map(\.id), [1])
 
-        await viewModel.resumePendingAction(
-            api: api,
-            cache: cache,
-            author: viewer,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.resumePendingAction(api: api, cache: cache, author: viewer)
 
         let resumed = try? XCTUnwrap(viewModel.deleteRequest)
         XCTAssertEqual(resumed?.comment.id, 1)

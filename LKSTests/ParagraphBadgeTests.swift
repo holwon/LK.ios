@@ -1,3 +1,5 @@
+import SwiftUI
+import UIKit
 import XCTest
 @testable import LKS
 
@@ -199,6 +201,46 @@ final class ParagraphBadgeTests: XCTestCase {
             view.draw(view.bounds)
         }
         XCTAssertEqual(image.size, view.bounds.size)
+    }
+
+    func testScrollParagraphLayoutIsUnchangedWithAndWithoutBadge() {
+        let paragraph = ParagraphBlock(
+            number: 1,
+            text: "第一段正文，用来验证段评角标不会改变滚动模式的段落布局与上下间距。",
+            indentEm: 2,
+            spacingBefore: 8,
+            spacingAfter: 12,
+            anchorRange: 0..<30,
+            paragraphHash: "hash-1",
+            commentCount: 3
+        )
+        let settings = ReaderSettings()
+        let measureSize = CGSize(width: 334, height: 2000)
+        let plain = UIHostingController(
+            rootView: ReaderScrollParagraphView(
+                paragraph: paragraph,
+                settings: settings,
+                theme: .white,
+                commentCount: 0,
+                onBadgeTap: {}
+            )
+        )
+        let badged = UIHostingController(
+            rootView: ReaderScrollParagraphView(
+                paragraph: paragraph,
+                settings: settings,
+                theme: .white,
+                commentCount: 3,
+                onBadgeTap: {}
+            )
+        )
+
+        let plainSize = plain.sizeThatFits(in: measureSize)
+        let badgedSize = badged.sizeThatFits(in: measureSize)
+
+        XCTAssertEqual(plainSize.width, badgedSize.width, accuracy: 0.5)
+        XCTAssertEqual(plainSize.height, badgedSize.height, accuracy: 0.5)
+        XCTAssertGreaterThan(plainSize.height, paragraph.spacingBefore + paragraph.spacingAfter)
     }
 
     private func descriptor(number: Int, range: Range<Int>, count: Int, hasHash: Bool = true) -> ReaderParagraphDescriptor {

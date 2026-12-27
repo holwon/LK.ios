@@ -180,9 +180,11 @@ enum MessageTargetParser {
         } else if let bookID, let chapterID {
             target = .paragraphComment(bookID: bookID, chapterID: chapterID, paragraphNo: paragraphNo ?? 0)
         } else if let bookID {
-            if isBookHint && !isCommentHint && !isRatingHint && commentID == nil && volumeID == nil && chapterID == nil {
+            if isRatingHint {
+                target = .ratingComment(bookID: bookID, commentID: commentID ?? 0)
+            } else if isBookHint && !isCommentHint && commentID == nil && volumeID == nil && chapterID == nil {
                 target = .book(bookID: bookID)
-            } else if commentID != nil || isCommentHint || isRatingHint || isVolumeHint {
+            } else if commentID != nil || isCommentHint || isVolumeHint {
                 target = .bookComment(bookID: bookID, volumeID: volumeID ?? 0, commentID: commentID ?? 0)
             } else {
                 target = .book(bookID: bookID)
@@ -343,6 +345,10 @@ enum MessageTargetParser {
             case "target_type", "type", "kind":
                 if parsed.typeHint == nil {
                     parsed.typeHint = value
+                }
+            case "rating":
+                if value == "1", parsed.typeHint == nil {
+                    parsed.typeHint = "rating_comment"
                 }
             default:
                 break

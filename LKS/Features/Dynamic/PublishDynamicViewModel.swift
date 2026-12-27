@@ -24,6 +24,7 @@ final class PublishDynamicViewModel {
     private(set) var isSending = false
     private(set) var errorMessage: String?
     private(set) var publishedDynamic: PublishedDynamic?
+    private(set) var requiresLogin = false
 
     private let requestIDGenerator: () -> String
     private var topicGeneration = 0
@@ -256,8 +257,7 @@ final class PublishDynamicViewModel {
 
     func submit(
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         guard !isSending else {
             return
@@ -274,6 +274,7 @@ final class PublishDynamicViewModel {
         isSending = true
         errorMessage = nil
         publishedDynamic = nil
+        requiresLogin = false
         let uploadedMedia = attachments.compactMap(\.uploadedMedia)
         let mediaJSON = uploadedMedia.isEmpty
             ? "[]"
@@ -296,7 +297,7 @@ final class PublishDynamicViewModel {
         } catch APIError.unauthorized {
             isSending = false
             errorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
+            requiresLogin = true
         } catch {
             isSending = false
             errorMessage = Self.userMessage(for: error, fallback: "发布失败，请稍后重试")

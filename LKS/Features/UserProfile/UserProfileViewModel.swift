@@ -49,6 +49,7 @@ final class UserProfileViewModel {
     private(set) var dynamicsHasMore = false
     private(set) var isLoadingMoreDynamics = false
     private(set) var dynamicsLoadMoreError: String?
+    private(set) var dynamicsRefreshError: String?
 
     private(set) var bookshelfVisible = true
     private(set) var bookshelfReason: String?
@@ -382,6 +383,7 @@ final class UserProfileViewModel {
     func refreshDynamics(api: any APIClient, cache: CommunityCache) async {
         dynamicsGeneration += 1
         let current = dynamicsGeneration
+        dynamicsRefreshError = nil
         do {
             let page = try await api.userFeed(uid: uid, cursor: nil, page: 1, pageSize: pageSize)
             guard current == dynamicsGeneration else {
@@ -390,8 +392,26 @@ final class UserProfileViewModel {
             await cache.storeUserFeed(page, for: uid, cursor: nil, page: 1, pageSize: pageSize)
             applyDynamicsFirstPage(page)
             dynamicsPhase = .loaded
-        } catch {
+        } catch APIError.cancelled {
             return
+        } catch let error as APIError {
+            guard current == dynamicsGeneration else {
+                return
+            }
+            if dynamicsPhase == .loaded {
+                dynamicsRefreshError = error.userMessage
+            } else {
+                dynamicsPhase = .failed(error.userMessage)
+            }
+        } catch {
+            guard current == dynamicsGeneration else {
+                return
+            }
+            if dynamicsPhase == .loaded {
+                dynamicsRefreshError = "动态刷新失败，请重试"
+            } else {
+                dynamicsPhase = .failed("动态加载失败，请稍后重试")
+            }
         }
     }
 
@@ -404,6 +424,7 @@ final class UserProfileViewModel {
         let current = dynamicsGeneration
         dynamicsPhase = .loading
         dynamicsLoadMoreError = nil
+        dynamicsRefreshError = nil
         do {
             let page: DynamicPage
             if !forceRefresh, let cached = await cache.userFeed(for: uid, cursor: nil, page: 1, pageSize: pageSize) {
@@ -491,8 +512,7 @@ final class UserProfileViewModel {
     func toggleFollow(
         isGuest: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         if isGuest {
             hasPendingFollow = true
@@ -505,7 +525,7 @@ final class UserProfileViewModel {
             }
             return
         }
-        await performFollow(api: api, cache: cache, targetUID: uid, onUnauthorized: onUnauthorized)
+        await performFollow(api: api, cache: cache, targetUID: uid)
     }
 
     func dismissLogin(isAuthenticated: Bool = false) {
@@ -555,8 +575,7 @@ final class UserProfileViewModel {
     private func performFollow(
         api: any APIClient,
         cache: CommunityCache,
-        targetUID: Int,
-        onUnauthorized: @MainActor () async -> Void = {}
+        targetUID: Int
     ) async {
         guard !isFollowInFlight else {
             return
@@ -593,7 +612,6 @@ final class UserProfileViewModel {
             hasPendingFollow = true
             showsLoginSheet = true
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             relation = previousRelation
             user = previousUser

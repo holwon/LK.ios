@@ -39,8 +39,7 @@ struct MessageCenterView: View {
                         await viewModel.sendReply(
                             api: environment.api,
                             cache: environment.messageStore.cache,
-                            isLoggedIn: sessionManager.isAuthenticated,
-                            onUnauthorized: { await sessionManager.handleSessionExpired() }
+                            isLoggedIn: sessionManager.isAuthenticated
                         )
                     }
                 },
@@ -247,8 +246,7 @@ struct MessageCenterView: View {
                                         for: item,
                                         api: environment.api,
                                         cache: environment.messageStore.cache,
-                                        isLoggedIn: true,
-                                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                                        isLoggedIn: true
                                     )
                                 }
                             } else {

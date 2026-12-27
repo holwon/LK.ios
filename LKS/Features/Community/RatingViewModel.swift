@@ -37,9 +37,14 @@ final class RatingViewModel {
     private(set) var ratingState: RatingState?
     private(set) var summary: RatingSummary?
 
-    init(bookID: Int, pageSize: Int = 20) {
+    init(bookID: Int, pageSize: Int = 20, focusCommentID: Int? = nil) {
         self.bookID = bookID
-        comments = BookCommentsViewModel(bookID: bookID, scope: .rating, pageSize: pageSize)
+        comments = BookCommentsViewModel(
+            bookID: bookID,
+            scope: .rating,
+            pageSize: pageSize,
+            focusCommentID: focusCommentID
+        )
     }
 
     var hasPendingAction: Bool {
@@ -237,8 +242,7 @@ final class RatingViewModel {
 
     func submit(
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         didAttemptSubmit = true
         guard !hasRated, !isSubmitting else {
@@ -275,7 +279,6 @@ final class RatingViewModel {
             errorMessage = APIError.unauthorized.userMessage
             pendingAction = .rate
             sheetRoute = .login
-            await onUnauthorized()
         } catch let error as APIError {
             isSubmitting = false
             if Self.isDuplicateRatingError(error) {
@@ -302,12 +305,11 @@ final class RatingViewModel {
     func delete(
         _ request: BookCommentsViewModel.DeleteRequest,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
-        let isRootRating = request.rootCommentID == 0
+        let isRootRating = request.rootCommentID == 0 || request.rootCommentID == request.comment.id
         let previousSummary = summary
-        await comments.delete(request, api: api, cache: cache, onUnauthorized: onUnauthorized)
+        await comments.delete(request, api: api, cache: cache)
         guard isRootRating, !commentExists(id: request.comment.id) else {
             return
         }

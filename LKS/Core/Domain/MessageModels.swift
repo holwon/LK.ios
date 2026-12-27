@@ -126,6 +126,7 @@ struct MessageSummary: Hashable, Sendable {
 
 enum MessageTarget: Hashable, Sendable {
     case bookComment(bookID: Int, volumeID: Int, commentID: Int)
+    case ratingComment(bookID: Int, commentID: Int)
     case paragraphComment(bookID: Int, chapterID: Int, paragraphNo: Int)
     case dynamicComment(dynamicID: Int, commentID: Int)
     case user(uid: Int)
@@ -271,6 +272,8 @@ struct MessageItem: Identifiable, Hashable, Sendable {
     private var hasCommentTarget: Bool {
         switch target {
         case .bookComment(_, _, let commentID):
+            commentID > 0
+        case .ratingComment(_, let commentID):
             commentID > 0
         case .paragraphComment(_, _, _):
             sourceCommentID > 0

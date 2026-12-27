@@ -389,6 +389,57 @@ final class RatingViewModelTests: XCTestCase {
         XCTAssertEqual(api.bookCommentsCalls.count, 2)
     }
 
+    func testDeleteOwnRatingViaCommandPassedRootIDResetsRatingState() async {
+        let api = FakeAPIClient()
+        let mine = rating(id: 11, stars: 4, content: "我的评分", isMine: true)
+        api.bookCommentsResponses = [
+            .success(ratingPage(
+                items: [mine],
+                total: 1,
+                summary: RatingSummary(
+                    average: 4,
+                    count: 1,
+                    displayable: true,
+                    status: "visible",
+                    hasRated: true,
+                    myStars: 4,
+                    myCommentID: 11
+                ),
+                state: RatingState(hasRated: true, ratingStars: 4, commentID: 11)
+            )),
+            .success(ratingPage(
+                items: [],
+                total: 0,
+                summary: RatingSummary(
+                    average: nil,
+                    count: 0,
+                    displayable: false,
+                    status: "insufficient_rating_count",
+                    hasRated: false
+                ),
+                state: RatingState(hasRated: false, ratingStars: 0, commentID: 0)
+            ))
+        ]
+        api.deleteCommentResponses = [.success]
+        let cache = CommunityCache()
+        let viewModel = RatingViewModel(bookID: 1338)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+        XCTAssertTrue(viewModel.hasRated)
+
+        viewModel.comments.requestDelete(comment: mine, rootCommentID: mine.id, isGuest: false)
+        let request = try? XCTUnwrap(viewModel.comments.deleteRequest)
+        await viewModel.delete(request!, api: api, cache: cache)
+
+        XCTAssertEqual(
+            api.deleteCommentCalls,
+            [FakeAPIClient.DeleteCommentCall(bookID: 1338, scope: .rating, commentID: 11, rootCommentID: 0)]
+        )
+        XCTAssertFalse(viewModel.hasRated)
+        XCTAssertNil(viewModel.myStars)
+        XCTAssertTrue(viewModel.items.isEmpty)
+        XCTAssertEqual(viewModel.summary?.displayable, false)
+    }
+
     func testLikeInRatingListUsesRatingScope() async {
         let api = FakeAPIClient()
         let first = rating(id: 11, stars: 4, content: "评分", likeCount: 0)
@@ -599,14 +650,12 @@ final class RatingViewModelTests: XCTestCase {
         let cache = CommunityCache()
         let viewModel = RatingViewModel(bookID: 1338)
         await viewModel.loadIfNeeded(api: api, cache: cache)
-        var expired = false
 
         viewModel.openRating(isGuest: false)
         viewModel.updateSelectedStars(5)
         viewModel.updateReviewText("登录后提交")
-        await viewModel.submit(api: api, cache: cache, onUnauthorized: { expired = true })
+        await viewModel.submit(api: api, cache: cache)
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.sheetRoute, .login)
         XCTAssertEqual(viewModel.selectedStars, 5)
         XCTAssertEqual(viewModel.reviewText, "登录后提交")

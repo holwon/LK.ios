@@ -413,8 +413,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
     func sendComposer(
         api: any APIClient,
         cache: CommunityCache,
-        author: CommentAuthor,
-        onUnauthorized: @MainActor () async -> Void = {}
+        author: CommentAuthor
     ) async {
         guard var state = composer, !state.isSending else {
             return
@@ -502,7 +501,6 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
             }
             pendingAction = pendingAction(for: state.mode)
             sheetRoute = .login
-            await onUnauthorized()
         } catch let error as APIError {
             if composer?.id == state.id {
                 composer?.isSending = false
@@ -521,8 +519,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
         rootCommentID: Int,
         isGuest: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         if isGuest {
             pendingAction = .like(comment: comment, rootCommentID: rootCommentID)
@@ -560,7 +557,6 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
             pendingAction = .like(comment: previous, rootCommentID: rootCommentID)
             sheetRoute = .login
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             rollbackLike(previous)
             feedbackMessage = error.userMessage
@@ -573,8 +569,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
     func delete(
         _ request: DeleteRequest,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         guard !isDeleting else {
             return
@@ -595,7 +590,6 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
             pendingAction = .delete(comment: request.comment, rootCommentID: request.rootCommentID)
             sheetRoute = .login
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             feedbackMessage = error.userMessage
         } catch {
@@ -805,8 +799,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
     func resumePendingAction(
         api: any APIClient,
         cache: CommunityCache,
-        author: CommentAuthor,
-        onUnauthorized: @MainActor () async -> Void = {}
+        author: CommentAuthor
     ) async {
         guard let action = pendingAction else {
             return
@@ -837,8 +830,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
                 rootCommentID: rootCommentID,
                 isGuest: false,
                 api: api,
-                cache: cache,
-                onUnauthorized: onUnauthorized
+                cache: cache
             )
         case .delete(let comment, let rootCommentID):
             deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)

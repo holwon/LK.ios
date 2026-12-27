@@ -438,18 +438,10 @@ final class DynamicCommentsViewModelTests: XCTestCase {
             .failure(APIError.unauthorized),
             .success(PublishedComment(commentID: 9020))
         ]
-        var expired = false
-
         viewModel.openComposer(isGuest: false)
         viewModel.updateComposerText("失效后保留")
-        await viewModel.sendComposer(
-            api: api,
-            cache: cache,
-            author: viewer,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.sendComposer(api: api, cache: cache, author: viewer)
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.sheetRoute, .login)
         XCTAssertEqual(viewModel.pendingAction, .compose)
         XCTAssertEqual(viewModel.composer?.text, "失效后保留")
@@ -634,18 +626,14 @@ final class DynamicCommentsViewModelTests: XCTestCase {
             .failure(APIError.unauthorized),
             .success(CommentLikeResult(liked: true, likeCount: 3))
         ]
-        var expired = false
-
         await viewModel.toggleLike(
             comment: root,
             rootCommentID: 0,
             isGuest: false,
             api: api,
-            cache: cache,
-            onUnauthorized: { expired = true }
+            cache: cache
         )
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.items[0].liked, false)
         XCTAssertEqual(viewModel.items[0].likeCount, 2)
         XCTAssertEqual(viewModel.sheetRoute, .login)

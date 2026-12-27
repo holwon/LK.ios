@@ -6,7 +6,6 @@ struct DynamicCommentsSectionView: View {
     let cache: CommunityCache
     var imageCache: ImageCache?
     let isGuest: Bool
-    var onAuthorTap: ((CommentAuthor) -> Void)?
 
     @Environment(SessionManager.self) private var sessionManager
 
@@ -204,7 +203,7 @@ struct DynamicCommentsSectionView: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: isGuest,
-                        showsWebActions: false,
+                        linkContext: .dynamic(dynamicID: viewModel.dynamicID),
                         onReport: { targetComment, rootCommentID in
                             viewModel.openReport(
                                 comment: targetComment,
@@ -212,8 +211,6 @@ struct DynamicCommentsSectionView: View {
                                 isGuest: isGuest
                             )
                         },
-                        onAuthorTap: onAuthorTap,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .id("dynamic-comment-\(comment.id)")
                     .background(

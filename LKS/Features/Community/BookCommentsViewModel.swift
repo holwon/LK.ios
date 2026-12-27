@@ -131,12 +131,13 @@ final class BookCommentsViewModel: CommentRowViewModel {
     }
 
     func requestDelete(comment: Comment, rootCommentID: Int, isGuest: Bool) {
+        let normalizedRoot = normalizedRootID(comment: comment, rootCommentID: rootCommentID)
         if isGuest {
-            pendingAction = .delete(comment: comment, rootCommentID: rootCommentID)
+            pendingAction = .delete(comment: comment, rootCommentID: normalizedRoot)
             sheetRoute = .login
             return
         }
-        deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
+        deleteRequest = DeleteRequest(comment: comment, rootCommentID: normalizedRoot)
     }
 
     func openReport(comment: Comment, rootCommentID: Int, isGuest: Bool) {
@@ -400,8 +401,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
     func resumePendingAction(
         api: any APIClient,
         cache: CommunityCache,
-        author: CommentAuthor,
-        onUnauthorized: @MainActor () async -> Void = {}
+        author: CommentAuthor
     ) async {
         guard let action = pendingAction else {
             return
@@ -431,8 +431,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
                 rootCommentID: rootCommentID,
                 isGuest: false,
                 api: api,
-                cache: cache,
-                onUnauthorized: onUnauthorized
+                cache: cache
             )
         case .delete(let comment, let rootCommentID):
             deleteRequest = DeleteRequest(comment: comment, rootCommentID: rootCommentID)
@@ -444,8 +443,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
     func sendComposer(
         api: any APIClient,
         cache: CommunityCache,
-        author: CommentAuthor,
-        onUnauthorized: @MainActor () async -> Void = {}
+        author: CommentAuthor
     ) async {
         guard var state = composer, !state.isSending else {
             return
@@ -522,7 +520,6 @@ final class BookCommentsViewModel: CommentRowViewModel {
             }
             pendingAction = pendingAction(for: state.mode)
             sheetRoute = .login
-            await onUnauthorized()
         } catch let error as APIError {
             if composer?.id == state.id {
                 composer?.isSending = false
@@ -541,8 +538,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         rootCommentID: Int,
         isGuest: Bool,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         if isGuest {
             pendingAction = .like(comment: comment, rootCommentID: rootCommentID)
@@ -583,7 +579,6 @@ final class BookCommentsViewModel: CommentRowViewModel {
             pendingAction = .like(comment: previous, rootCommentID: rootCommentID)
             sheetRoute = .login
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             rollbackLike(previous)
             feedbackMessage = error.userMessage
@@ -596,8 +591,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
     func delete(
         _ request: DeleteRequest,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         guard !isDeleting else {
             return
@@ -608,22 +602,22 @@ final class BookCommentsViewModel: CommentRowViewModel {
         defer {
             isDeleting = false
         }
+        let rootID = normalizedRootID(comment: request.comment, rootCommentID: request.rootCommentID)
         do {
             try await api.deleteBookComment(
                 bookID: bookID,
                 scope: scope,
                 commentID: request.comment.id,
-                rootCommentID: request.rootCommentID
+                rootCommentID: rootID
             )
-            removeComment(id: request.comment.id, rootCommentID: request.rootCommentID)
+            removeComment(id: request.comment.id, rootCommentID: rootID)
             await cache.invalidateCommentPages()
         } catch APIError.cancelled {
             return
         } catch APIError.unauthorized {
-            pendingAction = .delete(comment: request.comment, rootCommentID: request.rootCommentID)
+            pendingAction = .delete(comment: request.comment, rootCommentID: rootID)
             sheetRoute = .login
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             feedbackMessage = error.userMessage
         } catch {
@@ -672,7 +666,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         await loadEmojiCatalog(api: api, cache: cache)
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: 1, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: 0, page: 1, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: forceRefresh
@@ -683,6 +677,9 @@ final class BookCommentsViewModel: CommentRowViewModel {
             applyFirstPage(page)
             hasLoaded = true
             phase = .loaded
+            if let focusCommentID {
+                await locateFocusedComment(focusCommentID, api: api, cache: cache, generation: current)
+            }
         } catch APIError.cancelled {
             return
         } catch let error as APIError {
@@ -711,7 +708,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         await loadEmojiCatalog(api: api, cache: cache)
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: 1, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: 0, page: 1, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: true
@@ -721,6 +718,9 @@ final class BookCommentsViewModel: CommentRowViewModel {
             }
             applyFirstPage(page)
             phase = .loaded
+            if let focusCommentID {
+                await locateFocusedComment(focusCommentID, api: api, cache: cache, generation: current)
+            }
         } catch APIError.cancelled {
             return
         } catch let error as APIError {
@@ -762,7 +762,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         let current = generation
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: nextPage, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: 0, page: nextPage, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: false
@@ -878,24 +878,58 @@ final class BookCommentsViewModel: CommentRowViewModel {
         }
     }
 
-    private func applyFirstPage(_ page: CommentPage) {
-        var firstItems = page.items
-        if let focusCommentID, let root = page.rootComment,
-           !firstItems.contains(where: { $0.id == root.id }) {
-            firstItems.insert(root, at: 0)
+    private func locateFocusedComment(
+        _ id: Int,
+        api: any APIClient,
+        cache: CommunityCache,
+        generation current: Int
+    ) async {
+        if comment(withID: id) != nil {
+            scrollTargetCommentID = id
+            return
         }
-        items = firstItems
-        if let focusCommentID {
-            if items.contains(where: { $0.id == focusCommentID }) {
-                scrollTargetCommentID = focusCommentID
-            } else if let root = page.rootComment, items.contains(where: { $0.id == root.id }) {
-                scrollTargetCommentID = root.id
+        let query = CommentQuery(
+            scope: scope,
+            bookID: bookID,
+            commentID: id,
+            page: 1,
+            pageSize: max(pageSize, 50),
+            sort: sort
+        )
+        guard let page = try? await fetchPage(query, api: api, cache: cache, forceRefresh: false),
+              current == generation else {
+            if current == generation {
+                scrollTargetCommentID = id
+            }
+            return
+        }
+        if let root = page.rootComment {
+            let replies = Self.mergeComments(primary: root.replies, secondary: page.items)
+            let resolved = root.copy(replyCount: max(root.replyCount, replies.count), replies: replies)
+            if let index = items.firstIndex(where: { $0.id == resolved.id }) {
+                let existing = items[index]
+                items[index] = existing.copy(
+                    replyCount: max(existing.replyCount, resolved.replyCount),
+                    replies: Self.mergeComments(primary: existing.replies, secondary: resolved.replies)
+                )
             } else {
-                scrollTargetCommentID = focusCommentID
+                items.insert(resolved, at: 0)
             }
         } else {
-            scrollTargetCommentID = nil
+            items = Self.mergeComments(primary: items, secondary: page.items)
         }
+        if comment(withID: id) != nil {
+            scrollTargetCommentID = id
+        } else if let root = page.rootComment, items.contains(where: { $0.id == root.id }) {
+            scrollTargetCommentID = root.id
+        } else {
+            scrollTargetCommentID = id
+        }
+    }
+
+    private func applyFirstPage(_ page: CommentPage) {
+        items = page.items
+        scrollTargetCommentID = nil
         currentPage = page.page
         hasMore = page.hasMore
         total = page.total
@@ -1031,6 +1065,10 @@ final class BookCommentsViewModel: CommentRowViewModel {
             ratingStars: draft.ratingStars > 0 ? draft.ratingStars : nil,
             commentType: scope == .rating ? .rating : .topic
         )
+    }
+
+    private func normalizedRootID(comment: Comment, rootCommentID: Int) -> Int {
+        rootCommentID == 0 || rootCommentID == comment.id ? 0 : rootCommentID
     }
 
     private func removeComment(id: Int, rootCommentID: Int) {

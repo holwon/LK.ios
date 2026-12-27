@@ -271,49 +271,34 @@ struct DMConversationView: View {
             api: environment.api,
             cache: environment.messageStore.cache,
             store: environment.messageStore,
-            isLoggedIn: true,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            isLoggedIn: true
         )
     }
 
     private func retry() async {
         await viewModel.retry(
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
     private func retryThreadState() async {
         await viewModel.retryThreadState(
-            api: environment.api,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            api: environment.api
         )
     }
 
     private func loadMore() async {
         await viewModel.loadMoreMessages(
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
     private func retryLoadMore() async {
         await viewModel.retryLoadMoreMessages(
             api: environment.api,
-            cache: environment.messageStore.cache,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            cache: environment.messageStore.cache
         )
     }
 
@@ -321,10 +306,7 @@ struct DMConversationView: View {
         await viewModel.send(
             api: environment.api,
             cache: environment.messageStore.cache,
-            isLoggedIn: sessionManager.isAuthenticated,
-            onUnauthorized: {
-                await sessionManager.handleSessionExpired()
-            }
+            isLoggedIn: sessionManager.isAuthenticated
         )
     }
 }

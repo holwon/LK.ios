@@ -12,7 +12,7 @@ struct ParagraphCommentsSheet: View {
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: ParagraphCommentsViewModel
-    @State private var navigationPath: [AppRoute] = []
+    @State private var router = AppRouter()
     @FocusState private var isInputFocused: Bool
 
     init(
@@ -58,7 +58,8 @@ struct ParagraphCommentsSheet: View {
         let _ = viewModel.sheetRoute
         let _ = viewModel.deleteRequest
         let _ = viewModel.feedbackMessage
-        NavigationStack(path: $navigationPath) {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
             VStack(spacing: 0) {
                 excerptHeader
                 Divider()
@@ -78,6 +79,7 @@ struct ParagraphCommentsSheet: View {
                 }
             }
         }
+        .environment(router)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("paragraph-comments-sheet")
@@ -96,9 +98,8 @@ struct ParagraphCommentsSheet: View {
                     onDraftSnapshot: { snapshot in
                         viewModel.updateReportDraftSnapshot(snapshot)
                     },
-                    onUnauthorized: {
+                    onRequiresLogin: {
                         viewModel.handleReportUnauthorized(target: reportTarget)
-                        await sessionManager.handleSessionExpired()
                     }
                 )
             }
@@ -116,8 +117,7 @@ struct ParagraphCommentsSheet: View {
                     await viewModel.delete(
                         request,
                         api: api,
-                        cache: cache,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        cache: cache
                     )
                 }
             }
@@ -149,8 +149,7 @@ struct ParagraphCommentsSheet: View {
                 await viewModel.resumePendingAction(
                     api: api,
                     cache: cache,
-                    author: commentAuthor,
-                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    author: commentAuthor
                 )
             }
         }
@@ -303,7 +302,11 @@ struct ParagraphCommentsSheet: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: guest,
-                        showsWebActions: false,
+                        linkContext: .paragraph(
+                            bookID: viewModel.bookID,
+                            chapterID: viewModel.chapterID,
+                            paragraphNo: viewModel.locator.paragraphNo
+                        ),
                         onReport: { targetComment, rootCommentID in
                             viewModel.openReport(
                                 comment: targetComment,
@@ -311,11 +314,6 @@ struct ParagraphCommentsSheet: View {
                                 isGuest: guest
                             )
                         },
-                        onAuthorTap: { author in
-                            guard author.uid > 0 else { return }
-                            navigationPath.append(.userProfile(uid: author.uid))
-                        },
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .padding(.horizontal, LKSSpacing.screenMargin)
                     .onAppear {
@@ -559,8 +557,7 @@ struct ParagraphCommentsSheet: View {
             await viewModel.sendComposer(
                 api: api,
                 cache: cache,
-                author: commentAuthor,
-                onUnauthorized: { await sessionManager.handleSessionExpired() }
+                author: commentAuthor
             )
         }
     }

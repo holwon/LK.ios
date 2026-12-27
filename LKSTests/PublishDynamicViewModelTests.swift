@@ -306,19 +306,16 @@ final class PublishDynamicViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    func testPublishUnauthorizedKeepsDraftAndCallsHandler() async {
+    func testPublishUnauthorizedKeepsDraftAndRequiresLogin() async {
         let api = FakeAPIClient()
         let cache = CommunityCache()
         api.publishShortPostResponses = [.failure(APIError.unauthorized)]
         let viewModel = PublishDynamicViewModel()
         viewModel.updateContent("正文")
-        var unauthorizedCalled = false
 
-        await viewModel.submit(api: api, cache: cache) {
-            unauthorizedCalled = true
-        }
+        await viewModel.submit(api: api, cache: cache)
 
-        XCTAssertTrue(unauthorizedCalled)
+        XCTAssertTrue(viewModel.requiresLogin)
         XCTAssertEqual(viewModel.errorMessage, "登录已失效，请重新登录")
         XCTAssertEqual(viewModel.content, "正文")
         XCTAssertFalse(viewModel.isSending)
@@ -370,7 +367,7 @@ final class PublishDynamicViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isDeleting)
     }
 
-    func testFeedDeleteUnauthorizedCallsHandlerAndKeepsItem() async {
+    func testFeedDeleteUnauthorizedKeepsItemAndShowsFeedback() async {
         let api = FakeAPIClient()
         let cache = CommunityCache()
         api.dynamicFeedResponses = [.success(DynamicPage(items: [makeDynamic(1)], page: 1, hasMore: false))]
@@ -378,13 +375,8 @@ final class PublishDynamicViewModelTests: XCTestCase {
         await viewModel.loadIfNeeded(api: api, cache: cache)
         api.deleteDynamicResponses = [.failure(APIError.unauthorized)]
         viewModel.requestDelete(dynamicID: 1, viewerUID: 7)
-        var unauthorizedCalled = false
 
-        await viewModel.confirmDelete(api: api, cache: cache) {
-            unauthorizedCalled = true
-        }
-
-        XCTAssertTrue(unauthorizedCalled)
+        await viewModel.confirmDelete(api: api, cache: cache)
         XCTAssertEqual(viewModel.items.map(\.id), [1])
         XCTAssertEqual(viewModel.interactions.feedbackMessage, "登录已失效，请重新登录")
     }

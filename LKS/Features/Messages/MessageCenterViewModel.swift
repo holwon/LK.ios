@@ -86,7 +86,7 @@ final class MessageCenterViewModel {
             return
         }
         if category == .dm {
-            await store.markCategoryRead(.dm, api: api, isLoggedIn: true)
+            // DM unread is cleared only when a conversation is opened.
             return
         }
         await loadIfNeeded(category: category, api: api, cache: cache)
@@ -271,8 +271,7 @@ final class MessageCenterViewModel {
     func sendReply(
         api: any APIClient,
         cache: MessageCache,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         guard isLoggedIn else {
             replyErrorMessage = "请先登录后再回复"
@@ -304,7 +303,6 @@ final class MessageCenterViewModel {
         } catch APIError.unauthorized {
             isSendingReply = false
             replyErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             isSendingReply = false
             replyErrorMessage = error.userMessage
@@ -321,8 +319,7 @@ final class MessageCenterViewModel {
         for item: MessageItem,
         api: any APIClient,
         cache: MessageCache,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         guard isLoggedIn else {
             feedbackMessage = "请先登录后再点赞"
@@ -357,7 +354,6 @@ final class MessageCenterViewModel {
         } catch APIError.unauthorized {
             rollbackLike(itemID: item.id, wasLiked: !targetLiked)
             feedbackMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             rollbackLike(itemID: item.id, wasLiked: !targetLiked)
             feedbackMessage = error.userMessage
@@ -513,6 +509,23 @@ final class MessageCenterViewModel {
                 )
             )
 
+        case .ratingComment(let bookID, let commentID):
+            guard commentID > 0 || item.sourceCommentID > 0 else {
+                throw MessageInteractionError(message: "这条消息没有可回复的目标。")
+            }
+            let root = item.resolvedRootCommentID > 0 ? item.resolvedRootCommentID : commentID
+            let source = item.sourceCommentID > 0 ? item.sourceCommentID : commentID
+            let replyID = source == root ? 0 : source
+            _ = try await api.publishBookComment(
+                CommentDraft(
+                    bookID: bookID,
+                    scope: .rating,
+                    content: text,
+                    rootCommentID: root,
+                    replyCommentID: replyID
+                )
+            )
+
         case .paragraphComment(let bookID, let chapterID, let paragraphNo):
             let locator = try await makeParagraphLocator(item: item, bookID: bookID, chapterID: chapterID, paragraphNo: paragraphNo, api: api)
             let source = item.sourceCommentID > 0 ? item.sourceCommentID : item.resolvedRootCommentID
@@ -566,6 +579,18 @@ final class MessageCenterViewModel {
             return try await api.likeBookComment(
                 bookID: bookID,
                 scope: scope,
+                commentID: source,
+                like: like
+            )
+
+        case .ratingComment(let bookID, let commentID):
+            let source = item.sourceCommentID > 0 ? item.sourceCommentID : commentID
+            guard source > 0 else {
+                throw MessageInteractionError(message: "这条消息没有可点赞的目标。")
+            }
+            return try await api.likeBookComment(
+                bookID: bookID,
+                scope: .rating,
                 commentID: source,
                 like: like
             )

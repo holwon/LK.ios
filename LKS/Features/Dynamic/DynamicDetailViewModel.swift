@@ -93,8 +93,7 @@ final class DynamicDetailViewModel {
     func delete(
         viewerUID: Int?,
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async -> Bool {
         guard let current = item else {
             return false
@@ -120,7 +119,6 @@ final class DynamicDetailViewModel {
         } catch APIError.unauthorized {
             isDeleting = false
             deleteError = APIError.unauthorized.userMessage
-            await onUnauthorized()
             return false
         } catch {
             isDeleting = false

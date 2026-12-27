@@ -1,6 +1,6 @@
 import Foundation
 
-enum AppRoute: Hashable, Sendable, Identifiable {
+enum AppRoute: Hashable, Sendable {
     case bookDetail(bookID: Int)
     case rankList
     case search
@@ -14,13 +14,7 @@ enum AppRoute: Hashable, Sendable, Identifiable {
     case messageCenter
     case dmConversation(peerUID: Int, peerName: String)
     case bookDetailComment(bookID: Int, commentID: Int)
+    case bookDetailRatingComment(bookID: Int, commentID: Int)
     case reader(target: ReaderTarget, volumeCommentsVolumeID: Int?, paragraphNo: Int?)
-
-    var id: AppRoute { self }
-}
-
-struct UserProfileRoute: Identifiable, Hashable, Sendable {
-    let uid: Int
-
-    var id: Int { uid }
+    case coverViewer(url: URL?, title: String, transitionID: String)
 }

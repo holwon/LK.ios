@@ -18,7 +18,7 @@ final class MessageTargetParserTests: XCTestCase {
                 targetBookID: 1338,
                 targetCommentID: 78
             )),
-            .bookComment(bookID: 1338, volumeID: 0, commentID: 78)
+            .ratingComment(bookID: 1338, commentID: 78)
         )
 
         XCTAssertEqual(
@@ -26,6 +26,13 @@ final class MessageTargetParserTests: XCTestCase {
                 targetURL: "https://www.lightnovel.fun/cn/book/1338?comment_id=79"
             )),
             .bookComment(bookID: 1338, volumeID: 0, commentID: 79)
+        )
+
+        XCTAssertEqual(
+            MessageTargetParser.target(MessageTargetFields(
+                targetURL: "https://www.lightnovel.fun/cn/book/1338?rating=1&comment_id=80"
+            )),
+            .ratingComment(bookID: 1338, commentID: 80)
         )
     }
 

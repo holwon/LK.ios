@@ -90,43 +90,39 @@ final class DMConversationViewModel {
         api: any APIClient,
         cache: MessageCache,
         store: MessageUnreadStore,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
-        await loadIfNeeded(api: api, cache: cache, onUnauthorized: onUnauthorized)
+        await loadIfNeeded(api: api, cache: cache)
         await markRead(api: api, store: store, isLoggedIn: isLoggedIn)
     }
 
     func loadIfNeeded(
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         prepareAccount()
         guard !hasLoaded, phase != .loading else {
             return
         }
-        await loadThreadState(api: api, onUnauthorized: onUnauthorized)
-        await loadMessages(api: api, cache: cache, forceRefresh: false, onUnauthorized: onUnauthorized)
+        await loadThreadState(api: api)
+        await loadMessages(api: api, cache: cache, forceRefresh: false)
     }
 
     func retry(
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         prepareAccount()
         if threadState == nil || threadStatePhase != .loaded {
-            await loadThreadState(api: api, onUnauthorized: onUnauthorized)
+            await loadThreadState(api: api)
         }
-        await loadMessages(api: api, cache: cache, forceRefresh: false, onUnauthorized: onUnauthorized)
+        await loadMessages(api: api, cache: cache, forceRefresh: false)
     }
 
     func retryThreadState(
-        api: any APIClient,
-        onUnauthorized: @MainActor () async -> Void = {}
+        api: any APIClient
     ) async {
-        await loadThreadState(api: api, onUnauthorized: onUnauthorized)
+        await loadThreadState(api: api)
     }
 
     func markRead(api: any APIClient, store: MessageUnreadStore, isLoggedIn: Bool) async {
@@ -138,8 +134,7 @@ final class DMConversationViewModel {
 
     func loadMoreMessages(
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
         guard phase == .loaded, hasMore, !isLoadingMore else {
             return
@@ -172,7 +167,6 @@ final class DMConversationViewModel {
             }
             isLoadingMore = false
             loadMoreErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             guard currentGeneration == generation else {
                 return
@@ -190,17 +184,15 @@ final class DMConversationViewModel {
 
     func retryLoadMoreMessages(
         api: any APIClient,
-        cache: MessageCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: MessageCache
     ) async {
-        await loadMoreMessages(api: api, cache: cache, onUnauthorized: onUnauthorized)
+        await loadMoreMessages(api: api, cache: cache)
     }
 
     func send(
         api: any APIClient,
         cache: MessageCache,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         guard isLoggedIn else {
             sendErrorMessage = "请先登录后再发送私信"
@@ -220,7 +212,7 @@ final class DMConversationViewModel {
             isSending = false
         }
         if threadState == nil {
-            await loadThreadState(api: api, onUnauthorized: onUnauthorized)
+            await loadThreadState(api: api)
             if threadState == nil {
                 sendErrorMessage = threadStateErrorMessage ?? "无法确认私信状态，请稍后重试"
                 return
@@ -265,7 +257,6 @@ final class DMConversationViewModel {
         } catch APIError.cancelled {
         } catch APIError.unauthorized {
             sendErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             sendErrorMessage = error.userMessage
         } catch {
@@ -301,8 +292,7 @@ final class DMConversationViewModel {
     }
 
     private func loadThreadState(
-        api: any APIClient,
-        onUnauthorized: @MainActor () async -> Void
+        api: any APIClient
     ) async {
         threadStatePhase = .loading
         threadStateErrorMessage = nil
@@ -314,7 +304,6 @@ final class DMConversationViewModel {
         } catch APIError.unauthorized {
             threadStatePhase = .failed(APIError.unauthorized.userMessage)
             threadStateErrorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
         } catch let error as APIError {
             threadStatePhase = .failed(error.userMessage)
             threadStateErrorMessage = error.userMessage
@@ -327,8 +316,7 @@ final class DMConversationViewModel {
     private func loadMessages(
         api: any APIClient,
         cache: MessageCache,
-        forceRefresh: Bool,
-        onUnauthorized: @MainActor () async -> Void
+        forceRefresh: Bool
     ) async {
         let currentGeneration = nextGeneration()
         phase = .loading
@@ -354,7 +342,6 @@ final class DMConversationViewModel {
                 return
             }
             phase = .failed(APIError.unauthorized.userMessage)
-            await onUnauthorized()
         } catch let error as APIError {
             guard currentGeneration == generation else {
                 return

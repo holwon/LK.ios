@@ -55,6 +55,40 @@ final class RatingUITests: XCTestCase {
     }
 
     @MainActor
+    func testRatingListAuthorOpensProfile() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        _ = try openBookDetail(app)
+        let listEntry = try scrollToElement(app, identifier: "book-rating-list-entry", timeout: 20)
+        listEntry.tap()
+
+        let author = app.buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'comment-author-avatar-'"))
+            .firstMatch
+        let empty = app.descendants(matching: .any)["rating-empty"]
+        let retry = app.buttons["rating-retry"]
+        let deadline = Date().addingTimeInterval(20)
+        while !author.exists && !empty.exists && !retry.exists && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        guard author.exists else {
+            throw XCTSkip("需要网络加载评分列表作者")
+        }
+        for _ in 0..<12 where !author.isHittable {
+            app.swipeUp()
+        }
+        guard author.isHittable else {
+            throw XCTSkip("评分作者头像不可见")
+        }
+        author.tap()
+
+        let profile = app.descendants(matching: .any)["user-profile-screen"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 15), "评分列表作者应进入用户主页")
+    }
+
+    @MainActor
     func testLoggedInRatingSheetValidatesInputAndCloses() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let username = environment["LKS_UI_TEST_USERNAME"], !username.isEmpty,

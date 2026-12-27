@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DynamicDetailView: View {
     private enum ActiveSheet: Identifiable, Equatable {
@@ -19,6 +20,7 @@ struct DynamicDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var viewModel: DynamicDetailViewModel
     @State private var commentsViewModel: DynamicCommentsViewModel
     @State private var showsDetailLoginSheet = false
@@ -26,7 +28,6 @@ struct DynamicDetailView: View {
     @State private var detailReportTarget: ReportTarget?
     @State private var detailReportDraft: ReportDraftSnapshot?
     @State private var detailFeedback: String?
-    @State private var authorRoute: UserProfileRoute?
     @State private var showsDeleteConfirm = false
 
     init(dynamicID: Int, focusCommentID: Int? = nil) {
@@ -63,8 +64,7 @@ struct DynamicDetailView: View {
                         let deleted = await viewModel.delete(
                             viewerUID: sessionManager.session?.uid,
                             api: environment.api,
-                            cache: environment.communityCache,
-                            onUnauthorized: { await sessionManager.handleSessionExpired() }
+                            cache: environment.communityCache
                         )
                         if deleted {
                             dismiss()
@@ -112,6 +112,18 @@ struct DynamicDetailView: View {
                             }
                             .accessibilityIdentifier("dynamic-detail-delete")
                         }
+                        Button {
+                            copyDynamicLink()
+                        } label: {
+                            Label("复制链接", systemImage: "link")
+                        }
+                        .accessibilityIdentifier("dynamic-detail-copy-link")
+                        Button {
+                            openDynamicInWeb()
+                        } label: {
+                            Label("在网页打开", systemImage: "safari")
+                        }
+                        .accessibilityIdentifier("dynamic-detail-open-web")
                         Button(role: .destructive) {
                             requestDynamicReport()
                         } label: {
@@ -127,10 +139,6 @@ struct DynamicDetailView: View {
                     .accessibilityIdentifier("dynamic-detail-menu")
                 }
             }
-        }
-        .navigationDestination(item: $authorRoute) { route in
-            UserProfileView(uid: route.uid)
-                .environment(environment)
         }
         .sheet(item: activeSheetBinding) { sheet in
             sheetContent(sheet)
@@ -148,8 +156,7 @@ struct DynamicDetailView: View {
                     await commentsViewModel.delete(
                         request,
                         api: environment.api,
-                        cache: environment.communityCache,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        cache: environment.communityCache
                     )
                 }
             }
@@ -178,8 +185,7 @@ struct DynamicDetailView: View {
                 await commentsViewModel.resumePendingAction(
                     api: environment.api,
                     cache: environment.communityCache,
-                    author: commentAuthor,
-                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    author: commentAuthor
                 )
                 await viewModel.resumePendingInteraction(
                     isGuest: false,
@@ -313,12 +319,7 @@ struct DynamicDetailView: View {
                 api: environment.api,
                 cache: environment.communityCache,
                 imageCache: environment.imageCache,
-                isGuest: isGuest,
-                onAuthorTap: { author in
-                    if author.uid > 0 {
-                        authorRoute = UserProfileRoute(uid: author.uid)
-                    }
-                }
+                isGuest: isGuest
             )
         }
         .padding(.horizontal, LKSSpacing.screenMargin)
@@ -385,8 +386,7 @@ struct DynamicDetailView: View {
                 api: environment.api,
                 cache: environment.communityCache,
                 author: commentAuthor,
-                imageCache: environment.imageCache,
-                onUnauthorized: { await sessionManager.handleSessionExpired() }
+                imageCache: environment.imageCache
             )
         case .report(let target):
             ReportSheet(
@@ -408,14 +408,13 @@ struct DynamicDetailView: View {
                         commentsViewModel.updateReportDraftSnapshot(snapshot)
                     }
                 },
-                onUnauthorized: {
+                onRequiresLogin: {
                     if case .dynamic = target {
                         pendingDetailReport = true
                         showsDetailLoginSheet = true
                     } else {
                         commentsViewModel.handleReportUnauthorized(target: target)
                     }
-                    await sessionManager.handleSessionExpired()
                 }
             )
         }
@@ -426,6 +425,21 @@ struct DynamicDetailView: View {
             return detailReportDraft
         }
         return commentsViewModel.reportDraftSnapshot
+    }
+
+    private func copyDynamicLink() {
+        guard let url = CommentLink.dynamicURL(dynamicID: dynamicID) else {
+            return
+        }
+        UIPasteboard.general.string = url.absoluteString
+        detailFeedback = "已复制动态链接"
+    }
+
+    private func openDynamicInWeb() {
+        guard let url = CommentLink.dynamicURL(dynamicID: dynamicID) else {
+            return
+        }
+        openURL(url)
     }
 
     private func requestDynamicReport() {

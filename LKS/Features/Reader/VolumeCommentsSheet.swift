@@ -9,10 +9,11 @@ struct VolumeCommentsSheet: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
-    @State private var navigationPath: [AppRoute] = []
+    @State private var router = AppRouter()
 
     var body: some View {
-        NavigationStack(path: $navigationPath) {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
             Group {
                 if let viewModel = coordinator.currentViewModel {
                     commentsContent(viewModel)
@@ -35,6 +36,7 @@ struct VolumeCommentsSheet: View {
             }
             .appRoutes(environment: environment)
         }
+        .environment(router)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("volume-comments-sheet")
@@ -50,11 +52,7 @@ struct VolumeCommentsSheet: View {
                 isGuest: sessionManager.session == nil,
                 api: api,
                 cache: cache,
-                imageCache: imageCache,
-                onAuthorTap: { author in
-                    guard author.uid > 0 else { return }
-                    navigationPath.append(.userProfile(uid: author.uid))
-                }
+                imageCache: imageCache
             )
             .padding(.horizontal, LKSSpacing.screenMargin)
             .padding(.top, LKSSpacing.md)

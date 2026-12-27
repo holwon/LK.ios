@@ -22,6 +22,7 @@ final class ReportViewModel {
     private(set) var didAttemptSubmit = false
     private(set) var didSubmit = false
     private(set) var successMessage: String?
+    private(set) var requiresLogin = false
 
     init(target: ReportTarget, snapshot: ReportDraftSnapshot? = nil) {
         self.target = target
@@ -142,10 +143,7 @@ final class ReportViewModel {
         blockUser = supportsBlockUser && value
     }
 
-    func submit(
-        api: any APIClient,
-        onUnauthorized: @MainActor () async -> Void = {}
-    ) async {
+    func submit(api: any APIClient) async {
         didAttemptSubmit = true
         guard !isSubmitting, !didSubmit else {
             return
@@ -159,6 +157,7 @@ final class ReportViewModel {
         }
         isSubmitting = true
         errorMessage = nil
+        requiresLogin = false
         let draft = ReportDraft(
             target: target,
             reasonCode: reasonCode,
@@ -175,7 +174,7 @@ final class ReportViewModel {
         } catch APIError.unauthorized {
             isSubmitting = false
             errorMessage = APIError.unauthorized.userMessage
-            await onUnauthorized()
+            requiresLogin = true
         } catch let error as APIError {
             isSubmitting = false
             errorMessage = error.userMessage

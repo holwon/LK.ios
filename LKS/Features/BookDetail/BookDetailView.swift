@@ -3,20 +3,28 @@ import UIKit
 
 struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(AppRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel: BookDetailViewModel
     @State private var commentsViewModel: BookCommentsViewModel
     @State private var ratingViewModel: RatingViewModel
-    @State private var isCoverViewerPresented = false
-    @State private var profileRoute: UserProfileRoute?
     @State private var coverImage: UIImage?
+    @State private var didAutoOpenRatingList = false
     @Namespace private var coverNamespace
+    private let ratingFocusCommentID: Int?
 
-    init(bookID: Int, focusCommentID: Int? = nil) {
+    init(bookID: Int, focusCommentID: Int? = nil, ratingFocusCommentID: Int? = nil) {
+        self.ratingFocusCommentID = ratingFocusCommentID
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
-        _commentsViewModel = State(initialValue: BookCommentsViewModel(bookID: bookID, focusCommentID: focusCommentID))
-        _ratingViewModel = State(initialValue: RatingViewModel(bookID: bookID))
+        _commentsViewModel = State(initialValue: BookCommentsViewModel(
+            bookID: bookID,
+            focusCommentID: ratingFocusCommentID == nil ? focusCommentID : nil
+        ))
+        _ratingViewModel = State(initialValue: RatingViewModel(
+            bookID: bookID,
+            focusCommentID: ratingFocusCommentID
+        ))
     }
 
     var body: some View {
@@ -59,23 +67,12 @@ struct BookDetailView: View {
                 cache: environment.communityCache
             )
         }
-        .navigationDestination(item: $viewModel.readerTarget) { target in
-            ReaderView(target: target)
-                .environment(environment)
-        }
-        .navigationDestination(item: $profileRoute) { route in
-            UserProfileView(uid: route.uid)
-                .environment(environment)
-        }
-        .navigationDestination(isPresented: $isCoverViewerPresented) {
-            CoverViewerView(
-                url: viewModel.book?.coverURL,
-                title: displayTitle,
-                initialImage: coverImage,
-                transitionID: "book-cover",
-                transitionNamespace: coverNamespace
-            )
-            .environment(environment)
+        .onChange(of: viewModel.readerTarget) { _, target in
+            guard let target else {
+                return
+            }
+            viewModel.readerTarget = nil
+            router.push(.reader(target: target, volumeCommentsVolumeID: nil, paragraphNo: nil))
         }
         .alert("提示", isPresented: Binding(
             get: { viewModel.actionErrorMessage != nil },
@@ -159,7 +156,13 @@ struct BookDetailView: View {
         VStack(alignment: .leading, spacing: LKSSpacing.md) {
             HStack(alignment: .top, spacing: LKSSpacing.lg) {
                 Button {
-                    isCoverViewerPresented = true
+                    router.coverTransitionNamespace = coverNamespace
+                    router.coverInitialImage = coverImage
+                    router.push(.coverViewer(
+                        url: viewModel.book?.coverURL,
+                        title: displayTitle,
+                        transitionID: "book-cover"
+                    ))
                 } label: {
                     BookCoverView(
                         url: viewModel.book?.coverURL,
@@ -482,6 +485,16 @@ struct BookDetailView: View {
                 imageCache: environment.imageCache,
                 bookTitle: viewModel.book?.title
             )
+            .onAppear {
+                guard ratingFocusCommentID != nil,
+                      !didAutoOpenRatingList,
+                      ratingViewModel.sheetRoute == nil
+                else {
+                    return
+                }
+                didAutoOpenRatingList = true
+                ratingViewModel.openRatingList()
+            }
         }
     }
 
@@ -492,11 +505,7 @@ struct BookDetailView: View {
                 isGuest: environment.isGuest,
                 api: environment.api,
                 cache: environment.communityCache,
-                imageCache: environment.imageCache,
-                onAuthorTap: { author in
-                    guard author.uid > 0 else { return }
-                    profileRoute = UserProfileRoute(uid: author.uid)
-                }
+                imageCache: environment.imageCache
             )
         }
     }

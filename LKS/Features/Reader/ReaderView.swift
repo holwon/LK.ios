@@ -587,23 +587,14 @@ struct ReaderView: View {
         switch block {
         case .paragraph(let paragraph):
             if !paragraph.text.isEmpty {
-                let commentCount = viewModel.paragraphCommentCount(for: paragraph.number)
-                Text(paragraph.attributedDisplayText(settings: viewModel.settings))
-                    .font(.system(size: viewModel.settings.fontSize))
-                    .lineSpacing(max(0, (viewModel.settings.lineHeight - 1) * viewModel.settings.fontSize))
-                    .foregroundStyle(theme.textColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .bottomTrailing) {
-                        if commentCount > 0 {
-                            ParagraphBadgeButton(count: commentCount, paragraphNo: paragraph.number) {
-                                openParagraphComments(paragraphNo: paragraph.number)
-                            }
-                            .alignmentGuide(.bottom) { $0[.top] + 10 }
-                        }
-                    }
-                    .padding(.top, paragraph.spacingBefore)
-                    .padding(.bottom, commentCount > 0 ? max(paragraph.spacingAfter, 34) : paragraph.spacingAfter)
-                    .textSelection(.enabled)
+                ReaderScrollParagraphView(
+                    paragraph: paragraph,
+                    settings: viewModel.settings,
+                    theme: theme,
+                    commentCount: viewModel.paragraphCommentCount(for: paragraph.number)
+                ) {
+                    openParagraphComments(paragraphNo: paragraph.number)
+                }
             }
         case .image(let image):
             ReaderImageView(image: image, imageCache: environment.imageCache)
@@ -1153,6 +1144,33 @@ private struct ReaderImageView: View {
     private var imageURL: URL? {
         let string = image.sourceURL.absoluteString.replacingOccurrences(of: "&amp;", with: "&")
         return URL(string: string)
+    }
+}
+
+struct ReaderScrollParagraphView: View {
+    let paragraph: ParagraphBlock
+    let settings: ReaderSettings
+    let theme: ReaderTheme
+    let commentCount: Int
+    let onBadgeTap: () -> Void
+
+    var body: some View {
+        Text(paragraph.attributedDisplayText(settings: settings))
+            .font(.system(size: settings.fontSize))
+            .lineSpacing(max(0, (settings.lineHeight - 1) * settings.fontSize))
+            .foregroundStyle(theme.textColor)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottomTrailing) {
+                if commentCount > 0 {
+                    ParagraphBadgeButton(count: commentCount, paragraphNo: paragraph.number) {
+                        onBadgeTap()
+                    }
+                    .alignmentGuide(.bottom) { $0[.top] + 10 }
+                }
+            }
+            .padding(.top, paragraph.spacingBefore)
+            .padding(.bottom, paragraph.spacingAfter)
+            .textSelection(.enabled)
     }
 }
 

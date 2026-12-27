@@ -8,23 +8,20 @@ struct RootTabView: View {
     var body: some View {
         TabView {
             Tab("发现", systemImage: "sparkles") {
-                NavigationStack {
+                AppRouteStack(environment: environment) {
                     DiscoverView()
-                        .appRoutes(environment: environment)
                 }
             }
 
             Tab("书架", systemImage: "books.vertical") {
-                NavigationStack {
+                AppRouteStack(environment: environment) {
                     LibraryView()
-                        .appRoutes(environment: environment)
                 }
             }
 
             Tab("我的", systemImage: "person.crop.circle") {
-                NavigationStack {
+                AppRouteStack(environment: environment) {
                     AccountView()
-                        .appRoutes(environment: environment)
                 }
             }
             .badge(myTabBadge)
@@ -75,6 +72,21 @@ struct RootTabView: View {
     }
 }
 
+struct AppRouteStack<Content: View>: View {
+    let environment: AppEnvironment
+    @ViewBuilder let content: () -> Content
+    @State private var router = AppRouter()
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
+            content()
+                .appRoutes(environment: environment)
+        }
+        .environment(router)
+    }
+}
+
 extension View {
     func appRoutes(environment: AppEnvironment) -> some View {
         navigationDestination(for: AppRoute.self) { route in
@@ -105,13 +117,38 @@ extension View {
                 DMConversationView(peerUID: peerUID, peerName: peerName)
             case .bookDetailComment(let bookID, let commentID):
                 BookDetailView(bookID: bookID, focusCommentID: commentID)
+            case .bookDetailRatingComment(let bookID, let commentID):
+                BookDetailView(bookID: bookID, ratingFocusCommentID: commentID)
             case .reader(let target, let volumeCommentsVolumeID, let paragraphNo):
                 ReaderView(
                     target: target,
                     initialVolumeCommentsVolumeID: volumeCommentsVolumeID,
                     initialParagraphNo: paragraphNo
                 )
+            case .coverViewer(let url, let title, let transitionID):
+                CoverViewerDestinationView(url: url, title: title, transitionID: transitionID)
             }
+        }
+    }
+}
+
+private struct CoverViewerDestinationView: View {
+    let url: URL?
+    let title: String
+    let transitionID: String
+    @Environment(AppRouter.self) private var router
+    @Namespace private var fallbackNamespace
+
+    var body: some View {
+        CoverViewerView(
+            url: url,
+            title: title,
+            initialImage: router.coverInitialImage,
+            transitionID: transitionID,
+            transitionNamespace: router.coverTransitionNamespace ?? fallbackNamespace
+        )
+        .onDisappear {
+            router.coverInitialImage = nil
         }
     }
 }

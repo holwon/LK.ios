@@ -19,8 +19,7 @@ protocol CommentComposerModel: AnyObject {
     func sendComposer(
         api: any APIClient,
         cache: CommunityCache,
-        author: CommentAuthor,
-        onUnauthorized: @MainActor () async -> Void
+        author: CommentAuthor
     ) async
 }
 
@@ -30,7 +29,6 @@ struct CommentComposerView<ViewModel: CommentComposerModel>: View {
     let cache: CommunityCache
     let author: CommentAuthor
     var imageCache: ImageCache?
-    var onUnauthorized: @MainActor () async -> Void = {}
     var accessoryContent: AnyView?
 
     @FocusState private var isInputFocused: Bool
@@ -400,8 +398,7 @@ struct CommentComposerView<ViewModel: CommentComposerModel>: View {
             await viewModel.sendComposer(
                 api: api,
                 cache: cache,
-                author: author,
-                onUnauthorized: onUnauthorized
+                author: author
             )
         }
     }

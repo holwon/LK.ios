@@ -202,7 +202,7 @@ final class DMConversationViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.messages.map(\.id), [901])
     }
 
-    func testSendUnauthorizedNotifiesSessionAndPreservesInput() async {
+    func testSendUnauthorizedPreservesInputAndShowsError() async {
         let api = FakeAPIClient()
         api.dmThreadStateResponses = [
             .success(DMThreadState(canDM: true, disabledReason: nil, disabledReasonCode: nil, conversationID: 501))
@@ -215,16 +215,9 @@ final class DMConversationViewModelTests: XCTestCase {
         let viewModel = makeViewModel(accountUID: 42)
         await viewModel.open(api: api, cache: cache, store: MessageUnreadStore(cache: cache), isLoggedIn: true)
         viewModel.updateDraft("需要重登")
-        var expired = false
 
-        await viewModel.send(
-            api: api,
-            cache: cache,
-            isLoggedIn: true,
-            onUnauthorized: { expired = true }
-        )
+        await viewModel.send(api: api, cache: cache, isLoggedIn: true)
 
-        XCTAssertTrue(expired)
         XCTAssertEqual(viewModel.draft, "需要重登")
         XCTAssertEqual(viewModel.sendErrorMessage, APIError.unauthorized.userMessage)
         XCTAssertFalse(viewModel.isSending)

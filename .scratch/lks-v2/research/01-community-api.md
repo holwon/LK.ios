@@ -90,8 +90,8 @@
 
 ## 用户主页与关注
 
-- `POST /api/bff/public-user-home-v1`：`uid, page`（0 起）, `pageSize`, 可选 `security_key`；响应含 `profile`、`stats{followers,following,publish_articles}`、`relation{followed,is_self,can_follow,can_dm,dm_disabled_reason,blocked}`、`publish.books.list`、`modules{public_bookshelf,...}`。
-- `POST /api/bff/public-user-bookshelf-v1`：`uid, page`（0 起）, `pageSize`；响应含 `visible`、`list`、`page_info`。
+- `POST /api/bff/public-user-home-v1`：`uid, page`（1 起；2026-12-27 实测 `page=0` 与 `page=1` 均返回 `page_info.cur=1`，`page=2` 返回 `cur=2`）, `pageSize`, 可选 `security_key`；响应含 `profile`、`stats{followers,following,publish_articles}`、`relation{followed,is_self,can_follow,can_dm,dm_disabled_reason,blocked}`、`publish.books.list`、`modules{public_bookshelf,...}`。
+- `POST /api/bff/public-user-bookshelf-v1`：`uid, page`（1 起；2026-12-27 实测 `page=0` 与 `page=1` 均返回 `page_info.cur=1`，`page=2` 返回 `cur=2`）, `pageSize`；响应含 `visible`、`list`、`page_info`。
 - `POST /api/bff/user-following-v1` / `/api/bff/user-followers-v1`：`uid, page`（1 起）, `pageSize`, 可选 `security_key`。
 - `POST /api/bff/toggle-user-follow-v1`：`security_key, uid, act: follow|unfollow`。
 - `POST /api/bff/my-profile-v1`：`security_key`。
@@ -109,7 +109,7 @@
 | 收藏 | `/api/dynamic/toggle-favorite-v1` | `security_key, dynamic_id, act: favorite|unfavorite` |
 | 评论点赞 | `/api/dynamic/toggle-comment-vote-v1` | `security_key, dynamic_id, comment_id, act: like|unlike` |
 | 删除评论 | `/api/dynamic/delete-comment-v1` | `security_key, dynamic_id, comment_id` |
-| 发布短动态 | `/api/dynamic/publish-short-post-v1` | `security_key, title, summary, content, media_json, topic_tags?, quote_book?, target_type, feed_scope: follow, visibility: public, request_id` |
+| 发布短动态 | `/api/dynamic/publish-short-post-v1` | `security_key, title, summary, content, media_json, topic_tags?, target_type, target_id, extension, feed_scope: follow, visibility: public, request_id`；关联书籍时 `target_type=book`、`target_id=<book id>`，书籍信息嵌套在 `extension.quote_book`（站点 JS `kKK4IPZj.js` 契约） |
 | 删除动态 | `/api/dynamic/delete-dynamic-v1` | `security_key, dynamic_id` |
 | 话题标签 | `/api/dynamic/get-topic-tags-v1` | `q, limit` |
 | 未读 | `/api/dynamic/get-unread-v1` | `security_key`；响应 `all_unread, follow_unread, news_unread, storage_ready` |
@@ -124,5 +124,6 @@
 | --- | --- |
 | `get-book-comments`（书级 / 本卷 / 评分列表） | 2026-12-27 匿名实测 `code=0` |
 | `get-chapter-paragraphs` 段落元数据（`paragraph_hash`、`comment_count`） | 2026-12-27 匿名实测 `code=0` |
+| `public-user-home-v1` / `public-user-bookshelf-v1` 分页 | 2026-12-27 匿名实测为 1 起页（`page=0` 与 `page=1` 均返回 `cur=1`，`page=2` 返回 `cur=2`） |
 | 评论写入、段评写入、举报、图片上传 | 仅站点 JS 契约，未调用 |
 | 消息、私信、用户、关注、动态接口 | 站点 JS 契约（路径与请求字段已核对），未用登录账号调用 |

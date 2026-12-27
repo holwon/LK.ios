@@ -3,7 +3,7 @@ import SwiftUI
 struct ReportSheet: View {
     let api: any APIClient
     var onSubmitted: ((String) -> Void)?
-    var onUnauthorized: @MainActor () async -> Void = {}
+    var onRequiresLogin: (() -> Void)?
     var onDraftSnapshot: ((ReportDraftSnapshot) -> Void)?
     @State private var viewModel: ReportViewModel
     @FocusState private var isTextFocused: Bool
@@ -16,12 +16,12 @@ struct ReportSheet: View {
         initialSnapshot: ReportDraftSnapshot? = nil,
         onSubmitted: ((String) -> Void)? = nil,
         onDraftSnapshot: ((ReportDraftSnapshot) -> Void)? = nil,
-        onUnauthorized: @escaping @MainActor () async -> Void = {}
+        onRequiresLogin: (() -> Void)? = nil
     ) {
         self.api = api
         self.onSubmitted = onSubmitted
         self.onDraftSnapshot = onDraftSnapshot
-        self.onUnauthorized = onUnauthorized
+        self.onRequiresLogin = onRequiresLogin
         _viewModel = State(initialValue: ReportViewModel(target: target, snapshot: initialSnapshot))
     }
 
@@ -382,10 +382,11 @@ struct ReportSheet: View {
     private func submit() {
         isTextFocused = false
         Task {
-            await viewModel.submit(api: api, onUnauthorized: {
+            await viewModel.submit(api: api)
+            if viewModel.requiresLogin {
                 onDraftSnapshot?(viewModel.snapshot)
-                await onUnauthorized()
-            })
+                onRequiresLogin?()
+            }
         }
     }
 }

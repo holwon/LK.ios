@@ -279,7 +279,9 @@ final class SessionManagerTests: XCTestCase {
             libraryStore: makeLibraryStore(),
             cacheCleaner: SessionCacheCleaner(applicationSupportBase: nil, cachesBase: nil)
         )
+        let counter = UnauthorizedHandlerCounter()
         client.setUnauthorizedHandler { [weak manager] in
+            await counter.increment()
             await manager?.handleSessionExpired()
         }
         MockURLProtocol.handler = { _ in
@@ -301,6 +303,8 @@ final class SessionManagerTests: XCTestCase {
             XCTFail("错误类型不正确：\(error)")
         }
 
+        let handlerCount = await counter.value
+        XCTAssertEqual(handlerCount, 1, "集中处理应只触发一次")
         XCTAssertEqual(manager.state, .guest)
         XCTAssertNil(sessionStore.session)
         XCTAssertEqual(manager.notice, "登录已失效，请重新登录")
@@ -357,5 +361,13 @@ final class SessionManagerTests: XCTestCase {
         await cache.storeEmojiCatalog([
             CommentEmoji(id: 1, code: "[s:1]", url: URL(string: "https://static.example.test/1.gif")!)
         ])
+    }
+}
+
+private actor UnauthorizedHandlerCounter {
+    private(set) var value = 0
+
+    func increment() {
+        value += 1
     }
 }

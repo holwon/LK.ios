@@ -105,22 +105,8 @@ struct CommentTextView: View {
         }
         let targetSize = max(emojiSize * (dynamicTypeSize.isAccessibilitySize ? 1.4 : 1), 16)
         for emoji in emojisNeeded where emojiImages[emoji.code] == nil {
-            if let cached = ImageMemoryCache.shared.image(for: emoji.url) {
-                emojiImages[emoji.code] = Self.resized(cached, height: targetSize)
-                continue
-            }
-            if let cache = imageCache, let data = try? await cache.data(for: emoji.url), let image = UIImage(data: data) {
-                ImageMemoryCache.shared.store(image, for: emoji.url)
-                emojiImages[emoji.code] = Self.resized(image, height: targetSize)
-                continue
-            }
-            if let (data, _) = try? await URLSession.shared.data(from: emoji.url),
-               let image = UIImage(data: data),
+            if let image = await ImageLoader.loadImage(for: emoji.url, cache: imageCache),
                !Task.isCancelled {
-                if let cache = imageCache {
-                    try? await cache.store(data, for: emoji.url)
-                }
-                ImageMemoryCache.shared.store(image, for: emoji.url)
                 emojiImages[emoji.code] = Self.resized(image, height: targetSize)
             }
         }

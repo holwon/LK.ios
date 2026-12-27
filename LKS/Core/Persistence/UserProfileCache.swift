@@ -1,10 +1,5 @@
 import Foundation
 
-enum FollowListKind: String, Hashable, Sendable {
-    case following
-    case followers
-}
-
 struct UserPageKey: Hashable, Sendable {
     let uid: Int
     let page: Int

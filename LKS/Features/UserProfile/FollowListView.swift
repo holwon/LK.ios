@@ -115,8 +115,7 @@ struct FollowListView: View {
                                         user: user,
                                         isGuest: environment.isGuest,
                                         api: environment.api,
-                                        cache: environment.communityCache,
-                                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                                        cache: environment.communityCache
                                     )
                                 }
                             }

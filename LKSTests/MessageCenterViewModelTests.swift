@@ -13,7 +13,7 @@ final class MessageCenterViewModelTests: XCTestCase {
         XCTAssertEqual(MessageCategory.system.displayName, "系统通知")
     }
 
-    func testOpenDMMarksCategoryReadViaDMEndpointWithoutCategoryListFetch() async {
+    func testOpenDMDoesNotMarkReadOrClearUnreadUntilConversationOpens() async {
         let api = FakeAPIClient()
         api.messageSummaryResponses = [
             .success(MessageSummary(unreadCount: 3, replyCount: 1, dmCount: 2))
@@ -26,11 +26,11 @@ final class MessageCenterViewModelTests: XCTestCase {
 
         XCTAssertEqual(viewModel.selectedCategory, .dm)
         XCTAssertTrue(api.messageListCalls.isEmpty)
-        XCTAssertEqual(api.markDMReadCallCount, 1)
+        XCTAssertEqual(api.markDMReadCallCount, 0, "仅进入消息中心不应调用 dm-mark-read")
         XCTAssertTrue(api.markMessagesReadCalls.isEmpty)
-        XCTAssertEqual(store.unreadCount(for: .dm), 0)
+        XCTAssertEqual(store.unreadCount(for: .dm), 2)
         XCTAssertEqual(store.unreadCount(for: .reply), 1)
-        XCTAssertEqual(store.totalUnread, 1)
+        XCTAssertEqual(store.totalUnread, 3)
         XCTAssertEqual(viewModel.phase, .idle)
     }
 
@@ -425,6 +425,14 @@ final class MessageCenterViewModelTests: XCTestCase {
         XCTAssertEqual(
             MessageRouteResolver.route(for: makeMessage(6, target: .bookComment(bookID: 1338, volumeID: 0, commentID: 77))),
             .bookDetailComment(bookID: 1338, commentID: 77)
+        )
+        XCTAssertEqual(
+            MessageRouteResolver.route(for: makeMessage(8, target: .ratingComment(bookID: 1338, commentID: 78))),
+            .bookDetailRatingComment(bookID: 1338, commentID: 78)
+        )
+        XCTAssertEqual(
+            MessageRouteResolver.route(for: makeMessage(9, target: .ratingComment(bookID: 1338, commentID: 0))),
+            .bookDetail(bookID: 1338)
         )
         XCTAssertNil(MessageRouteResolver.route(for: makeMessage(7, target: .none)))
     }

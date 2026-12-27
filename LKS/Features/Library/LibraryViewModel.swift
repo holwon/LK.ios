@@ -78,8 +78,7 @@ final class LibraryViewModel {
     func load(
         store: LibraryStore,
         api: any APIClient,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         isLoading = true
         errorMessage = nil
@@ -90,7 +89,7 @@ final class LibraryViewModel {
             errorMessage = "读取本地书架失败"
         }
         if isLoggedIn {
-            await sync(store: store, api: api, onUnauthorized: onUnauthorized)
+            await sync(store: store, api: api)
         }
         isLoading = false
     }
@@ -99,14 +98,12 @@ final class LibraryViewModel {
         bookID: Int,
         store: LibraryStore,
         api: any APIClient,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         if isLoggedIn {
             do {
                 try await api.toggleShelf(bookID: bookID, add: false)
             } catch APIError.unauthorized {
-                await onUnauthorized()
                 return
             } catch let error as APIError {
                 errorMessage = error.userMessage
@@ -129,14 +126,12 @@ final class LibraryViewModel {
         bookID: Int,
         store: LibraryStore,
         api: any APIClient,
-        isLoggedIn: Bool,
-        onUnauthorized: @MainActor () async -> Void = {}
+        isLoggedIn: Bool
     ) async {
         if isLoggedIn {
             do {
                 try await api.deleteHistory(bookID: bookID)
             } catch APIError.unauthorized {
-                await onUnauthorized()
                 return
             } catch let error as APIError {
                 errorMessage = error.userMessage
@@ -198,8 +193,7 @@ final class LibraryViewModel {
 
     private func sync(
         store: LibraryStore,
-        api: any APIClient,
-        onUnauthorized: @MainActor () async -> Void
+        api: any APIClient
     ) async {
         do {
             async let remoteShelf = api.bookshelf(page: 1, pageSize: 50)
@@ -211,7 +205,6 @@ final class LibraryViewModel {
             try await store.saveShelf(shelf)
             try await store.saveHistory(history)
         } catch APIError.unauthorized {
-            await onUnauthorized()
         } catch let error as APIError {
             errorMessage = error.userMessage
         } catch {

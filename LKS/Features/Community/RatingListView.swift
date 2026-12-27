@@ -11,16 +11,17 @@ struct RatingListView: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
-    @State private var navigationPath: [AppRoute] = []
+    @State private var router = AppRouter()
 
     private var guest: Bool {
         !sessionManager.isAuthenticated && isGuest
     }
 
     var body: some View {
-        Group {
+        @Bindable var router = router
+        return Group {
             if showsNavigationChrome {
-                NavigationStack(path: $navigationPath) {
+                NavigationStack(path: $router.path) {
                     content
                         .appRoutes(environment: environment)
                         .navigationTitle("评分")
@@ -35,6 +36,7 @@ struct RatingListView: View {
                             }
                         }
                 }
+                .environment(router)
             } else {
                 content
             }
@@ -42,14 +44,30 @@ struct RatingListView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: LKSSpacing.md) {
-                header
-                sortTabs
-                listContent
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: LKSSpacing.md) {
+                    header
+                    sortTabs
+                    listContent
+                }
+                .padding(.horizontal, LKSSpacing.screenMargin)
+                .padding(.vertical, LKSSpacing.lg)
             }
-            .padding(.horizontal, LKSSpacing.screenMargin)
-            .padding(.vertical, LKSSpacing.lg)
+            .onChange(of: viewModel.comments.scrollTargetCommentID) { _, commentID in
+                guard let commentID else {
+                    return
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(180))
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("comment-\(commentID)", anchor: .top)
+                    }
+                }
+            }
         }
         .background(LKSColor.surface)
         .refreshable {
@@ -71,8 +89,7 @@ struct RatingListView: View {
                     api: api,
                     cache: cache,
                     author: commentAuthor,
-                    imageCache: imageCache,
-                    onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    imageCache: imageCache
                 )
             case .report(let target):
                 ReportSheet(
@@ -85,9 +102,8 @@ struct RatingListView: View {
                     onDraftSnapshot: { snapshot in
                         viewModel.comments.updateReportDraftSnapshot(snapshot)
                     },
-                    onUnauthorized: {
+                    onRequiresLogin: {
                         viewModel.comments.handleReportUnauthorized(target: target)
-                        await sessionManager.handleSessionExpired()
                     }
                 )
             }
@@ -105,8 +121,7 @@ struct RatingListView: View {
                     await viewModel.delete(
                         request,
                         api: api,
-                        cache: cache,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        cache: cache
                     )
                 }
             }
@@ -125,8 +140,7 @@ struct RatingListView: View {
                     await viewModel.comments.resumePendingAction(
                         api: api,
                         cache: cache,
-                        author: commentAuthor,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        author: commentAuthor
                     )
                 }
             }
@@ -252,6 +266,7 @@ struct RatingListView: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: guest,
+                        linkContext: .rating(bookID: viewModel.bookID),
                         onReport: { targetComment, rootCommentID in
                             viewModel.comments.openReport(
                                 comment: targetComment,
@@ -259,11 +274,6 @@ struct RatingListView: View {
                                 isGuest: guest
                             )
                         },
-                        onAuthorTap: { author in
-                            guard author.uid > 0 else { return }
-                            navigationPath.append(.userProfile(uid: author.uid))
-                        },
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .accessibilityIdentifier("rating-row-\(comment.id)")
                     .onAppear {

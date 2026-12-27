@@ -4,10 +4,10 @@ struct UserProfileView: View {
     let uid: Int
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
+    @Environment(AppRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: UserProfileViewModel
     @State private var feedbackPresented = false
-    @State private var dmDestination: DMDestination?
 
     init(uid: Int) {
         self.uid = uid
@@ -72,10 +72,6 @@ struct UserProfileView: View {
         .sheet(isPresented: loginSheetBinding) {
             LoginView()
         }
-        .navigationDestination(item: $dmDestination) { destination in
-            DMConversationView(peerUID: destination.uid, peerName: destination.name)
-                .environment(environment)
-        }
         .onChange(of: sessionManager.state) { _, newState in
             viewModel.applyViewerUID(sessionManager.session?.uid)
             if case .authenticated = newState, viewModel.hasPendingLoginAction {
@@ -90,10 +86,10 @@ struct UserProfileView: View {
                         api: environment.api,
                         cache: environment.communityCache
                     ) {
-                        dmDestination = DMDestination(
-                            uid: uid,
-                            name: viewModel.user?.displayName ?? "用户 \(uid)"
-                        )
+                        router.push(.dmConversation(
+                            peerUID: uid,
+                            peerName: viewModel.user?.displayName ?? "用户 \(uid)"
+                        ))
                     }
                 }
             } else if viewModel.user != nil {
@@ -214,8 +210,7 @@ struct UserProfileView: View {
                             await viewModel.toggleFollow(
                                 isGuest: environment.isGuest,
                                 api: environment.api,
-                                cache: environment.communityCache,
-                                onUnauthorized: { await sessionManager.handleSessionExpired() }
+                                cache: environment.communityCache
                             )
                         }
                     } label: {
@@ -461,10 +456,17 @@ struct UserProfileView: View {
                 dynamicsList
             }
         case .loaded:
-            if viewModel.dynamics.isEmpty {
-                emptyPlaceholder(title: "暂无动态", message: "该用户还没有发布动态", id: "profile-dynamics-empty")
-            } else {
-                dynamicsList
+            VStack(spacing: 0) {
+                if let refreshError = viewModel.dynamicsRefreshError {
+                    refreshErrorBanner(refreshError) {
+                        await viewModel.refreshDynamics(api: environment.api, cache: environment.communityCache)
+                    }
+                }
+                if viewModel.dynamics.isEmpty {
+                    emptyPlaceholder(title: "暂无动态", message: "该用户还没有发布动态", id: "profile-dynamics-empty")
+                } else {
+                    dynamicsList
+                }
             }
         }
     }
@@ -792,11 +794,4 @@ private struct DynamicSummaryCard: View {
         .padding(LKSSpacing.md)
         .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous))
     }
-}
-
-private struct DMDestination: Identifiable, Hashable {
-    let uid: Int
-    let name: String
-
-    var id: Int { uid }
 }

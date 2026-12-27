@@ -59,6 +59,45 @@ final class VolumeCommentsUITests: XCTestCase {
     }
 
     @MainActor
+    func testVolumeCommentAuthorOpensProfileWithinSheetStack() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        _ = try openReader(app)
+        let button = app.buttons["reader-volume-comments-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        expectation(
+            for: NSPredicate(format: "isEnabled == true"),
+            evaluatedWith: button
+        )
+        waitForExpectations(timeout: 10)
+        button.tap()
+
+        let sheet = app.descendants(matching: .any)["volume-comments-sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+
+        let author = app.buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'comment-author-avatar-'"))
+            .firstMatch
+        let empty = app.descendants(matching: .any)["comments-empty"]
+        let retry = app.buttons["comments-retry"]
+        guard waitForAny([author, empty, retry], timeout: 20), author.exists else {
+            throw XCTSkip("需要网络加载本卷评论作者")
+        }
+        for _ in 0..<12 where !author.isHittable {
+            app.swipeUp()
+        }
+        guard author.isHittable else {
+            throw XCTSkip("本卷评论作者头像不可见")
+        }
+        author.tap()
+
+        let profile = app.descendants(matching: .any)["user-profile-screen"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 15), "本卷评论作者应进入用户主页")
+    }
+
+    @MainActor
     func testAccessibilitySizeReachesVolumeCommentsInCompactMenu() throws {
         let app = XCUIApplication()
         app.launchArguments += [

@@ -71,8 +71,8 @@ struct ReplyTarget: Hashable, Sendable {
     }
 }
 
-struct CommentComposerState: Identifiable, Equatable {
-    enum Mode: Equatable {
+struct CommentComposerState: Identifiable, Hashable, Sendable {
+    enum Mode: Hashable, Sendable {
         case newComment
         case reply(ReplyTarget)
     }

@@ -116,9 +116,6 @@ struct DynamicFeedView: View {
                                 published: published
                             )
                         }
-                    },
-                    onUnauthorized: {
-                        await sessionManager.handleSessionExpired()
                     }
                 )
             }
@@ -135,8 +132,7 @@ struct DynamicFeedView: View {
                 Task {
                     await viewModel.confirmDelete(
                         api: environment.api,
-                        cache: environment.communityCache,
-                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        cache: environment.communityCache
                     )
                 }
             }

@@ -189,8 +189,7 @@ final class DynamicFeedViewModel {
 
     func confirmDelete(
         api: any APIClient,
-        cache: CommunityCache,
-        onUnauthorized: @MainActor () async -> Void = {}
+        cache: CommunityCache
     ) async {
         guard let dynamicID = deleteRequest, !isDeleting else {
             return
@@ -207,7 +206,6 @@ final class DynamicFeedViewModel {
             isDeleting = false
             deleteRequest = nil
             interactions.showFeedback(APIError.unauthorized.userMessage)
-            await onUnauthorized()
         } catch {
             isDeleting = false
             deleteRequest = nil
