@@ -188,8 +188,9 @@ final class NavigationFlowUITests: XCTestCase {
             historyRow.waitForExistence(timeout: 10),
             "阅读后历史页应出现阅读记录"
         )
+        scrollToHittable(historyRow, in: app)
         historyRow.tap()
-        XCTAssertTrue(detail.waitForExistence(timeout: 15))
+        XCTAssertTrue(detail.waitForExistence(timeout: 15), "点击历史记录中心应直接进入书籍详情")
     }
 
     private func launchApp() -> XCUIApplication {

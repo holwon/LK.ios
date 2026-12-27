@@ -16,6 +16,7 @@ struct BookCoverView: View {
             }
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
+        .frame(maxWidth: .infinity, alignment: .center)
         .clipShape(RoundedRectangle(cornerRadius: FuyueRadius.cover, style: .continuous))
         .accessibilityLabel(url == nil ? "书籍封面，暂无图片" : "书籍封面")
     }

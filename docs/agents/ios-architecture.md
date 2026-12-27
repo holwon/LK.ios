@@ -418,7 +418,10 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 ## 导航
 
 - 三 Tab：发现 / 书架 / 我的。每个 Tab 独立 `NavigationStack`。
-- 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；同一栈内不混用 destination-based `NavigationLink` 与值路由，否则值路由会压到目标页下方。
+- 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`、`.cacheManagement`、`.about`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；同一栈内不混用 destination-based `NavigationLink` 与值路由，否则值路由会压到目标页下方或跨 Tab 串栈。
+- `.contextMenu` 与 `.contentShape(Rectangle())` 必须放在 `NavigationLink` 的 label 内部；放在外层会在 iOS 26 吞掉行中心的点击。
+- 详情页 `load` 先并行发起 `bookDetail`、`bookVolumes`、`readerBootstrap`，`bookDetail` 一返回即展示页面，卷目录与收藏状态随后异步补齐；不要让首屏阻塞在多页目录请求上。
+- 阅读器分页正文用可选中的 `UITextView`（支持长按选择复制）；纯图页居中按可用高度适配，双指缩放由 `UIPinchGestureRecognizer` 处理并提供「还原」按钮；`ReaderViewModel` 在加载当前章后后台预取前后相邻章节到 `ChapterCache`。
 - 搜索与排行榜是发现页导航栏入口，push `SearchView` / `RankView`。
 - 阅读器从详情页 `fullScreenCover` 打开，`ReaderTarget(bookID:bookTitle:chapterID:authorName:coverURL:)`。
 - 登录用 sheet。

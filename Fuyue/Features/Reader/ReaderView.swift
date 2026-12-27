@@ -191,7 +191,6 @@ struct ReaderView: View {
                             onBoundary: handleBoundary,
                             onToggleChrome: toggleChrome
                         )
-                        .accessibilityElement(children: .contain)
                     } else {
                         ProgressView("正在排版…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -462,20 +461,21 @@ struct ReaderView: View {
         switch block {
         case .paragraph(let paragraph):
             if !paragraph.text.isEmpty {
-                Text(paragraph.displayText(traditionalChinese: viewModel.settings.traditionalChinese))
+                Text(paragraph.attributedDisplayText(settings: viewModel.settings))
                     .font(.system(size: viewModel.settings.fontSize))
                     .lineSpacing(max(0, (viewModel.settings.lineHeight - 1) * viewModel.settings.fontSize))
-                    .foregroundStyle(theme.textColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, paragraph.spacingBefore)
-                    .padding(.bottom, paragraph.spacingAfter)
-                    .textSelection(.enabled)
+                .foregroundStyle(theme.textColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, paragraph.spacingBefore)
+                .padding(.bottom, paragraph.spacingAfter)
+                .textSelection(.enabled)
             }
         case .image(let image):
             ReaderImageView(image: image, imageCache: environment.imageCache)
                 .padding(.vertical, 8)
         }
     }
+
 
     private var footer: some View {
         VStack(spacing: 12) {
@@ -573,7 +573,7 @@ struct ReaderView: View {
               pageSize.height > 1 else {
             return
         }
-        let pages = CoreTextPaginator().paginate(
+        let pages = CoreTextPaginator(justifiesLines: true).paginate(
             document: document,
             settings: viewModel.settings,
             size: pageSize
@@ -837,7 +837,78 @@ private struct ReaderImageView: View {
         .aspectRatio(aspectRatio, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .accessibilityLabel("插图")
+        .accessibilityLabel("插图，可双指缩放查看细节")
+        .accessibilityHint("使用双指缩放或打开全屏查看细节")
+        .onTapGesture(count: 2) {
+            isFullScreenPresented = true
+        }
+        .contextMenu {
+            Button("全屏查看") {
+                isFullScreenPresented = true
+            }
+        }
+        .fullScreenCover(isPresented: $isFullScreenPresented) {
+            FullScreenImageView(url: imageURL)
+        }
+    }
+
+    @State private var isFullScreenPresented = false
+
+    private struct FullScreenImageView: View {
+        let url: URL?
+        @Environment(\.dismiss) private var dismiss
+        @State private var scale: CGFloat = 1
+        @GestureState private var gestureScale: CGFloat = 1
+        @State private var offset: CGSize = .zero
+        @GestureState private var gestureOffset: CGSize = .zero
+
+        var body: some View {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                CachedAsyncImage(url: url, cache: nil, contentMode: .fit)
+                    .scaleEffect(scale * gestureScale)
+                    .offset(
+                        x: offset.width + gestureOffset.width,
+                        y: offset.height + gestureOffset.height
+                    )
+                    .gesture(
+                        SimultaneousGesture(
+                            MagnificationGesture()
+                                .updating($gestureScale) { value, state, _ in
+                                    state = value
+                                }
+                                .onEnded { value in
+                                    scale = min(max(scale * value, 1), 6)
+                                    if scale <= 1 { offset = .zero }
+                                },
+                            DragGesture()
+                                .updating($gestureOffset) { value, state, _ in
+                                    state = value.translation
+                                }
+                                .onEnded { value in
+                                    offset = CGSize(
+                                        width: offset.width + value.translation.width,
+                                        height: offset.height + value.translation.height
+                                    )
+                                }
+                        )
+                    )
+                    .onTapGesture(count: 2) {
+                        scale = scale > 1 ? 1 : 2.5
+                        if scale == 1 { offset = .zero }
+                    }
+            }
+            .overlay(alignment: .topLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: Circle())
+                }
+                .padding(16)
+                .accessibilityLabel("关闭全屏图片")
+            }
+        }
     }
 
     private var placeholder: some View {

@@ -163,16 +163,16 @@ struct LibraryView: View {
                 ForEach(viewModel.filteredShelf) { record in
                     NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         ShelfGridCell(record: record)
+                            .contextMenu {
+                                Button("移出书架", role: .destructive) {
+                                    Task {
+                                        await removeFromShelf(record.bookID)
+                                    }
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("library-book-\(record.bookID)")
-                    .contextMenu {
-                        Button("移出书架", role: .destructive) {
-                            Task {
-                                await removeFromShelf(record.bookID)
-                            }
-                        }
-                    }
                 }
             }
             .padding(.horizontal, FuyueSpacing.screenMargin)
@@ -186,19 +186,19 @@ struct LibraryView: View {
                 ForEach(viewModel.filteredShelf) { record in
                     NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         ShelfRow(record: record)
+                            .contentShape(Rectangle())
+                            .contextMenu {
+                                Button("移出书架", role: .destructive) {
+                                    Task {
+                                        await removeFromShelf(record.bookID)
+                                    }
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("library-book-\(record.bookID)")
                     .padding(.horizontal, FuyueSpacing.screenMargin)
                     .padding(.vertical, FuyueSpacing.md)
-                    .contentShape(Rectangle())
-                    .contextMenu {
-                        Button("移出书架", role: .destructive) {
-                            Task {
-                                await removeFromShelf(record.bookID)
-                            }
-                        }
-                    }
                 }
             }
             .padding(.bottom, 96)
@@ -211,19 +211,19 @@ struct LibraryView: View {
                 ForEach(viewModel.sortedHistory) { record in
                     NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         HistoryRow(record: record)
+                            .contentShape(Rectangle())
+                            .contextMenu {
+                                Button("删除历史", role: .destructive) {
+                                    Task {
+                                        await deleteHistory(record.bookID)
+                                    }
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("library-history-\(record.bookID)")
                     .padding(.horizontal, FuyueSpacing.screenMargin)
                     .padding(.vertical, FuyueSpacing.md)
-                    .contentShape(Rectangle())
-                    .contextMenu {
-                        Button("删除历史", role: .destructive) {
-                            Task {
-                                await deleteHistory(record.bookID)
-                            }
-                        }
-                    }
 
                     Rectangle()
                         .fill(FuyueColor.outlineVariant)
@@ -327,7 +327,7 @@ private struct ShelfGridCell: View {
     let record: ShelfRecord
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
+        VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottom) {
                 BookCoverView(url: record.coverURL)
                 if record.progressPercent > 0, !record.isFinished {
@@ -344,19 +344,22 @@ private struct ShelfGridCell: View {
             Text(record.title.isEmpty ? "未命名书籍" : record.title)
                 .font(FuyueFont.body)
                 .foregroundStyle(FuyueColor.onSurface)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, FuyueSpacing.xs)
+                .padding(.top, FuyueSpacing.sm)
 
             Text(record.authorName.isEmpty ? "未知作者" : record.authorName)
                 .font(FuyueFont.caption)
                 .foregroundStyle(FuyueColor.onSurfaceVariant)
                 .lineLimit(1)
+                .padding(.top, FuyueSpacing.xs)
 
             if record.isFinished || record.isCached {
                 RecordBadges(record: record)
+                    .padding(.top, FuyueSpacing.xs)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(record.title.isEmpty ? "未命名书籍" : record.title)，\(record.authorName.isEmpty ? "未知作者" : record.authorName)")
         .accessibilityValue(record.progressPercent > 0 && !record.isFinished ? "已读 \(Int(record.progressPercent * 100))%" : "")

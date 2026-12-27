@@ -40,6 +40,8 @@ final class BookDetailViewModel {
     private let chapterPageSize = 50
     private var hasLoaded = false
     private var localResumeChapterID: Int?
+    private var loadGeneration = 0
+    private var currentLoadID = 0
 
     init(bookID: Int) {
         self.bookID = bookID
@@ -71,12 +73,15 @@ final class BookDetailViewModel {
         progressStore: ProgressStore? = nil,
         isGuest: Bool = false
     ) async {
+        loadGeneration += 1
+        currentLoadID = loadGeneration
         phase = .loading
         catalogErrorMessage = nil
         do {
+            async let volumesTask = Self.fetchAllVolumes(api: api, bookID: bookID)
+            async let bootstrapTask = api.readerBootstrap(bookID: bookID)
             let book = try await api.bookDetail(bookID: bookID)
-            let fetchedVolumes = try? await Self.fetchAllVolumes(api: api, bookID: bookID)
-            let bootstrap = try? await api.readerBootstrap(bookID: bookID)
+
             let localShelf = (try? await libraryStore.shelf()) ?? []
             if isGuest,
                let progressStore,
@@ -88,14 +93,21 @@ final class BookDetailViewModel {
             }
 
             self.book = book
+            sections = Self.makeSections(detailVolumes: book.volumes, fetchedVolumes: [])
+            hasLoaded = true
+            phase = .loaded
+
+            let fetchedVolumes = try? await volumesTask
+            let bootstrap = try? await bootstrapTask
+            guard book.id == self.book?.id, currentLoadID == loadGeneration else {
+                return
+            }
             self.bootstrap = bootstrap
             inShelf = bootstrap?.inShelf == true || localShelf.contains { $0.bookID == book.id }
             sections = Self.makeSections(detailVolumes: book.volumes, fetchedVolumes: fetchedVolumes ?? [])
             if fetchedVolumes == nil && book.volumes.isEmpty {
                 catalogErrorMessage = "目录加载失败，请重试"
             }
-            hasLoaded = true
-            phase = .loaded
         } catch APIError.cancelled {
             return
         } catch let error as APIError {
@@ -171,7 +183,7 @@ final class BookDetailViewModel {
         isPreparingReader = true
         defer { isPreparingReader = false }
 
-        if let fresh = try? await api.readerBootstrap(bookID: bookID) {
+        if bootstrap == nil, let fresh = try? await api.readerBootstrap(bookID: bookID) {
             bootstrap = fresh
             if fresh.inShelf {
                 inShelf = true

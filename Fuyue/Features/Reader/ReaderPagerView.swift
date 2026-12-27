@@ -57,7 +57,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     }
 }
 
-final class ReaderPagerController: UIPageViewController {
+final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDelegate {
     private enum Item: Hashable {
         case page(Int)
         case previousChapter
@@ -74,6 +74,25 @@ final class ReaderPagerController: UIPageViewController {
     private var canGoNextChapter = false
     private var displayedPageIndex = 0
     private var isAnimating = false
+    private var zoomScale: CGFloat = 1
+    private var zoomOffset: CGPoint = .zero
+    private var pinchStartScale: CGFloat = 1
+    private var panStartOffset: CGPoint = .zero
+    private var panGesture: UIPanGestureRecognizer?
+    private lazy var zoomResetButton: UIButton = {
+        let button = UIButton(type: .system)
+        var config = UIButton.Configuration.filled()
+        config.title = "还原"
+        config.baseBackgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.92)
+        config.baseForegroundColor = .label
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+        button.configuration = config
+        button.isHidden = true
+        button.accessibilityIdentifier = "reader-zoom-reset"
+        button.addTarget(self, action: #selector(resetZoom), for: .touchUpInside)
+        return button
+    }()
 
     var onPageChanged: ((Int) -> Void)?
     var onBoundary: ((ReaderChapterDirection) -> Void)?
@@ -93,9 +112,31 @@ final class ReaderPagerController: UIPageViewController {
         delegate = self
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
-        view.addGestureRecognizer(
-            UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        )
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        tap.delegate = self
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
+
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        pinch.delegate = self
+        pinch.cancelsTouchesInView = false
+        view.addGestureRecognizer(pinch)
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
+        pan.isEnabled = false
+        pan.cancelsTouchesInView = false
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+        panGesture = pan
+
+        view.addSubview(zoomResetButton)
+        zoomResetButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            zoomResetButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            zoomResetButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16)
+        ])
     }
 
     func apply(
@@ -128,6 +169,7 @@ final class ReaderPagerController: UIPageViewController {
         let target = min(max(0, currentPageIndex), pages.count - 1)
         if needsReload || viewControllers?.isEmpty != false {
             displayedPageIndex = target
+            resetZoom()
             setViewControllers(
                 [makeViewController(for: .page(target))],
                 direction: .forward,
@@ -138,12 +180,93 @@ final class ReaderPagerController: UIPageViewController {
                 target > displayedPageIndex ? .forward : .reverse
             let animated = abs(target - displayedPageIndex) == 1 && !UIAccessibility.isReduceMotionEnabled
             displayedPageIndex = target
+            resetZoom()
             setViewControllers(
                 [makeViewController(for: .page(target))],
                 direction: direction,
                 animated: animated
             )
         }
+    }
+
+    private var currentPageView: UIView? {
+        viewControllers?.first?.view
+    }
+
+    private var pagingScrollView: UIScrollView? {
+        view.subviews.compactMap { $0 as? UIScrollView }.first
+    }
+
+    @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+        guard let pageView = currentPageView else {
+            return
+        }
+        switch recognizer.state {
+        case .began:
+            pinchStartScale = zoomScale
+        case .changed:
+            let scale = min(max(pinchStartScale * recognizer.scale, 1), 4)
+            zoomScale = scale
+            if scale > 1.05 {
+                panGesture?.isEnabled = true
+                pagingScrollView?.isScrollEnabled = false
+            }
+            applyZoomTransform(to: pageView)
+        case .ended, .cancelled, .failed:
+            if zoomScale < 1.1 {
+                resetZoom()
+            } else {
+                zoomResetButton.isHidden = false
+            }
+        default:
+            break
+        }
+    }
+
+    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+        guard zoomScale > 1, let pageView = currentPageView else {
+            return
+        }
+        switch recognizer.state {
+        case .began:
+            panStartOffset = zoomOffset
+        case .changed:
+            let translation = recognizer.translation(in: view)
+            zoomOffset = clampedOffset(
+                CGPoint(
+                    x: panStartOffset.x + translation.x,
+                    y: panStartOffset.y + translation.y
+                ),
+                scale: zoomScale
+            )
+            applyZoomTransform(to: pageView)
+        default:
+            break
+        }
+    }
+
+    private func applyZoomTransform(to pageView: UIView) {
+        pageView.transform = CGAffineTransform(translationX: zoomOffset.x, y: zoomOffset.y)
+            .scaledBy(x: zoomScale, y: zoomScale)
+    }
+
+    private func clampedOffset(_ offset: CGPoint, scale: CGFloat) -> CGPoint {
+        let maxX = max(0, view.bounds.width * (scale - 1) / 2)
+        let maxY = max(0, view.bounds.height * (scale - 1) / 2)
+        return CGPoint(
+            x: min(max(offset.x, -maxX), maxX),
+            y: min(max(offset.y, -maxY), maxY)
+        )
+    }
+
+    @objc private func resetZoom() {
+        zoomScale = 1
+        zoomOffset = .zero
+        panStartOffset = .zero
+        panGesture?.isEnabled = false
+        pagingScrollView?.isScrollEnabled = true
+        zoomResetButton.isHidden = true
+        currentPageView?.transform = .identity
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
@@ -162,7 +285,7 @@ final class ReaderPagerController: UIPageViewController {
     }
 
     private func turnPage(forward: Bool) {
-        guard !pages.isEmpty, !isAnimating else {
+        guard !pages.isEmpty, !isAnimating, zoomScale <= 1.01 else {
             return
         }
         let target = forward ? displayedPageIndex + 1 : displayedPageIndex - 1
@@ -217,6 +340,13 @@ final class ReaderPagerController: UIPageViewController {
                 direction: .next
             )
         }
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 
     private func item(for viewController: UIViewController) -> Item? {
@@ -301,7 +431,7 @@ extension ReaderPagerController: UIPageViewControllerDelegate {
     }
 }
 
-final class ReaderPageViewController: UIViewController {
+final class ReaderPageViewController: UIViewController, UIGestureRecognizerDelegate {
     let pageIndex: Int
     var onPreviousPage: (() -> Void)?
     var onNextPage: (() -> Void)?
@@ -310,7 +440,9 @@ final class ReaderPageViewController: UIViewController {
     private let settings: ReaderSettings
     private let theme: ReaderTheme
     private let imageCache: ImageCache?
+    private let usesTextView: Bool
     private let pageView = ReaderPageView()
+    private let textPageView = ReaderTextPageView()
 
     init(
         page: ReaderPage,
@@ -323,6 +455,7 @@ final class ReaderPageViewController: UIViewController {
         self.settings = settings
         self.theme = theme
         self.imageCache = imageCache
+        usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -333,30 +466,42 @@ final class ReaderPageViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = theme.uiBackgroundColor
-        pageView.frame = view.bounds
-        pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        pageView.configure(
-            page: page,
-            settings: settings,
-            theme: theme,
-            imageCache: imageCache
-        )
-        pageView.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "上一页") { [weak self] _ in
-                self?.onPreviousPage?()
-                return self?.onPreviousPage != nil
-            },
-            UIAccessibilityCustomAction(name: "下一页") { [weak self] _ in
-                self?.onNextPage?()
-                return self?.onNextPage != nil
-            },
-            UIAccessibilityCustomAction(name: "显示或隐藏控制栏") { [weak self] _ in
-                self?.onToggleChrome?()
-                return self?.onToggleChrome != nil
-            }
-        ]
-        view.addSubview(pageView)
+        let contentView: UIView
+        if usesTextView {
+            textPageView.frame = view.bounds
+            textPageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            textPageView.configure(page: page, settings: settings, theme: theme)
+            contentView = textPageView
+        } else {
+            pageView.frame = view.bounds
+            pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            pageView.configure(
+                page: page,
+                settings: settings,
+                theme: theme,
+                imageCache: imageCache
+            )
+            contentView = pageView
+        }
+        if !usesTextView {
+            contentView.accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "上一页") { [weak self] _ in
+                    self?.onPreviousPage?()
+                    return self?.onPreviousPage != nil
+                },
+                UIAccessibilityCustomAction(name: "下一页") { [weak self] _ in
+                    self?.onNextPage?()
+                    return self?.onNextPage != nil
+                },
+                UIAccessibilityCustomAction(name: "显示或隐藏控制栏") { [weak self] _ in
+                    self?.onToggleChrome?()
+                    return self?.onToggleChrome != nil
+                }
+            ]
+        }
+        view.addSubview(contentView)
     }
+
 }
 
 final class ReaderBoundaryPageViewController: UIViewController {

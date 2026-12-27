@@ -34,13 +34,13 @@ struct AccountView: View {
             }
 
             Section("更多") {
-                NavigationLink("缓存管理") {
-                    CacheManagementView()
+                NavigationLink(value: AppRoute.cacheManagement) {
+                    Text("缓存管理")
                 }
                 .accessibilityIdentifier("account.cache")
 
-                NavigationLink("关于浮页") {
-                    AboutView()
+                NavigationLink(value: AppRoute.about) {
+                    Text("关于浮页")
                 }
                 .accessibilityIdentifier("account.about")
             }

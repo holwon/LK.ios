@@ -64,6 +64,7 @@ final class ReaderViewModel {
     private var bookmarkStore: BookmarkStore?
     private var libraryStore: LibraryStore?
     private var volumeTitles: [Int: String] = [:]
+    private var inFlightChapters: [Int: Task<Void, Never>] = [:]
 
     init(target: ReaderTarget) {
         bookID = target.bookID
@@ -191,6 +192,7 @@ final class ReaderViewModel {
         if let cached, !cached.isExpired {
             apply(cached: cached, restore: restore)
             await recordHistory(progressPercent: restoreEntry?.progressPercent ?? 0)
+            prefetchNeighbors(api: api)
             return
         }
 
@@ -215,6 +217,7 @@ final class ReaderViewModel {
             if let chapterCache {
                 try? await chapterCache.store(bookID: bookID, detail: detail, document: loaded)
             }
+            prefetchNeighbors(api: api)
         } catch APIError.cancelled {
             return
         } catch {
@@ -249,6 +252,7 @@ final class ReaderViewModel {
         }
         pendingRestore = nil
         await loadChapter(chapterID: previousChapterID, api: api)
+        prefetchNeighbors(api: api)
     }
 
     func goToNext(api: any APIClient) async {
@@ -257,6 +261,40 @@ final class ReaderViewModel {
         }
         pendingRestore = nil
         await loadChapter(chapterID: nextChapterID, api: api)
+        prefetchNeighbors(api: api)
+    }
+
+    private func prefetchNeighbors(api: any APIClient) {
+        guard let chapterCache else {
+            return
+        }
+        for neighborID in [previousChapterID, nextChapterID].compactMap({ $0 }) {
+            guard inFlightChapters[neighborID] == nil else {
+                continue
+            }
+            inFlightChapters[neighborID] = Task { [weak self] in
+                guard let self else {
+                    return
+                }
+                defer { self.inFlightChapters.removeValue(forKey: neighborID) }
+                if let cached = try? await chapterCache.chapter(bookID: self.bookID, chapterID: neighborID),
+                   !cached.isExpired {
+                    return
+                }
+                guard let detail = try? await api.chapterDetail(bookID: self.bookID, chapterID: neighborID),
+                      detail.access.isReadable else {
+                    return
+                }
+                let paragraphBookID = detail.bookID != 0 ? detail.bookID : self.bookID
+                guard let document = try? await api.chapterParagraphs(
+                    bookID: paragraphBookID,
+                    chapterID: neighborID
+                ) else {
+                    return
+                }
+                try? await chapterCache.store(bookID: self.bookID, detail: detail, document: document)
+            }
+        }
     }
 
     func loadSettings(store: ReaderSettingsStore, api: any APIClient, isLoggedIn: Bool) async {

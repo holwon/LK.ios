@@ -39,6 +39,10 @@ private extension View {
                 RankView()
             case .search:
                 SearchView(historyStore: environment.searchHistoryStore)
+            case .cacheManagement:
+                CacheManagementView()
+            case .about:
+                AboutView()
             }
         }
     }

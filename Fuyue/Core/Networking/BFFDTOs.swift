@@ -243,6 +243,7 @@ struct BodySnapshotDTO: Decodable, Sendable {
     let charCount: Int?
     let bodyText: String?
     let bodyHtml: String?
+    let selectionText: String?
     let readingAnchor: ReadingAnchorDTO?
     let paragraphs: [ParagraphDTO]?
 }
@@ -485,6 +486,7 @@ enum BFFMappers {
             charCount: dto?.charCount ?? 0,
             bodyText: dto?.bodyText ?? "",
             bodyHTML: dto?.bodyHtml ?? "",
+            selectionText: dto?.selectionText ?? "",
             readingAnchor: readingAnchor(dto?.readingAnchor),
             paragraphs: (dto?.paragraphs ?? []).map { paragraph in
                 RawParagraph(
@@ -531,16 +533,19 @@ enum BFFMappers {
         )
     }
 
-    static func blocks(_ dto: ChapterParagraphsDTO) -> [ReaderBlock] {
+    static func blocks(_ dto: ChapterParagraphsDTO, anchorText: String? = nil) -> [ReaderBlock] {
         guard let nodes = dto.selectionNodes, !nodes.isEmpty else {
             return (dto.paragraphs ?? []).map { paragraph in
-                .paragraph(ParagraphBlock(
+                let raw = paragraph.paragraphText ?? paragraph.text ?? ""
+                let parsed = ReaderHTMLParser.parse(raw)
+                return .paragraph(ParagraphBlock(
                     number: paragraph.paragraphNo ?? 0,
-                    text: paragraph.paragraphText ?? paragraph.text ?? "",
+                    text: parsed.text,
                     indentEm: paragraph.firstLineIndent ?? 0,
                     spacingBefore: 0,
-                    spacingAfter: 0,
-                    anchorRange: nil
+                    spacingAfter: 12,
+                    anchorRange: nil,
+                    emphasisRanges: parsed.emphasisRanges
                 ))
             }
         }
@@ -558,6 +563,7 @@ enum BFFMappers {
                 ))
             }
 
+            let parsed = ReaderHTMLParser.parse(node.textContent ?? "")
             let start = node.selectionStartOffset
             let end = node.selectionEndOffset
             let range: Range<Int>? = {
@@ -566,11 +572,12 @@ enum BFFMappers {
             }()
             return .paragraph(ParagraphBlock(
                 number: node.nodeNo ?? 0,
-                text: node.textContent ?? "",
+                text: parsed.text,
                 indentEm: Int(node.render?.textIndentEm ?? Double(node.firstLineIndent ?? 0)),
                 spacingBefore: node.render?.blockSpacingBefore ?? 0,
                 spacingAfter: node.render?.blockSpacingAfter ?? 0,
-                anchorRange: range
+                anchorRange: range,
+                emphasisRanges: parsed.emphasisRanges
             ))
         }
     }
@@ -582,6 +589,7 @@ enum BFFMappers {
         fallbackChapterID: Int
     ) -> ChapterDocument {
         let chapter = chapterDetail(detail, fallbackBookID: fallbackBookID, fallbackChapterID: fallbackChapterID)
+        let anchor = chapter.body.readingAnchor
         return ChapterDocument(
             id: chapter.id,
             bookID: chapter.bookID,
@@ -590,8 +598,8 @@ enum BFFMappers {
             chapterNo: paragraphs.chapterNo ?? chapter.chapterNo,
             bodyVersion: paragraphs.bodyVersion ?? chapter.body.bodyVersion,
             blocks: blocks(paragraphs),
-            anchor: chapter.body.readingAnchor,
-            anchorQuality: chapter.body.readingAnchor == nil ? .none : .paragraphOnly
+            anchor: anchor,
+            anchorQuality: anchor == nil ? .none : .paragraphOnly
         )
     }
 

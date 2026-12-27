@@ -173,8 +173,13 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         return try consume(&bookDetailResponses)
     }
 
+    var bookVolumesDelayNanoseconds: UInt64 = 0
+
     func bookVolumes(bookID: Int, page: Int, pageSize: Int) async throws -> VolumePage {
         bookVolumesCallCount += 1
+        if bookVolumesDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: bookVolumesDelayNanoseconds)
+        }
         return try consume(&bookVolumesResponses)
     }
 

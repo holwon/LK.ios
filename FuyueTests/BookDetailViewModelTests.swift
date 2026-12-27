@@ -37,6 +37,34 @@ final class BookDetailViewModelTests: XCTestCase {
         XCTAssertEqual(api.bookVolumesCallCount, 1)
     }
 
+    func testLoadShowsDetailBeforeSlowVolumesFinish() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book(volumes: [Volume(id: 1, title: "第一卷", chapterCount: 2)]))]
+        api.bookVolumesDelayNanoseconds = 300_000_000
+        api.bookVolumesResponses = [
+            .success(VolumePage(volumes: [Volume(id: 1, title: "第一卷", chapterCount: 5)], hasNext: false))
+        ]
+        api.readerBootstrapResponses = [
+            .success(bootstrap(inShelf: true, defaultChapterID: 11, lastChapterID: nil))
+        ]
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        let task = Task { await viewModel.load(api: api, libraryStore: store) }
+
+        for _ in 0..<40 where viewModel.phase != .loaded {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(viewModel.phase, .loaded, "书籍信息返回后应立即显示详情，不等目录分页")
+        XCTAssertEqual(viewModel.book?.title, "测试书")
+
+        await task.value
+        XCTAssertEqual(viewModel.sections.first?.chapterCount, 5)
+        XCTAssertTrue(viewModel.inShelf)
+    }
+
     func testLoadFailureShowsReadableMessageAndRetryRecovers() async throws {
         let (store, directory) = try makeLibraryStore()
         defer { try? FileManager.default.removeItem(at: directory) }

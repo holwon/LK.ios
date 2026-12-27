@@ -158,6 +158,7 @@ struct ChapterBody: Hashable, Sendable, Codable {
     let charCount: Int
     let bodyText: String
     let bodyHTML: String
+    var selectionText: String = ""
     let readingAnchor: ReadingAnchor?
     let paragraphs: [RawParagraph]
 }
@@ -207,6 +208,7 @@ struct ParagraphBlock: Hashable, Sendable, Codable {
     let spacingBefore: Double
     let spacingAfter: Double
     let anchorRange: Range<Int>?
+    var emphasisRanges: [Range<Int>] = []
 }
 
 struct ImageBlock: Hashable, Sendable, Codable {
@@ -355,6 +357,8 @@ struct ReaderLine: Hashable, Sendable {
     let text: String
     let anchorRange: Range<Int>
     var lineHeight: CGFloat?
+    var isJustified: Bool = false
+    var emphasisRanges: [Range<Int>] = []
 }
 
 struct ReaderPageImage: Identifiable, Hashable, Sendable {

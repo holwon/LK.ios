@@ -3,6 +3,8 @@ import CoreText
 import Foundation
 
 struct CoreTextPaginator: ReaderLayoutEngine {
+    var justifiesLines = false
+
     func paginate(document: ChapterDocument, settings: ReaderSettings, size: CGSize) -> [ReaderPage] {
         let contentWidth = floor(ReaderLayoutMetrics.contentWidth(for: size.width, settings: settings))
         let contentHeight = floor(size.height)
@@ -76,7 +78,15 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     }
                 }
 
-                let attributed = ReaderTypography.attributedString(displayText, font: font)
+                let emphasisRanges = Self.shiftEmphasis(
+                    paragraph.emphasisRanges,
+                    by: display.indentScalarCount
+                )
+                let attributed = ReaderTypography.attributedString(
+                    displayText,
+                    font: font,
+                    emphasisRanges: emphasisRanges
+                )
                 let typesetter = CTTypesetterCreateWithAttributedString(attributed)
                 var start = 0
                 while start < attributed.length {
@@ -94,6 +104,12 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     let lineText = displayUTF16.substring(
                         with: NSRange(location: start, length: count)
                     )
+                    let lineEmphasis = Self.lineEmphasisRanges(
+                        emphasisRanges: emphasisRanges,
+                        displayText: displayText,
+                        utf16Start: start,
+                        utf16Length: count
+                    )
 
                     let localStart = display.sourceCodePointOffset(forDisplayUTF16: start)
                     let localEnd = max(
@@ -107,11 +123,15 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                         flush()
                     }
 
+                    let isParagraphEnd = start + count >= attributed.length
+                    let shouldJustify = justifiesLines && !isParagraphEnd && count > 1
                     lines.append(
                         ReaderLine(
                             text: lineText,
                             anchorRange: anchorLower..<anchorUpper,
-                            lineHeight: lineHeight
+                            lineHeight: lineHeight,
+                            isJustified: shouldJustify,
+                            emphasisRanges: lineEmphasis
                         )
                     )
                     pageText += lineText
@@ -176,7 +196,9 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     ReaderLine(
                         text: line.text,
                         anchorRange: line.anchorRange,
-                        lineHeight: (line.lineHeight ?? baseLineHeight) + (position > 0 ? extra : 0)
+                        lineHeight: (line.lineHeight ?? baseLineHeight) + (position > 0 ? extra : 0),
+                        isJustified: line.isJustified,
+                        emphasisRanges: line.emphasisRanges
                     )
                 }
                 pages[lastIndex] = ReaderPage(
@@ -193,6 +215,34 @@ struct CoreTextPaginator: ReaderLayoutEngine {
         return pages
     }
 
+    private static func shiftEmphasis(_ ranges: [Range<Int>], by offset: Int) -> [Range<Int>] {
+        guard offset > 0 else {
+            return ranges
+        }
+        return ranges.map { ($0.lowerBound + offset)..<($0.upperBound + offset) }
+    }
+
+    private static func lineEmphasisRanges(
+        emphasisRanges: [Range<Int>],
+        displayText: String,
+        utf16Start: Int,
+        utf16Length: Int
+    ) -> [Range<Int>] {
+        guard !emphasisRanges.isEmpty,
+              let lower = displayText.codePointOffset(fromUTF16: utf16Start),
+              let upper = displayText.codePointOffset(fromUTF16: utf16Start + utf16Length),
+              upper > lower else {
+            return []
+        }
+        return emphasisRanges.compactMap { range in
+            let start = max(range.lowerBound, lower)
+            let end = min(range.upperBound, upper)
+            guard start < end else {
+                return nil
+            }
+            return (start - lower)..<(end - lower)
+        }
+    }
 }
 
 enum ReaderTypography {
@@ -208,11 +258,39 @@ enum ReaderTypography {
         return max(intrinsic, CGFloat(settings.fontSize) * CGFloat(settings.lineHeight))
     }
 
-    static func attributedString(_ text: String, font: CTFont) -> NSAttributedString {
-        NSAttributedString(
+    static func boldFont(from font: CTFont) -> CTFont {
+        let traits = CTFontSymbolicTraits.traitBold
+        return CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
+    }
+
+    static func attributedString(
+        _ text: String,
+        font: CTFont,
+        emphasisRanges: [Range<Int>] = []
+    ) -> NSAttributedString {
+        let result = NSMutableAttributedString(
             string: text,
             attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
         )
+        guard !emphasisRanges.isEmpty else {
+            return result
+        }
+        let bold = boldFont(from: font)
+        let nsText = text as NSString
+        for range in emphasisRanges {
+            guard let lower = text.utf16Offset(fromCodePoint: range.lowerBound),
+                  let upper = text.utf16Offset(fromCodePoint: range.upperBound),
+                  upper > lower,
+                  upper <= nsText.length else {
+                continue
+            }
+            result.addAttribute(
+                NSAttributedString.Key(kCTFontAttributeName as String),
+                value: bold,
+                range: NSRange(location: lower, length: upper - lower)
+            )
+        }
+        return result
     }
 }
 

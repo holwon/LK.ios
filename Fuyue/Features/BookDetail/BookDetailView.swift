@@ -32,6 +32,7 @@ struct BookDetailView: View {
             }
         }
         .background(FuyueColor.surface)
+        .accessibilityIdentifier("book-detail-screen")
         .navigationTitle("书籍详情")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -71,7 +72,6 @@ struct BookDetailView: View {
             .padding(.top, FuyueSpacing.lg)
             .padding(.bottom, 96)
         }
-        .accessibilityIdentifier("book-detail-screen")
     }
 
     private var header: some View {

@@ -3,11 +3,11 @@ import UIKit
 
 enum ReaderPageMetrics {
     static var top: CGFloat {
-        UIFontMetrics(forTextStyle: .body).scaledValue(for: 56)
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: 44)
     }
 
     static var bottom: CGFloat {
-        UIFontMetrics(forTextStyle: .body).scaledValue(for: 84)
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: 52)
     }
 
     static func contentInsets(for width: ReaderWidth) -> UIEdgeInsets {
@@ -72,7 +72,17 @@ final class ReaderPageView: UIView {
         theme.uiBackgroundColor.setFill()
         context.fill(bounds)
 
-        let contentRect = bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let isImageOnly = page.lines.isEmpty && !page.images.isEmpty
+        let contentRect = isImageOnly
+            ? bounds.inset(
+                by: UIEdgeInsets(
+                    top: ReaderPageMetrics.top * 0.4,
+                    left: 12,
+                    bottom: ReaderPageMetrics.bottom * 0.6,
+                    right: 12
+                )
+            )
+            : bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
         guard contentRect.width > 1, contentRect.height > 1 else {
             return
         }
@@ -82,15 +92,22 @@ final class ReaderPageView: UIView {
         var y = contentRect.minY + min(page.topOffset, max(0, contentRect.height - baseLineHeight))
 
         for line in page.lines {
-            let attributed = NSAttributedString(
-                string: line.text,
-                attributes: [
-                    NSAttributedString.Key(kCTFontAttributeName as String): font,
-                    NSAttributedString.Key(kCTForegroundColorAttributeName as String):
-                        theme.uiTextColor.cgColor
-                ]
+            let attributed = NSMutableAttributedString(
+                attributedString: ReaderTypography.attributedString(
+                    line.text,
+                    font: font,
+                    emphasisRanges: line.emphasisRanges
+                )
             )
-            let ctLine = CTLineCreateWithAttributedString(attributed)
+            attributed.addAttribute(
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                value: theme.uiTextColor.cgColor,
+                range: NSRange(location: 0, length: attributed.length)
+            )
+            var ctLine = CTLineCreateWithAttributedString(attributed)
+            if line.isJustified, let justified = CTLineCreateJustifiedLine(ctLine, 1, Double(contentRect.width)) {
+                ctLine = justified
+            }
             var ascent: CGFloat = 0
             var descent: CGFloat = 0
             var leading: CGFloat = 0
@@ -114,11 +131,14 @@ final class ReaderPageView: UIView {
             let aspect = image.aspectRatio.isFinite && image.aspectRatio > 0.05
                 ? image.aspectRatio
                 : 2.0 / 3.0
-            let height = min(contentRect.height, contentRect.width / CGFloat(aspect))
+            let widthLimited = contentRect.width / CGFloat(aspect) <= contentRect.height
+            let height = widthLimited ? contentRect.width / CGFloat(aspect) : contentRect.height
+            let width = widthLimited ? contentRect.width : contentRect.height * CGFloat(aspect)
+            let imageY = isImageOnly ? contentRect.midY - height / 2 : y
             let imageRect = CGRect(
-                x: contentRect.minX,
-                y: y,
-                width: contentRect.width,
+                x: contentRect.midX - width / 2,
+                y: imageY,
+                width: width,
                 height: height
             )
             if let loaded = loadedImages[image.assetID] {

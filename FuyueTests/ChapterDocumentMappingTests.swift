@@ -86,6 +86,88 @@ final class ChapterDocumentMappingTests: XCTestCase {
         XCTAssertEqual(second.text, "乙段")
     }
 
+    func testRubyMarkupIsStrippedAndAnchorsPreserved() async throws {
+        let rubyText = "然而现在，他的目光却无法从出现在他面前的<ruby>那<rt>•</rt></ruby><ruby>个<rt>•</rt></ruby>上面离开。"
+        let plain = "然而现在，他的目光却无法从出现在他面前的那个上面离开。"
+        let detailJSON = """
+        {
+          "code": 0,
+          "data": {
+            "chapter_id": 324572,
+            "book_id": 33224,
+            "title": "第二章",
+            "access_type": "public",
+            "body_snapshot": {
+              "body_version": 2,
+              "reading_anchor": {
+                "coordinate_version": "reading-text-v1",
+                "body_version": 2,
+                "text": \(Self.jsonString(plain)),
+                "text_sha256": "abc",
+                "char_count": \(plain.unicodeScalars.count)
+              }
+            }
+          }
+        }
+        """
+        MockURLProtocol.handler = { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("get-chapter-detail") {
+                return Self.response(json: detailJSON)
+            }
+            if path.hasSuffix("get-chapter-paragraphs") {
+                return Self.response(json: """
+                {
+                  "code": 0,
+                  "data": {
+                    "chapter_id": 324572,
+                    "book_id": 33224,
+                    "chapter_no": 2,
+                    "body_version": 2,
+                    "selection_text": \(Self.jsonString("\(rubyText)\n「——！」")),
+                    "selection_nodes": [
+                      {"node_no": 1, "node_type": "paragraph", "selection_start_offset": 0, "selection_end_offset": 33, "text_content": \(Self.jsonString(rubyText))},
+                      {"node_no": 2, "node_type": "paragraph", "selection_start_offset": 34, "selection_end_offset": 40, "text_content": "「——<strong>啊</strong>——」"}
+                    ]
+                  }
+                }
+                """)
+            }
+            throw URLError(.badURL)
+        }
+
+        let document = try await makeClient().chapterParagraphs(bookID: 33224, chapterID: 324572)
+
+        XCTAssertEqual(document.blocks.count, 2)
+        guard case .paragraph(let first) = document.blocks[0],
+              case .paragraph(let second) = document.blocks[1]
+        else {
+            return XCTFail("应解析为两个段落")
+        }
+        XCTAssertEqual(first.text, plain)
+        XCTAssertFalse(first.text.contains("<ruby"))
+        XCTAssertFalse(first.text.contains("•"))
+        XCTAssertEqual(first.indentEm, 0)
+        XCTAssertEqual(first.anchorRange, 0..<33)
+        XCTAssertFalse(first.emphasisRanges.isEmpty)
+        for range in first.emphasisRanges {
+            let scalars = Array(first.text.unicodeScalars)
+            let lower = min(range.lowerBound, scalars.count)
+            let upper = min(range.upperBound, scalars.count)
+            XCTAssertFalse(String(String.UnicodeScalarView(scalars[lower..<upper])).contains("•"))
+        }
+        XCTAssertEqual(second.text, "「——啊——」")
+        XCTAssertEqual(second.emphasisRanges.count, 1)
+    }
+
+    func testReaderHTMLParserStripsRubyAnnotationsAndKeepsBoldRanges() {
+        let parsed = ReaderHTMLParser.parse("<ruby>断<rt>•</rt></ruby><ruby>变<rt>•</rt></ruby>的<strong>世</strong>界")
+
+        XCTAssertEqual(parsed.text, "断变的世界")
+        XCTAssertFalse(parsed.text.contains("•"))
+        XCTAssertEqual(parsed.emphasisRanges, [0..<2, 3..<4])
+    }
+
     private func makeClient() -> BFFAPIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
@@ -93,6 +175,11 @@ final class ChapterDocumentMappingTests: XCTestCase {
             baseURL: URL(string: "https://example.test")!,
             session: URLSession(configuration: configuration)
         )
+    }
+
+    private static func jsonString(_ value: String) -> String {
+        let data = try! JSONEncoder().encode(value)
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func response(json: String, statusCode: Int = 200) -> (HTTPURLResponse, Data) {

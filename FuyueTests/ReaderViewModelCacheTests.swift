@@ -88,6 +88,42 @@ final class ReaderViewModelCacheTests: XCTestCase {
         XCTAssertFalse(viewModel.isOfflineContent)
     }
 
+    func testNeighborChaptersArePrefetchedForInstantTurn() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let cache = ChapterCache(directory: directory)
+        let api = FakeAPIClient()
+        api.chapterDetailResponses = [
+            .success(detail(id: 71, previous: nil, next: 72)),
+            .success(detail(id: 72, previous: 71, next: 73))
+        ]
+        api.chapterParagraphsResponses = [
+            .success(document(id: 71)),
+            .success(document(id: 72))
+        ]
+        let viewModel = ReaderViewModel(
+            target: ReaderTarget(bookID: 1, bookTitle: "测试书", chapterID: 71)
+        )
+        viewModel.configure(bookmarkStore: nil, chapterCache: cache)
+
+        await viewModel.load(api: api)
+        for _ in 0..<50 {
+            if (try? await cache.chapter(bookID: 1, chapterID: 72)) != nil {
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        let nextCallsBefore = api.chapterParagraphsCallCount
+        await viewModel.goToNext(api: api)
+
+        XCTAssertEqual(viewModel.phase, .loaded)
+        XCTAssertEqual(viewModel.currentChapterID, 72)
+        XCTAssertEqual(api.chapterDetailCallCount, nextCallsBefore)
+        XCTAssertEqual(api.chapterParagraphsCallCount, nextCallsBefore)
+    }
+
     func testAddAndRemoveBookmarkPersists() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -138,7 +174,7 @@ final class ReaderViewModelCacheTests: XCTestCase {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 
-    private func detail(id: Int) -> ChapterDetail {
+    private func detail(id: Int, previous: Int? = nil, next: Int? = nil) -> ChapterDetail {
         ChapterDetail(
             id: id,
             bookID: 1,
@@ -155,8 +191,8 @@ final class ReaderViewModelCacheTests: XCTestCase {
                 readingAnchor: nil,
                 paragraphs: []
             ),
-            previousChapterID: nil,
-            nextChapterID: nil
+            previousChapterID: previous,
+            nextChapterID: next
         )
     }
 

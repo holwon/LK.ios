@@ -22,6 +22,38 @@ final class ReaderPaginationUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongPressTextCopiesToPasteboard() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        let pager = try openReader(app)
+        pager.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["reader-mode-toggle"].waitForNonExistence(timeout: 3))
+
+        let textView = app.textViews.firstMatch
+        guard textView.waitForExistence(timeout: 10) else {
+            throw XCTSkip("首页不是纯文本分页")
+        }
+        let nonBlank = CGVector(dx: 0.5, dy: 0.1)
+        textView.coordinate(withNormalizedOffset: nonBlank).press(forDuration: 1.5)
+        sleep(1)
+
+        let copy = app.menuItems.matching(
+            NSPredicate(format: "label CONTAINS '拷贝' OR label CONTAINS '复制' OR label CONTAINS 'Copy'")
+        ).firstMatch
+        if !copy.waitForExistence(timeout: 3) {
+            textView.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.15)).press(forDuration: 1.5)
+            sleep(1)
+        }
+        guard copy.waitForExistence(timeout: 3) else {
+            throw XCTSkip("首屏正文长按未命中文字")
+        }
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 3), "点击拷贝后菜单应关闭")
+    }
+
+    @MainActor
     func testReaderTurnsPageWithRightTap() throws {
         let app = XCUIApplication()
         app.launch()

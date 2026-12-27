@@ -4,21 +4,23 @@ struct BookCardView: View {
     let book: Book
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
+        VStack(alignment: .leading, spacing: 0) {
             BookCoverView(url: book.coverURL)
 
             Text(displayTitle)
                 .font(FuyueFont.body)
                 .foregroundStyle(FuyueColor.onSurface)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, FuyueSpacing.xs)
+                .padding(.top, FuyueSpacing.sm)
 
             Text(displayAuthor)
                 .font(FuyueFont.caption)
                 .foregroundStyle(FuyueColor.onSurfaceVariant)
                 .lineLimit(1)
+                .padding(.top, FuyueSpacing.xs)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(displayTitle)，\(displayAuthor)")
         .accessibilityHint("打开书籍详情")

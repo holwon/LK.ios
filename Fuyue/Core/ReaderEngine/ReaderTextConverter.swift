@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 enum ReaderChineseText {
     private static let transform = StringTransform("Simplified-Traditional")
@@ -36,6 +37,7 @@ enum ReaderChineseText {
 struct ReaderDisplayText: Sendable {
     let source: String
     let display: String
+    let indentScalarCount: Int
     private let indentUTF16Count: Int
     private let sourceOffsets: [Int]?
 
@@ -43,6 +45,7 @@ struct ReaderDisplayText: Sendable {
         self.source = source
         let needsIndent = indentEm > 0 && !source.hasPrefix("\u{3000}")
         let indent = needsIndent ? String(repeating: "\u{3000}", count: indentEm) : ""
+        indentScalarCount = indent.unicodeScalars.count
         indentUTF16Count = indent.utf16.count
 
         if traditionalChinese {
@@ -74,5 +77,21 @@ extension ParagraphBlock {
             return body
         }
         return String(repeating: "\u{3000}", count: indentEm) + body
+    }
+
+    func attributedDisplayText(settings: ReaderSettings) -> AttributedString {
+        let font = UIFont.systemFont(ofSize: settings.fontSize)
+        let bold = UIFont.systemFont(ofSize: settings.fontSize, weight: .semibold)
+        let display = displayText(traditionalChinese: settings.traditionalChinese)
+        let result = NSMutableAttributedString(string: display, attributes: [.font: font])
+        let offset = display.hasPrefix("\u{3000}") && indentEm > 0 && !text.hasPrefix("\u{3000}") ? indentEm : 0
+        for range in emphasisRanges {
+            let nsRange = NSRange(location: range.lowerBound + offset, length: range.count)
+            guard nsRange.location >= 0, nsRange.upperBound <= result.length else {
+                continue
+            }
+            result.addAttribute(.font, value: bold, range: nsRange)
+        }
+        return AttributedString(result)
     }
 }
