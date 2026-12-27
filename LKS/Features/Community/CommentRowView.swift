@@ -1,15 +1,39 @@
 import SwiftUI
 import UIKit
 
+@MainActor
+protocol CommentRowViewModel: AnyObject {
+    var bookID: Int { get }
+    var emojiCatalog: [String: CommentEmoji] { get }
+    var loadingReplyIDs: Set<Int> { get }
+    var replyErrors: [Int: String] { get }
+    func displayedReplies(for comment: Comment) -> [Comment]
+    func canExpandReplies(for comment: Comment) -> Bool
+    func expandReplies(for comment: Comment, api: any APIClient, cache: CommunityCache) async
+    func retryReplies(for comment: Comment, api: any APIClient, cache: CommunityCache) async
+    func toggleLike(
+        comment: Comment,
+        rootCommentID: Int,
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void
+    ) async
+    func openReply(to comment: Comment, rootCommentID: Int, isGuest: Bool)
+    func requestDelete(comment: Comment, rootCommentID: Int, isGuest: Bool)
+    func showFeedback(_ message: String)
+}
+
 struct CommentRowView: View {
     let comment: Comment
-    let viewModel: BookCommentsViewModel
+    let viewModel: any CommentRowViewModel
     let api: any APIClient
     let cache: CommunityCache
     var imageCache: ImageCache?
     var isReply = false
     var rootCommentID: Int = 0
     var isGuest: Bool = false
+    var showsWebActions = true
     var onReport: ((Comment, Int) -> Void)?
     var onAuthorTap: ((CommentAuthor) -> Void)?
     var onUnauthorized: @MainActor () async -> Void = {}
@@ -202,7 +226,14 @@ struct CommentRowView: View {
 
     private var actionMenu: some View {
         Menu {
-            ForEach(CommentActions.available(for: comment, showsReport: onReport != nil), id: \.self) { action in
+            ForEach(
+                CommentActions.available(
+                    for: comment,
+                    showsReport: onReport != nil,
+                    showsWebActions: showsWebActions
+                ),
+                id: \.self
+            ) { action in
                 menuButton(for: action)
             }
         } label: {

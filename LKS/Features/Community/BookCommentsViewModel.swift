@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class BookCommentsViewModel {
+final class BookCommentsViewModel: CommentRowViewModel {
     enum Phase: Equatable {
         case idle
         case loading

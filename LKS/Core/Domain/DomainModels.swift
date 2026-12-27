@@ -229,6 +229,7 @@ struct ChapterDocument: Identifiable, Hashable, Sendable, Codable {
     let title: String
     let chapterNo: Int
     let bodyVersion: Int
+    let selectionBodyVersion: Int
     let blocks: [ReaderBlock]
     let anchor: ReadingAnchor?
     let anchorQuality: AnchorQuality
@@ -237,6 +238,76 @@ struct ChapterDocument: Identifiable, Hashable, Sendable, Codable {
         case exact
         case paragraphOnly
         case none
+    }
+
+    init(
+        id: Int,
+        bookID: Int,
+        volumeID: Int,
+        title: String,
+        chapterNo: Int,
+        bodyVersion: Int,
+        selectionBodyVersion: Int? = nil,
+        blocks: [ReaderBlock],
+        anchor: ReadingAnchor?,
+        anchorQuality: AnchorQuality
+    ) {
+        self.id = id
+        self.bookID = bookID
+        self.volumeID = volumeID
+        self.title = title
+        self.chapterNo = chapterNo
+        self.bodyVersion = bodyVersion
+        self.selectionBodyVersion = selectionBodyVersion ?? bodyVersion
+        self.blocks = blocks
+        self.anchor = anchor
+        self.anchorQuality = anchorQuality
+    }
+}
+
+extension ChapterDocument {
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case bookID
+        case volumeID
+        case title
+        case chapterNo
+        case bodyVersion
+        case selectionBodyVersion
+        case blocks
+        case anchor
+        case anchorQuality
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let bodyVersion = try container.decode(Int.self, forKey: .bodyVersion)
+        self.init(
+            id: try container.decode(Int.self, forKey: .id),
+            bookID: try container.decode(Int.self, forKey: .bookID),
+            volumeID: try container.decode(Int.self, forKey: .volumeID),
+            title: try container.decode(String.self, forKey: .title),
+            chapterNo: try container.decode(Int.self, forKey: .chapterNo),
+            bodyVersion: bodyVersion,
+            selectionBodyVersion: try container.decodeIfPresent(Int.self, forKey: .selectionBodyVersion) ?? bodyVersion,
+            blocks: try container.decode([ReaderBlock].self, forKey: .blocks),
+            anchor: try container.decodeIfPresent(ReadingAnchor.self, forKey: .anchor),
+            anchorQuality: try container.decode(AnchorQuality.self, forKey: .anchorQuality)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(bookID, forKey: .bookID)
+        try container.encode(volumeID, forKey: .volumeID)
+        try container.encode(title, forKey: .title)
+        try container.encode(chapterNo, forKey: .chapterNo)
+        try container.encode(bodyVersion, forKey: .bodyVersion)
+        try container.encode(selectionBodyVersion, forKey: .selectionBodyVersion)
+        try container.encode(blocks, forKey: .blocks)
+        try container.encodeIfPresent(anchor, forKey: .anchor)
+        try container.encode(anchorQuality, forKey: .anchorQuality)
     }
 }
 
@@ -253,6 +324,50 @@ struct ParagraphBlock: Hashable, Sendable, Codable {
     let spacingAfter: Double
     let anchorRange: Range<Int>?
     var emphasisRanges: [Range<Int>] = []
+    var paragraphHash: String? = nil
+    var commentCount: Int = 0
+}
+
+extension ParagraphBlock {
+    private enum CodingKeys: String, CodingKey {
+        case number
+        case text
+        case indentEm
+        case spacingBefore
+        case spacingAfter
+        case anchorRange
+        case emphasisRanges
+        case paragraphHash
+        case commentCount
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            number: try container.decode(Int.self, forKey: .number),
+            text: try container.decode(String.self, forKey: .text),
+            indentEm: try container.decode(Int.self, forKey: .indentEm),
+            spacingBefore: try container.decode(Double.self, forKey: .spacingBefore),
+            spacingAfter: try container.decode(Double.self, forKey: .spacingAfter),
+            anchorRange: try container.decodeIfPresent(Range<Int>.self, forKey: .anchorRange),
+            emphasisRanges: try container.decodeIfPresent([Range<Int>].self, forKey: .emphasisRanges) ?? [],
+            paragraphHash: try container.decodeIfPresent(String.self, forKey: .paragraphHash),
+            commentCount: try container.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(number, forKey: .number)
+        try container.encode(text, forKey: .text)
+        try container.encode(indentEm, forKey: .indentEm)
+        try container.encode(spacingBefore, forKey: .spacingBefore)
+        try container.encode(spacingAfter, forKey: .spacingAfter)
+        try container.encodeIfPresent(anchorRange, forKey: .anchorRange)
+        try container.encode(emphasisRanges, forKey: .emphasisRanges)
+        try container.encodeIfPresent(paragraphHash, forKey: .paragraphHash)
+        try container.encode(commentCount, forKey: .commentCount)
+    }
 }
 
 struct ImageBlock: Hashable, Sendable, Codable {

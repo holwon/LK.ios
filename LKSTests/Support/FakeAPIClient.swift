@@ -104,6 +104,26 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum ParagraphCommentsResponse {
+        case success(ParagraphCommentPage)
+        case failure(any Error)
+    }
+
+    enum PublishParagraphCommentResponse {
+        case success(PublishedComment)
+        case failure(any Error)
+    }
+
+    enum ToggleParagraphCommentVoteResponse {
+        case success(CommentLikeResult)
+        case failure(any Error)
+    }
+
+    enum DeleteParagraphCommentResponse {
+        case success
+        case failure(any Error)
+    }
+
     struct LikeCommentCall: Equatable {
         let bookID: Int
         let scope: CommentScope
@@ -196,6 +216,19 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     private(set) var reportReasonsCallCount = 0
     var submitReportResponses: [SubmitReportResponse] = []
     private(set) var submitReportCalls: [ReportDraft] = []
+
+    var paragraphCommentsResponses: [ParagraphCommentsResponse] = []
+    private(set) var paragraphCommentsCalls: [ParagraphCommentQuery] = []
+    var paragraphCommentRepliesResponses: [ParagraphCommentsResponse] = []
+    private(set) var paragraphCommentRepliesCalls: [ParagraphCommentReplyQuery] = []
+    var publishParagraphCommentResponses: [PublishParagraphCommentResponse] = []
+    private(set) var publishParagraphCommentCalls: [ParagraphCommentDraft] = []
+    var publishParagraphCommentReplyResponses: [PublishParagraphCommentResponse] = []
+    private(set) var publishParagraphCommentReplyCalls: [ParagraphCommentReplyDraft] = []
+    var toggleParagraphCommentVoteResponses: [ToggleParagraphCommentVoteResponse] = []
+    private(set) var toggleParagraphCommentVoteCalls: [ParagraphCommentVote] = []
+    var deleteParagraphCommentResponses: [DeleteParagraphCommentResponse] = []
+    private(set) var deleteParagraphCommentCalls: [ParagraphCommentDeleteRequest] = []
 
     var homeFeedCallCount: Int { homeFeedCalls.count }
 
@@ -451,6 +484,84 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             throw APIError.network("没有预设响应")
         }
         switch submitReportResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func paragraphComments(_ query: ParagraphCommentQuery) async throws -> ParagraphCommentPage {
+        paragraphCommentsCalls.append(query)
+        guard !paragraphCommentsResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch paragraphCommentsResponses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func paragraphCommentReplies(_ query: ParagraphCommentReplyQuery) async throws -> ParagraphCommentPage {
+        paragraphCommentRepliesCalls.append(query)
+        guard !paragraphCommentRepliesResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch paragraphCommentRepliesResponses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func publishParagraphComment(_ draft: ParagraphCommentDraft) async throws -> PublishedComment {
+        publishParagraphCommentCalls.append(draft)
+        guard !publishParagraphCommentResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publishParagraphCommentResponses.removeFirst() {
+        case .success(let published):
+            return published
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func publishParagraphCommentReply(_ draft: ParagraphCommentReplyDraft) async throws -> PublishedComment {
+        publishParagraphCommentReplyCalls.append(draft)
+        guard !publishParagraphCommentReplyResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publishParagraphCommentReplyResponses.removeFirst() {
+        case .success(let published):
+            return published
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func toggleParagraphCommentVote(_ vote: ParagraphCommentVote) async throws -> CommentLikeResult {
+        toggleParagraphCommentVoteCalls.append(vote)
+        guard !toggleParagraphCommentVoteResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch toggleParagraphCommentVoteResponses.removeFirst() {
+        case .success(let result):
+            return result
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func deleteParagraphComment(_ request: ParagraphCommentDeleteRequest) async throws {
+        deleteParagraphCommentCalls.append(request)
+        guard !deleteParagraphCommentResponses.isEmpty else {
+            return
+        }
+        switch deleteParagraphCommentResponses.removeFirst() {
         case .success:
             return
         case .failure(let error):

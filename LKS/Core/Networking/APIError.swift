@@ -31,6 +31,17 @@ enum APIError: Error, Equatable, Sendable {
         }
     }
 
+    var isParagraphHashMismatch: Bool {
+        guard case .business(_, let message) = self else {
+            return false
+        }
+        let normalized = message
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "_")
+            .replacingOccurrences(of: "-", with: "_")
+        return normalized.contains("paragraph_hash_mismatch")
+    }
+
     private static func businessMessage(for code: Int) -> String {
         switch code {
         case 3: "参数错误，请检查输入内容"

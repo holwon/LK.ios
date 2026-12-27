@@ -29,6 +29,12 @@ protocol APIClient: Sendable {
     func deleteBookComment(bookID: Int, scope: CommentScope, commentID: Int, rootCommentID: Int) async throws
     func reportReasons() async throws -> ReportReasons
     func submitReport(_ draft: ReportDraft) async throws
+    func paragraphComments(_ query: ParagraphCommentQuery) async throws -> ParagraphCommentPage
+    func paragraphCommentReplies(_ query: ParagraphCommentReplyQuery) async throws -> ParagraphCommentPage
+    func publishParagraphComment(_ draft: ParagraphCommentDraft) async throws -> PublishedComment
+    func publishParagraphCommentReply(_ draft: ParagraphCommentReplyDraft) async throws -> PublishedComment
+    func toggleParagraphCommentVote(_ vote: ParagraphCommentVote) async throws -> CommentLikeResult
+    func deleteParagraphComment(_ request: ParagraphCommentDeleteRequest) async throws
 }
 
 protocol SessionProviding: Sendable {
