@@ -3,13 +3,17 @@ import Foundation
 actor CommunityCache {
     static let publicTTL: TimeInterval = 30 * 60
 
-    private struct Entry<Value: Sendable> {
+    struct Entry<Value: Sendable> {
         let value: Value
         let storedAt: Date
     }
 
     private var commentPages: [CommentQuery: Entry<CommentPage>] = [:]
     private var emojiCatalog: Entry<[CommentEmoji]>?
+    var userHomePages: [UserPageKey: Entry<PublicUserPage>] = [:]
+    var userBookshelves: [UserPageKey: Entry<PublicBookshelfPage>] = [:]
+    var followPages: [FollowPageKey: Entry<FollowPage>] = [:]
+    var userFeeds: [UserFeedKey: Entry<DynamicPage>] = [:]
     private let ttl: TimeInterval
 
     init(ttl: TimeInterval = CommunityCache.publicTTL) {
@@ -45,9 +49,13 @@ actor CommunityCache {
     func clear() {
         commentPages.removeAll()
         emojiCatalog = nil
+        userHomePages.removeAll()
+        userBookshelves.removeAll()
+        followPages.removeAll()
+        userFeeds.removeAll()
     }
 
-    private func isFresh(_ storedAt: Date, now: Date) -> Bool {
+    func isFresh(_ storedAt: Date, now: Date) -> Bool {
         now.timeIntervalSince(storedAt) < ttl
     }
 }

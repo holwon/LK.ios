@@ -7,6 +7,7 @@ struct BookDetailView: View {
     @State private var viewModel: BookDetailViewModel
     @State private var commentsViewModel: BookCommentsViewModel
     @State private var isCoverViewerPresented = false
+    @State private var profileRoute: AppRoute?
     @State private var coverImage: UIImage?
     @Namespace private var coverNamespace
 
@@ -58,6 +59,12 @@ struct BookDetailView: View {
         .navigationDestination(item: $viewModel.readerTarget) { target in
             ReaderView(target: target)
                 .environment(environment)
+        }
+        .navigationDestination(item: $profileRoute) { route in
+            if case .userProfile(let uid) = route {
+                UserProfileView(uid: uid)
+                    .environment(environment)
+            }
         }
         .navigationDestination(isPresented: $isCoverViewerPresented) {
             CoverViewerView(
@@ -461,7 +468,11 @@ struct BookDetailView: View {
                 isGuest: environment.isGuest,
                 api: environment.api,
                 cache: environment.communityCache,
-                imageCache: environment.imageCache
+                imageCache: environment.imageCache,
+                onAuthorTap: { author in
+                    guard author.uid > 0 else { return }
+                    profileRoute = .userProfile(uid: author.uid)
+                }
             )
         }
     }

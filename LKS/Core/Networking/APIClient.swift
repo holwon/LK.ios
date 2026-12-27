@@ -27,6 +27,13 @@ protocol APIClient: Sendable {
     func publishBookComment(_ draft: CommentDraft) async throws -> PublishedComment
     func likeBookComment(bookID: Int, scope: CommentScope, commentID: Int, like: Bool) async throws -> CommentLikeResult
     func deleteBookComment(bookID: Int, scope: CommentScope, commentID: Int, rootCommentID: Int) async throws
+    func publicUserHome(uid: Int, page: Int, pageSize: Int) async throws -> PublicUserPage
+    func publicUserBookshelf(uid: Int, page: Int, pageSize: Int) async throws -> PublicBookshelfPage
+    func userFollowing(uid: Int, page: Int, pageSize: Int) async throws -> FollowPage
+    func userFollowers(uid: Int, page: Int, pageSize: Int) async throws -> FollowPage
+    func toggleUserFollow(uid: Int, follow: Bool) async throws -> UserFollowResult
+    func myProfile() async throws -> PublicUser
+    func userFeed(uid: Int, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage
 }
 
 protocol SessionProviding: Sendable {

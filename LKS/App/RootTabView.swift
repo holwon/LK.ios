@@ -43,6 +43,10 @@ private extension View {
                 CacheManagementView()
             case .about:
                 AboutView()
+            case .userProfile(let uid):
+                UserProfileView(uid: uid)
+            case .followList(let uid, let kind):
+                FollowListView(uid: uid, kind: kind)
             }
         }
     }

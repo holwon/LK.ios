@@ -1,9 +1,13 @@
 import Foundation
 
-enum AppRoute: Hashable, Sendable {
+enum AppRoute: Hashable, Sendable, Identifiable {
     case bookDetail(bookID: Int)
     case rankList
     case search
     case cacheManagement
     case about
+    case userProfile(uid: Int)
+    case followList(uid: Int, kind: FollowListKind)
+
+    var id: AppRoute { self }
 }

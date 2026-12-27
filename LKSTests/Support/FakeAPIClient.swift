@@ -418,6 +418,146 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         }
     }
 
+    enum PublicUserHomeResponse {
+        case success(PublicUserPage)
+        case failure(any Error)
+    }
+
+    enum PublicBookshelfResponse {
+        case success(PublicBookshelfPage)
+        case failure(any Error)
+    }
+
+    enum FollowPageResponse {
+        case success(FollowPage)
+        case failure(any Error)
+    }
+
+    enum UserFeedResponse {
+        case success(DynamicPage)
+        case failure(any Error)
+    }
+
+    struct UserPageCall: Equatable {
+        let uid: Int
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct UserFeedCall: Equatable {
+        let uid: Int
+        let cursor: String?
+        let page: Int
+        let pageSize: Int
+    }
+
+    struct ToggleFollowCall: Equatable {
+        let uid: Int
+        let follow: Bool
+    }
+
+    var publicUserHomeResponses: [PublicUserHomeResponse] = []
+    private(set) var publicUserHomeCalls: [UserPageCall] = []
+
+    var publicUserBookshelfResponses: [PublicBookshelfResponse] = []
+    private(set) var publicUserBookshelfCalls: [UserPageCall] = []
+
+    var userFollowingResponses: [FollowPageResponse] = []
+    private(set) var userFollowingCalls: [UserPageCall] = []
+
+    var userFollowersResponses: [FollowPageResponse] = []
+    private(set) var userFollowersCalls: [UserPageCall] = []
+
+    var toggleFollowResponses: [Result<UserFollowResult, any Error>] = []
+    private(set) var toggleFollowCalls: [ToggleFollowCall] = []
+
+    var myProfileResponses: [Result<PublicUser, any Error>] = []
+    private(set) var myProfileCallCount = 0
+
+    var userFeedResponses: [UserFeedResponse] = []
+    private(set) var userFeedCalls: [UserFeedCall] = []
+
+    func publicUserHome(uid: Int, page: Int, pageSize: Int) async throws -> PublicUserPage {
+        publicUserHomeCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
+        guard !publicUserHomeResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publicUserHomeResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func publicUserBookshelf(uid: Int, page: Int, pageSize: Int) async throws -> PublicBookshelfPage {
+        publicUserBookshelfCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
+        guard !publicUserBookshelfResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publicUserBookshelfResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func userFollowing(uid: Int, page: Int, pageSize: Int) async throws -> FollowPage {
+        userFollowingCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
+        guard !userFollowingResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch userFollowingResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func userFollowers(uid: Int, page: Int, pageSize: Int) async throws -> FollowPage {
+        userFollowersCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
+        guard !userFollowersResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch userFollowersResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func toggleUserFollow(uid: Int, follow: Bool) async throws -> UserFollowResult {
+        toggleFollowCalls.append(ToggleFollowCall(uid: uid, follow: follow))
+        guard !toggleFollowResponses.isEmpty else {
+            return UserFollowResult(followed: follow, followerCount: nil)
+        }
+        return try toggleFollowResponses.removeFirst().get()
+    }
+
+    func myProfile() async throws -> PublicUser {
+        myProfileCallCount += 1
+        guard !myProfileResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try myProfileResponses.removeFirst().get()
+    }
+
+    func userFeed(uid: Int, cursor: String?, page: Int, pageSize: Int) async throws -> DynamicPage {
+        userFeedCalls.append(UserFeedCall(uid: uid, cursor: cursor, page: page, pageSize: pageSize))
+        guard !userFeedResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch userFeedResponses.removeFirst() {
+        case .success(let value):
+            return value
+        case .failure(let error):
+            throw error
+        }
+    }
+
     private func consume<T>(_ responses: inout [T]) throws -> T {
         guard !responses.isEmpty else {
             throw APIError.network("没有预设响应")

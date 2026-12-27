@@ -22,6 +22,12 @@ struct AccountView: View {
                 }
             case .authenticated(let profile):
                 profileSection(profile)
+                Section {
+                    NavigationLink(value: AppRoute.userProfile(uid: profile.uid)) {
+                        Text("我的主页")
+                    }
+                    .accessibilityIdentifier("account.myProfile")
+                }
                 coinSection(profile)
             }
 

@@ -6,6 +6,7 @@ struct BookCommentsView: View {
     let api: any APIClient
     let cache: CommunityCache
     var imageCache: ImageCache?
+    var onAuthorTap: ((CommentAuthor) -> Void)?
 
     @Environment(SessionManager.self) private var sessionManager
 
@@ -226,6 +227,7 @@ struct BookCommentsView: View {
                         cache: cache,
                         imageCache: imageCache,
                         isGuest: isGuest,
+                        onAuthorTap: onAuthorTap,
                         onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
                     .onAppear {
