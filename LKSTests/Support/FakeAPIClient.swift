@@ -207,6 +207,7 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     private(set) var commentEmojiCallCount = 0
     var uploadImageResponses: [Result<UploadedMedia, any Error>] = []
     private(set) var uploadImageCalls: [ImageUploadRequest] = []
+    var uploadImageDelayNanoseconds: UInt64 = 0
 
     var publishCommentResponses: [PublishCommentResponse] = []
     private(set) var publishCommentCalls: [CommentDraft] = []
@@ -411,6 +412,9 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     func uploadImage(_ request: ImageUploadRequest) async throws -> UploadedMedia {
         uploadImageCalls.append(request)
+        if uploadImageDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: uploadImageDelayNanoseconds)
+        }
         guard !uploadImageResponses.isEmpty else {
             throw APIError.network("没有预设上传响应")
         }
@@ -670,6 +674,18 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     var deleteDynamicResponses: [DeleteDynamicResponse] = []
     private(set) var deleteDynamicCallCount = 0
+    private(set) var deleteDynamicCalls: [Int] = []
+
+    struct TopicTagCall: Equatable {
+        let query: String
+        let limit: Int
+    }
+
+    var dynamicTopicTagsResponses: [Result<[TopicTag], any Error>] = []
+    private(set) var dynamicTopicTagsCalls: [TopicTagCall] = []
+
+    var publishShortPostResponses: [Result<PublishedDynamic, any Error>] = []
+    private(set) var publishShortPostCalls: [DynamicPublishDraft] = []
 
     func publicUserHome(uid: Int, page: Int, pageSize: Int) async throws -> PublicUserPage {
         publicUserHomeCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
@@ -924,6 +940,7 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     func deleteDynamic(dynamicID: Int) async throws {
         deleteDynamicCallCount += 1
+        deleteDynamicCalls.append(dynamicID)
         guard !deleteDynamicResponses.isEmpty else {
             return
         }
@@ -933,6 +950,22 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case .failure(let error):
             throw error
         }
+    }
+
+    func dynamicTopicTags(query: String, limit: Int) async throws -> [TopicTag] {
+        dynamicTopicTagsCalls.append(TopicTagCall(query: query, limit: limit))
+        guard !dynamicTopicTagsResponses.isEmpty else {
+            return []
+        }
+        return try dynamicTopicTagsResponses.removeFirst().get()
+    }
+
+    func publishShortPost(_ draft: DynamicPublishDraft) async throws -> PublishedDynamic {
+        publishShortPostCalls.append(draft)
+        guard !publishShortPostResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try publishShortPostResponses.removeFirst().get()
     }
 
     func reportReasons() async throws -> ReportReasons {

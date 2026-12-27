@@ -1,10 +1,23 @@
 import SwiftUI
 
 struct DynamicFeedView: View {
+    private enum ActiveSheet: Identifiable, Equatable {
+        case login
+        case publish
+
+        var id: String {
+            switch self {
+            case .login: "login"
+            case .publish: "publish"
+            }
+        }
+    }
+
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @State private var viewModel = DynamicFeedViewModel()
     @State private var showsLoginSheet = false
+    @State private var showsPublishSheet = false
     @State private var hasAppeared = false
 
     var body: some View {
@@ -15,6 +28,23 @@ struct DynamicFeedView: View {
         .background(LKSColor.surface)
         .navigationTitle("动态")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if sessionManager.isAuthenticated {
+                        showsPublishSheet = true
+                    } else {
+                        showsLoginSheet = true
+                    }
+                } label: {
+                    Text("发布")
+                        .font(LKSFont.bodyMedium)
+                        .frame(minHeight: LKSSize.touchTarget)
+                }
+                .accessibilityLabel("发布动态")
+                .accessibilityIdentifier("dynamic-feed-publish")
+            }
+        }
         .overlay(alignment: .bottom) {
             feedFeedbackToast
         }
@@ -57,18 +87,72 @@ struct DynamicFeedView: View {
                 )
             }
         }
-        .sheet(isPresented: loginSheetBinding) {
-            LoginView()
+        .sheet(item: activeSheetBinding) { sheet in
+            switch sheet {
+            case .login:
+                LoginView()
+            case .publish:
+                PublishDynamicSheet(
+                    api: environment.api,
+                    cache: environment.communityCache,
+                    imageCache: environment.imageCache,
+                    onPublished: { published in
+                        Task {
+                            await viewModel.refreshAfterPublish(
+                                api: environment.api,
+                                cache: environment.communityCache,
+                                published: published
+                            )
+                        }
+                    },
+                    onUnauthorized: {
+                        await sessionManager.handleSessionExpired()
+                    }
+                )
+            }
+        }
+        .confirmationDialog(
+            "删除动态",
+            isPresented: Binding(
+                get: { viewModel.deleteRequest != nil },
+                set: { if !$0 { viewModel.dismissDeleteRequest() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                Task {
+                    await viewModel.confirmDelete(
+                        api: environment.api,
+                        cache: environment.communityCache,
+                        onUnauthorized: { await sessionManager.handleSessionExpired() }
+                    )
+                }
+            }
+            .accessibilityIdentifier("dynamic-delete-confirm")
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后该动态无法恢复。")
         }
     }
 
-    private var loginSheetBinding: Binding<Bool> {
+    private var activeSheet: ActiveSheet? {
+        if showsPublishSheet {
+            return .publish
+        }
+        if showsLoginSheet || viewModel.interactions.showsLoginSheet {
+            return .login
+        }
+        return nil
+    }
+
+    private var activeSheetBinding: Binding<ActiveSheet?> {
         Binding(
-            get: { showsLoginSheet || viewModel.interactions.showsLoginSheet },
-            set: { presented in
-                guard !presented else {
+            get: { activeSheet },
+            set: { newValue in
+                guard newValue == nil else {
                     return
                 }
+                showsPublishSheet = false
                 showsLoginSheet = false
                 viewModel.interactions.dismissLogin(isAuthenticated: sessionManager.isAuthenticated)
             }
@@ -259,7 +343,15 @@ struct DynamicFeedView: View {
                                     cache: environment.communityCache
                                 )
                             }
-                        }
+                        },
+                        onDelete: item.isOwned(by: sessionManager.session?.uid)
+                            ? {
+                                viewModel.requestDelete(
+                                    dynamicID: item.id,
+                                    viewerUID: sessionManager.session?.uid
+                                )
+                            }
+                            : nil
                     )
                     .onAppear {
                         if item.id == viewModel.items.last?.id {

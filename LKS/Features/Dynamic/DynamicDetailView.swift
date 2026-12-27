@@ -18,6 +18,7 @@ struct DynamicDetailView: View {
     let dynamicID: Int
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
+    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: DynamicDetailViewModel
     @State private var commentsViewModel: DynamicCommentsViewModel
     @State private var showsDetailLoginSheet = false
@@ -25,6 +26,7 @@ struct DynamicDetailView: View {
     @State private var detailReportTarget: ReportTarget?
     @State private var detailFeedback: String?
     @State private var authorRoute: AppRoute?
+    @State private var showsDeleteConfirm = false
 
     init(dynamicID: Int, focusCommentID: Int? = nil) {
         self.dynamicID = dynamicID
@@ -49,6 +51,29 @@ struct DynamicDetailView: View {
                 } else {
                     statusContent
                 }
+            }
+            .confirmationDialog(
+                "删除动态",
+                isPresented: $showsDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    Task {
+                        let deleted = await viewModel.delete(
+                            viewerUID: sessionManager.session?.uid,
+                            api: environment.api,
+                            cache: environment.communityCache,
+                            onUnauthorized: { await sessionManager.handleSessionExpired() }
+                        )
+                        if deleted {
+                            dismiss()
+                        }
+                    }
+                }
+                .accessibilityIdentifier("dynamic-detail-delete-confirm")
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("删除后该动态无法恢复。")
             }
             .onChange(of: commentsViewModel.highlightedCommentID) { _, commentID in
                 guard let commentID else {
@@ -78,6 +103,14 @@ struct DynamicDetailView: View {
             if viewModel.item != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if viewModel.item?.isOwned(by: sessionManager.session?.uid) == true {
+                            Button(role: .destructive) {
+                                showsDeleteConfirm = true
+                            } label: {
+                                Label("删除动态", systemImage: "trash")
+                            }
+                            .accessibilityIdentifier("dynamic-detail-delete")
+                        }
                         Button(role: .destructive) {
                             requestDynamicReport()
                         } label: {
@@ -391,7 +424,8 @@ struct DynamicDetailView: View {
     private var feedbackToast: some View {
         if let message = viewModel.interactions.feedbackMessage
             ?? commentsViewModel.feedbackMessage
-            ?? detailFeedback {
+            ?? detailFeedback
+            ?? viewModel.deleteError {
             Text(message)
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(.white)
@@ -408,6 +442,7 @@ struct DynamicDetailView: View {
                     viewModel.interactions.clearFeedback()
                     commentsViewModel.clearFeedback()
                     detailFeedback = nil
+                    viewModel.clearDeleteError()
                 }
         }
     }

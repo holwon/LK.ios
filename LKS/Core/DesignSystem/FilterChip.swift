@@ -31,6 +31,8 @@ struct FilterChip: View {
                     Capsule().stroke(isSelected ? LKSColor.primary : LKSColor.onSurfaceVariant, lineWidth: 1)
                 }
             }
+            .frame(minHeight: LKSSize.touchTarget)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel ?? title)
