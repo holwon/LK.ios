@@ -49,6 +49,7 @@ struct ReaderView: View {
                 progressStore: environment.progressStore,
                 bookmarkStore: environment.bookmarkStore,
                 chapterCache: environment.chapterCache,
+                libraryStore: environment.libraryStore,
                 isLoggedIn: environment.session != nil
             )
         }
@@ -219,6 +220,7 @@ struct ReaderView: View {
                     .frame(width: barControlSize, height: barControlSize)
             }
             .accessibilityLabel("关闭")
+            .accessibilityIdentifier("reader-close-button")
 
             VStack(alignment: .leading, spacing: 2) {
                 if !usesCompactReaderControls {

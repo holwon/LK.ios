@@ -18,3 +18,7 @@ ts	phase	decision	why	evidence	result
 2026-12-26T17:49:41Z	redesign	无障碍大字号下详情按钮改为纵向堆叠、网格降为 2 列；深色/浅色/AX 截图复核	此前 AX 大字号下按钮换行被裁切	.audit/screenshots/redesign/{,dark/,ax/}	reviewed
 2026-12-26T17:49:41Z	redesign	全量测试通过（111 单测 + 7 UI 测试）	设计改动不破坏既有功能与测试	/tmp/fuyue-redesign-final.log	TEST SUCCEEDED
 2026-12-26T18:41:02Z	bugfix	发现页/排行/搜索分页合并按 book_id 去重，修复接口跨页重复导致 SwiftUI ForEach 重复 ID 与网格错位	hot 频道第 1/2 页共享 5388、18847，直接追加会重复 ID	Fuyue/Features/Discover/BookListState.swift; FuyueTests/DiscoverViewModelTests.swift	tests green
+ts	phase	decision	why	evidence	result
+2026-12-27T04:45:00Z	bugfix	统一 AppRoute 值路由，修复排行榜/搜索/详情页跳转被压栈的问题	发现页先用 destination NavigationLink 推 RankView，RankView 又用 BookRoute 值路由，导致详情页压在 RankView 下方	FuyueUITests/NavigationFlowUITests.swift	passed
+2026-12-27T04:45:00Z	bugfix	阅读时写入本地阅读历史，游客用本地进度续读；书架每次进入刷新	历史页此前只靠登录同步写本地记录，游客阅读后历史为空	FuyueTests/ReaderViewModelTests.swift; FuyueTests/BookDetailViewModelTests.swift	passed
+2026-12-27T04:45:00Z	bugfix	兼容搜索接口 tags/author_name 返回数字	86 搜索结果第 2 条 tags 含整数 86，第 10 条 author_name 为整数	FuyueTests/SearchResilienceTests.swift	passed

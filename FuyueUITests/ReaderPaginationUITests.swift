@@ -52,8 +52,45 @@ final class ReaderPaginationUITests: XCTestCase {
     }
 
     @MainActor
+    func testReaderSettingsSheetOpensChangesFontAndCloses() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        _ = try openReader(app)
+
+        let settingsButton = app.buttons["reader-settings-button"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
+        settingsButton.tap()
+
+        let sheet = app.descendants(matching: .any)["reader-settings-sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+
+        let value = app.staticTexts["reader-font-size-value"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        let before = value.label
+        app.sliders["reader-font-size-slider"].adjust(toNormalizedSliderPosition: 0.9)
+        expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: value)
+        waitForExpectations(timeout: 5)
+
+        app.buttons["reader-settings-done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+
+        let contentsButton = app.buttons["reader-contents-button"]
+        XCTAssertTrue(contentsButton.waitForExistence(timeout: 5))
+        contentsButton.tap()
+
+        let contentsSheet = app.descendants(matching: .any)["reader-contents-sheet"]
+        XCTAssertTrue(contentsSheet.waitForExistence(timeout: 5))
+        app.buttons["reader-contents-done"].tap()
+        XCTAssertTrue(contentsSheet.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     private func openReader(_ app: XCUIApplication) throws -> XCUIElement {
-        let firstCard = app.scrollViews.buttons.firstMatch
+        let firstCard = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'discover-book-'"))
+            .firstMatch
         guard firstCard.waitForExistence(timeout: 20) else {
             throw XCTSkip("需要网络加载发现页书籍")
         }

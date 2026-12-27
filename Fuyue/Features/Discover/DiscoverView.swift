@@ -22,17 +22,13 @@ struct DiscoverView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    RankView()
-                } label: {
+                NavigationLink(value: AppRoute.rankList) {
                     Image(systemName: "trophy")
                 }
                 .accessibilityLabel("排行榜")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    SearchView(historyStore: environment.searchHistoryStore)
-                } label: {
+                NavigationLink(value: AppRoute.search) {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel("搜索")
@@ -70,7 +66,11 @@ struct DiscoverView: View {
 
     @ViewBuilder
     private var content: some View {
-        let state = viewModel.state
+        contentFor(viewModel.state)
+    }
+
+    @ViewBuilder
+    private func contentFor(_ state: BookListState) -> some View {
         if state.books.isEmpty {
             switch state.phase {
             case .idle, .loading:
@@ -103,7 +103,7 @@ struct DiscoverView: View {
             ScrollView {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: FuyueSpacing.gridRow) {
                     ForEach(state.books) { book in
-                        NavigationLink(value: BookRoute(bookID: book.id)) {
+                        NavigationLink(value: AppRoute.bookDetail(bookID: book.id)) {
                             BookCardView(book: book)
                         }
                         .buttonStyle(.plain)

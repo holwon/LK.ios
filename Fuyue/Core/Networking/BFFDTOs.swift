@@ -40,10 +40,19 @@ struct TagDTO: Decodable, Sendable {
     }
 
     init(from decoder: Decoder) throws {
-        if let container = try? decoder.singleValueContainer(),
-           let value = try? container.decode(String.self) {
-            name = value
-            return
+        if let container = try? decoder.singleValueContainer() {
+            if let value = try? container.decode(String.self) {
+                name = value
+                return
+            }
+            if let value = try? container.decode(Int.self) {
+                name = String(value)
+                return
+            }
+            if let value = try? container.decode(Double.self) {
+                name = value == value.rounded() ? String(Int(value)) : String(value)
+                return
+            }
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decodeIfPresent(String.self, forKey: .name)
@@ -99,7 +108,7 @@ struct BookStatsDTO: Decodable, Sendable {
 struct BookDTO: Decodable, Sendable {
     let bookId: Int?
     let title: String?
-    let authorName: String?
+    let authorName: FlexibleString?
     let illustratorName: String?
     let coverUrl: String?
     let bannerUrl: String?
@@ -396,7 +405,7 @@ enum BFFMappers {
         Book(
             id: dto.bookId ?? 0,
             title: dto.title ?? "",
-            authorName: dto.authorName ?? "",
+            authorName: dto.authorName?.value ?? "",
             illustratorName: dto.illustratorName,
             coverURL: url(dto.coverUrl),
             bannerURL: url(dto.bannerUrl),

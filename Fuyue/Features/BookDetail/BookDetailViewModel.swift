@@ -39,27 +39,38 @@ final class BookDetailViewModel {
 
     private let chapterPageSize = 50
     private var hasLoaded = false
+    private var localResumeChapterID: Int?
 
     init(bookID: Int) {
         self.bookID = bookID
     }
 
     var primaryActionTitle: String {
-        bootstrap?.lastChapterID == nil ? "开始阅读" : "继续阅读"
+        (bootstrap?.lastChapterID ?? localResumeChapterID) == nil ? "开始阅读" : "继续阅读"
     }
 
     func isExpanded(_ volumeID: Int) -> Bool {
         expandedVolumeIDs.contains(volumeID)
     }
 
-    func loadIfNeeded(api: any APIClient, libraryStore: LibraryStore) async {
+    func loadIfNeeded(
+        api: any APIClient,
+        libraryStore: LibraryStore,
+        progressStore: ProgressStore? = nil,
+        isGuest: Bool = false
+    ) async {
         guard !hasLoaded else {
             return
         }
-        await load(api: api, libraryStore: libraryStore)
+        await load(api: api, libraryStore: libraryStore, progressStore: progressStore, isGuest: isGuest)
     }
 
-    func load(api: any APIClient, libraryStore: LibraryStore) async {
+    func load(
+        api: any APIClient,
+        libraryStore: LibraryStore,
+        progressStore: ProgressStore? = nil,
+        isGuest: Bool = false
+    ) async {
         phase = .loading
         catalogErrorMessage = nil
         do {
@@ -67,6 +78,14 @@ final class BookDetailViewModel {
             let fetchedVolumes = try? await Self.fetchAllVolumes(api: api, bookID: bookID)
             let bootstrap = try? await api.readerBootstrap(bookID: bookID)
             let localShelf = (try? await libraryStore.shelf()) ?? []
+            if isGuest,
+               let progressStore,
+               let progress = try? await progressStore.progress(bookID: bookID),
+               progress.chapterID > 0 {
+                localResumeChapterID = progress.chapterID
+            } else {
+                localResumeChapterID = nil
+            }
 
             self.book = book
             self.bootstrap = bootstrap
@@ -86,8 +105,13 @@ final class BookDetailViewModel {
         }
     }
 
-    func retry(api: any APIClient, libraryStore: LibraryStore) async {
-        await load(api: api, libraryStore: libraryStore)
+    func retry(
+        api: any APIClient,
+        libraryStore: LibraryStore,
+        progressStore: ProgressStore? = nil,
+        isGuest: Bool = false
+    ) async {
+        await load(api: api, libraryStore: libraryStore, progressStore: progressStore, isGuest: isGuest)
     }
 
     func retryCatalog(api: any APIClient) async {
@@ -136,7 +160,11 @@ final class BookDetailViewModel {
         await loadChapterPage(volumeID: volumeID, page: section.nextChapterPage ?? 1, api: api)
     }
 
-    func startReading(api: any APIClient) async {
+    func startReading(
+        api: any APIClient,
+        progressStore: ProgressStore? = nil,
+        isGuest: Bool = false
+    ) async {
         guard !isPreparingReader else {
             return
         }
@@ -151,6 +179,12 @@ final class BookDetailViewModel {
         }
 
         var chapterID = bootstrap?.lastChapterID ?? bootstrap?.defaultChapterID ?? book?.defaultChapterID
+        if isGuest,
+           let progressStore,
+           let progress = try? await progressStore.progress(bookID: bookID),
+           progress.chapterID > 0 {
+            chapterID = progress.chapterID
+        }
         if chapterID == nil,
            let firstSection = sections.first,
            !firstSection.didLoadChapters,
@@ -163,14 +197,26 @@ final class BookDetailViewModel {
             actionErrorMessage = "暂无可阅读章节"
             return
         }
-        readerTarget = ReaderTarget(bookID: book.id, bookTitle: book.title, chapterID: chapterID)
+        readerTarget = ReaderTarget(
+            bookID: book.id,
+            bookTitle: book.title,
+            chapterID: chapterID,
+            authorName: book.authorName,
+            coverURL: book.coverURL
+        )
     }
 
     func openChapter(_ chapter: ChapterSummary) {
         guard let book else {
             return
         }
-        readerTarget = ReaderTarget(bookID: book.id, bookTitle: book.title, chapterID: chapter.id)
+        readerTarget = ReaderTarget(
+            bookID: book.id,
+            bookTitle: book.title,
+            chapterID: chapter.id,
+            authorName: book.authorName,
+            coverURL: book.coverURL
+        )
     }
 
     func clearReaderTarget() {

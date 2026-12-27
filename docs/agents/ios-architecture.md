@@ -418,9 +418,9 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 ## 导航
 
 - 三 Tab：发现 / 书架 / 我的。每个 Tab 独立 `NavigationStack`。
-- 搜索是发现页导航栏的全局入口，push `SearchView`。
-- 书籍详情路由：`BookRoute(bookID:)`，由根 `NavigationStack` 的 `.navigationDestination(for: BookRoute.self)` 处理。
-- 阅读器从详情页 `fullScreenCover` 打开，`ReaderTarget(bookID:chapterID:)`。
+- 所有页面跳转统一走值路由 `AppRoute`（`.bookDetail(bookID:)`、`.rankList`、`.search`），由根 `NavigationStack` 的 `.navigationDestination(for: AppRoute.self)` 处理；同一栈内不混用 destination-based `NavigationLink` 与值路由，否则值路由会压到目标页下方。
+- 搜索与排行榜是发现页导航栏入口，push `SearchView` / `RankView`。
+- 阅读器从详情页 `fullScreenCover` 打开，`ReaderTarget(bookID:bookTitle:chapterID:authorName:coverURL:)`。
 - 登录用 sheet。
 
 ## 测试 seam

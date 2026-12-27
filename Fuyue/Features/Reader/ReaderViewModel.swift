@@ -5,6 +5,22 @@ struct ReaderTarget: Identifiable, Hashable, Sendable {
     let bookID: Int
     let bookTitle: String
     let chapterID: Int?
+    let authorName: String
+    let coverURL: URL?
+
+    init(
+        bookID: Int,
+        bookTitle: String,
+        chapterID: Int?,
+        authorName: String = "",
+        coverURL: URL? = nil
+    ) {
+        self.bookID = bookID
+        self.bookTitle = bookTitle
+        self.chapterID = chapterID
+        self.authorName = authorName
+        self.coverURL = coverURL
+    }
 
     var id: String { "\(bookID)-\(chapterID ?? 0)" }
 }
@@ -28,6 +44,8 @@ final class ReaderViewModel {
 
     let bookID: Int
     let bookTitle: String
+    private let authorName: String
+    private let coverURL: URL?
     private let requestedChapterID: Int?
     private(set) var phase: Phase = .idle
     private(set) var detail: ChapterDetail?
@@ -44,11 +62,14 @@ final class ReaderViewModel {
     private var hasLoaded = false
     private var chapterCache: ChapterCache?
     private var bookmarkStore: BookmarkStore?
+    private var libraryStore: LibraryStore?
     private var volumeTitles: [Int: String] = [:]
 
     init(target: ReaderTarget) {
         bookID = target.bookID
         bookTitle = target.bookTitle
+        authorName = target.authorName
+        coverURL = target.coverURL
         requestedChapterID = target.chapterID
         currentChapterID = target.chapterID
     }
@@ -75,9 +96,11 @@ final class ReaderViewModel {
         progressStore: ProgressStore,
         bookmarkStore: BookmarkStore,
         chapterCache: ChapterCache,
+        libraryStore: LibraryStore? = nil,
         isLoggedIn: Bool
     ) async {
         configure(bookmarkStore: bookmarkStore, chapterCache: chapterCache)
+        self.libraryStore = libraryStore
         await loadBookmarks()
         await loadSettings(store: settingsStore, api: api, isLoggedIn: isLoggedIn)
         guard !hasLoaded else {
@@ -167,6 +190,7 @@ final class ReaderViewModel {
         }
         if let cached, !cached.isExpired {
             apply(cached: cached, restore: restore)
+            await recordHistory(progressPercent: restoreEntry?.progressPercent ?? 0)
             return
         }
 
@@ -187,6 +211,7 @@ final class ReaderViewModel {
             restoreEntry = restore ?? Self.makeRestoreEntry(document: loaded, progress: pendingRestore)
             hasLoaded = true
             phase = .loaded
+            await recordHistory(progressPercent: restoreEntry?.progressPercent ?? 0)
             if let chapterCache {
                 try? await chapterCache.store(bookID: bookID, detail: detail, document: loaded)
             }
@@ -195,6 +220,7 @@ final class ReaderViewModel {
         } catch {
             if let cached {
                 apply(cached: cached, restore: restore)
+                await recordHistory(progressPercent: restoreEntry?.progressPercent ?? 0)
                 return
             }
             if let apiError = error as? APIError {
@@ -333,6 +359,26 @@ final class ReaderViewModel {
             }
             try? await api.saveHistory(progress)
         }
+        await recordHistory(progressPercent: progress.progressPercent)
+    }
+
+    private func recordHistory(progressPercent: Double) async {
+        guard let libraryStore, let document else {
+            return
+        }
+        let clamped = progressPercent.isFinite ? min(max(progressPercent, 0), 100) : 0
+        let existing = (try? await libraryStore.history())?.first { $0.bookID == bookID }
+        let record = HistoryRecord(
+            bookID: bookID,
+            title: bookTitle.isEmpty ? (existing?.title ?? "未命名书籍") : bookTitle,
+            authorName: authorName.isEmpty ? (existing?.authorName ?? "未知作者") : authorName,
+            coverURL: coverURL ?? existing?.coverURL,
+            chapterID: document.id,
+            chapterTitle: detail?.title ?? document.title,
+            lastReadAt: .now,
+            progressPercent: clamped / 100
+        )
+        try? await libraryStore.upsertHistory(record)
     }
 
     func anchorOffset(forBlockIndex index: Int) -> Int? {

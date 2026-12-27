@@ -50,9 +50,9 @@ final class AppEnvironment {
         return make(sessionStore: sessionStore, scope: scope)
     }
 
-    static func preview() -> AppEnvironment {
+    static func uiTesting() -> AppEnvironment {
         let sessionStore = SessionStore(keychain: PreviewKeychainStore())
-        return make(sessionStore: sessionStore, scope: "guest")
+        return make(sessionStore: sessionStore, scope: "ui-testing-\(UUID().uuidString)")
     }
 
     private static func make(sessionStore: SessionStore, scope: String) -> AppEnvironment {

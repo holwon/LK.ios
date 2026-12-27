@@ -108,6 +108,61 @@ final class ReaderViewModelTests: XCTestCase {
         XCTAssertEqual(third.text, "第二段")
     }
 
+    func testPrepareRecordsLocalHistoryAndProgressUpdatesIt() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let api = FakeAPIClient()
+        api.chapterDetailResponses = [.success(detail(id: 33))]
+        api.chapterParagraphsResponses = [.success(document(id: 33, blocks: [paragraph("正文")]))]
+
+        let libraryStore = LibraryStore(directory: directory.appendingPathComponent("library", isDirectory: true))
+        let settingsStore = ReaderSettingsStore(directory: directory.appendingPathComponent("settings", isDirectory: true))
+        let progressStore = ProgressStore(directory: directory.appendingPathComponent("progress", isDirectory: true))
+        let bookmarkStore = BookmarkStore(directory: directory.appendingPathComponent("bookmarks", isDirectory: true))
+        let chapterCache = ChapterCache(directory: directory.appendingPathComponent("cache", isDirectory: true))
+
+        let target = ReaderTarget(
+            bookID: 1,
+            bookTitle: "测试书",
+            chapterID: 33,
+            authorName: "测试作者",
+            coverURL: URL(string: "https://example.test/cover.jpg")
+        )
+        let viewModel = ReaderViewModel(target: target)
+        await viewModel.prepare(
+            api: api,
+            settingsStore: settingsStore,
+            progressStore: progressStore,
+            bookmarkStore: bookmarkStore,
+            chapterCache: chapterCache,
+            libraryStore: libraryStore,
+            isLoggedIn: false
+        )
+
+        XCTAssertEqual(viewModel.phase, .loaded)
+        let initialHistory = try await libraryStore.history()
+        let initial = try XCTUnwrap(initialHistory.first { $0.bookID == 1 })
+        XCTAssertEqual(initial.title, "测试书")
+        XCTAssertEqual(initial.authorName, "测试作者")
+        XCTAssertEqual(initial.chapterID, 33)
+        XCTAssertEqual(initial.chapterTitle, "第33章")
+
+        await viewModel.saveProgress(
+            anchorOffset: nil,
+            progressPercent: 45,
+            store: progressStore,
+            api: api,
+            isLoggedIn: false
+        )
+        await progressStore.flush()
+
+        let updatedHistory = try await libraryStore.history()
+        let updated = try XCTUnwrap(updatedHistory.first { $0.bookID == 1 })
+        XCTAssertEqual(updated.progressPercent, 0.45, accuracy: 0.0001)
+    }
+
     func testNextAndPreviousUseChapterNavigation() async {
         let api = FakeAPIClient()
         api.chapterDetailResponses = [

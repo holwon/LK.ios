@@ -151,6 +151,43 @@ final class BookDetailViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.readerTarget?.chapterID, 11)
     }
 
+    func testGuestStartReadingResumesLocalProgressChapter() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let progressStore = ProgressStore(directory: directory.appendingPathComponent("progress", isDirectory: true))
+        try await progressStore.save(ReadingProgress(
+            bookID: 1,
+            chapterID: 77,
+            volumeID: 1,
+            coordinateVersion: "reading-text-v1",
+            bodyVersion: 1,
+            textSha256: "",
+            absoluteTextOffset: 0,
+            progressPercent: 12,
+            anchorAvailable: false,
+            updatedAt: .now
+        ))
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book(defaultChapterID: 11))]
+        api.bookVolumesResponses = [.success(VolumePage(volumes: [], hasNext: false))]
+        api.readerBootstrapResponses = [
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: nil)),
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: nil))
+        ]
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        await viewModel.load(api: api, libraryStore: store, progressStore: progressStore, isGuest: true)
+
+        XCTAssertEqual(viewModel.primaryActionTitle, "继续阅读")
+
+        await viewModel.startReading(api: api, progressStore: progressStore, isGuest: true)
+
+        XCTAssertEqual(viewModel.readerTarget?.chapterID, 77)
+        XCTAssertEqual(viewModel.readerTarget?.authorName, "作者")
+        XCTAssertEqual(viewModel.readerTarget?.coverURL, URL(string: "https://example.test/cover.jpg"))
+    }
+
     func testGuestShelfActionWritesLocalStoreWithoutAPICall() async throws {
         let (store, directory) = try makeLibraryStore()
         defer { try? FileManager.default.removeItem(at: directory) }

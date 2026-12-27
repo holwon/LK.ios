@@ -58,8 +58,125 @@ final class BookDetailUITests: XCTestCase {
     }
 
     @MainActor
+    func testChapterRowOpensReader() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        let result = try openRankBook(app, identifier: "rank-book-1338")
+
+        let volume = app.buttons["volume-row-0"]
+        guard volume.waitForExistence(timeout: 15) else {
+            throw XCTSkip("该书没有可展开的分卷")
+        }
+        volume.tap()
+
+        let chapter = app.buttons["chapter-row-0-0"]
+        guard chapter.waitForExistence(timeout: 15) else {
+            throw XCTSkip("该卷没有可打开章节")
+        }
+        chapter.tap()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["reader-pager"].waitForExistence(timeout: 20),
+            "点击章节应打开阅读器"
+        )
+    }
+
+    @MainActor
+    func testGuestResumesLastChapterAfterClosingReader() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing"]
+        app.launch()
+
+        let rankButton = app.buttons["排行榜"]
+        XCTAssertTrue(rankButton.waitForExistence(timeout: 10))
+        rankButton.tap()
+
+        let row = app.descendants(matching: .any)["rank-book-1338"]
+        guard row.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载排行榜")
+        }
+        row.tap()
+
+        let detail = app.descendants(matching: .any)["book-detail-screen"]
+        guard detail.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载书籍详情")
+        }
+
+        let start = app.buttons["book-detail-start-reading"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+
+        let pager = app.descendants(matching: .any)["reader-pager"]
+        guard pager.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载章节")
+        }
+
+        let title = app.staticTexts["reader-chapter-title"]
+        let loaded = NSPredicate(format: "label != %@ AND label != %@", "加载中…", "")
+        expectation(for: loaded, evaluatedWith: title)
+        waitForExpectations(timeout: 20)
+
+        let next = app.buttons["reader-next-button"]
+        guard next.exists, next.isEnabled else {
+            throw XCTSkip("当前章节没有下一章")
+        }
+        let firstTitle = title.label
+        next.tap()
+
+        let changed = NSPredicate(format: "label != %@", firstTitle)
+        expectation(for: changed, evaluatedWith: title)
+        waitForExpectations(timeout: 20)
+        let advancedTitle = title.label
+        Thread.sleep(forTimeInterval: 1.0)
+
+        let close = app.buttons["reader-close-button"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 10))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 20))
+
+        let resume = app.buttons["book-detail-start-reading"]
+        expectation(for: NSPredicate(format: "label == %@", "继续阅读"), evaluatedWith: resume)
+        waitForExpectations(timeout: 10)
+        resume.tap()
+
+        guard pager.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载章节")
+        }
+        expectation(for: NSPredicate(format: "label == %@", advancedTitle), evaluatedWith: title)
+        waitForExpectations(timeout: 20)
+    }
+
+    @MainActor
+    private func openRankBook(_ app: XCUIApplication, identifier: String) throws -> XCUIElement {
+        let rankButton = app.buttons["排行榜"]
+        XCTAssertTrue(rankButton.waitForExistence(timeout: 10))
+        rankButton.tap()
+
+        let row = app.descendants(matching: .any)[identifier]
+        guard row.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载排行榜")
+        }
+        row.tap()
+
+        let detail = app.descendants(matching: .any)["book-detail-screen"]
+        guard detail.waitForExistence(timeout: 20) else {
+            throw XCTSkip("需要网络加载书籍详情")
+        }
+        return detail
+    }
+
+    @MainActor
     private func openFirstBookDetail(_ app: XCUIApplication) throws -> XCUIElement {
-        let firstCard = app.scrollViews.buttons.firstMatch
+        let firstCard = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'discover-book-'"))
+            .firstMatch
         guard firstCard.waitForExistence(timeout: 20) else {
             throw XCTSkip("需要网络加载发现页书籍")
         }

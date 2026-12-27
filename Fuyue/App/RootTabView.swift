@@ -1,33 +1,44 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @Environment(AppEnvironment.self) private var environment
+
     var body: some View {
         TabView {
             Tab("发现", systemImage: "sparkles") {
                 NavigationStack {
                     DiscoverView()
-                        .navigationDestination(for: BookRoute.self) { route in
-                            BookDetailView(bookID: route.bookID)
-                        }
+                        .appRoutes(environment: environment)
                 }
             }
 
             Tab("书架", systemImage: "books.vertical") {
                 NavigationStack {
                     LibraryView()
-                        .navigationDestination(for: BookRoute.self) { route in
-                            BookDetailView(bookID: route.bookID)
-                        }
+                        .appRoutes(environment: environment)
                 }
             }
 
             Tab("我的", systemImage: "person.crop.circle") {
                 NavigationStack {
                     AccountView()
-                        .navigationDestination(for: BookRoute.self) { route in
-                            BookDetailView(bookID: route.bookID)
-                        }
+                        .appRoutes(environment: environment)
                 }
+            }
+        }
+    }
+}
+
+private extension View {
+    func appRoutes(environment: AppEnvironment) -> some View {
+        navigationDestination(for: AppRoute.self) { route in
+            switch route {
+            case .bookDetail(let bookID):
+                BookDetailView(bookID: bookID)
+            case .rankList:
+                RankView()
+            case .search:
+                SearchView(historyStore: environment.searchHistoryStore)
             }
         }
     }

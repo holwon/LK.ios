@@ -180,10 +180,11 @@ struct SearchView: View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: FuyueSpacing.gridRow) {
                 ForEach(viewModel.books) { book in
-                    NavigationLink(value: BookRoute(bookID: book.id)) {
+                    NavigationLink(value: AppRoute.bookDetail(bookID: book.id)) {
                         BookCardView(book: book)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("search-book-\(book.id)")
                     .onAppear {
                         if book.id == viewModel.books.last?.id {
                             Task {

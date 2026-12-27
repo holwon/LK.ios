@@ -69,10 +69,11 @@ struct RankView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(state.books.enumerated()), id: \.element.id) { index, book in
-                        NavigationLink(value: BookRoute(bookID: book.id)) {
+                        NavigationLink(value: AppRoute.bookDetail(bookID: book.id)) {
                             rankRow(index: index, book: book)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("rank-book-\(book.id)")
                         .onAppear {
                             if book.id == state.books.last?.id {
                                 Task {
@@ -87,6 +88,7 @@ struct RankView: View {
                             .padding(.leading, FuyueSpacing.screenMargin)
                     }
                 }
+                .padding(.bottom, 96)
 
                 if let message = state.errorMessage {
                     VStack(spacing: FuyueSpacing.sm) {

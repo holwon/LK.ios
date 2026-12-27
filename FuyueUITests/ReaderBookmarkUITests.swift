@@ -54,7 +54,9 @@ final class ReaderBookmarkUITests: XCTestCase {
 
     @MainActor
     private func openReader(_ app: XCUIApplication) throws -> XCUIElement {
-        let firstCard = app.scrollViews.buttons.firstMatch
+        let firstCard = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'discover-book-'"))
+            .firstMatch
         guard firstCard.waitForExistence(timeout: 20) else {
             throw XCTSkip("需要网络加载发现页书籍")
         }

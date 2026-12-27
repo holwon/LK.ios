@@ -8,7 +8,7 @@ struct FuyueApp: App {
 
     init() {
         let environment = ProcessInfo.processInfo.arguments.contains("-ui-testing")
-            ? AppEnvironment.preview()
+            ? AppEnvironment.uiTesting()
             : AppEnvironment.live()
         _environment = State(initialValue: environment)
         _sessionManager = State(initialValue: SessionManager(

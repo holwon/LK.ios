@@ -19,7 +19,12 @@ struct BookDetailView: View {
             case .failed(let message):
                 ErrorStateView(message: message) {
                     Task {
-                        await viewModel.retry(api: environment.api, libraryStore: environment.libraryStore)
+                        await viewModel.retry(
+                            api: environment.api,
+                            libraryStore: environment.libraryStore,
+                            progressStore: environment.progressStore,
+                            isGuest: environment.isGuest
+                        )
                     }
                 }
             case .loaded:
@@ -30,7 +35,12 @@ struct BookDetailView: View {
         .navigationTitle("书籍详情")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await viewModel.loadIfNeeded(api: environment.api, libraryStore: environment.libraryStore)
+            await viewModel.loadIfNeeded(
+                api: environment.api,
+                libraryStore: environment.libraryStore,
+                progressStore: environment.progressStore,
+                isGuest: environment.isGuest
+            )
         }
         .fullScreenCover(item: $viewModel.readerTarget, onDismiss: { viewModel.clearReaderTarget() }) { target in
             ReaderView(target: target)
@@ -142,7 +152,11 @@ struct BookDetailView: View {
         return layout {
             Button {
                 Task {
-                    await viewModel.startReading(api: environment.api)
+                    await viewModel.startReading(
+                        api: environment.api,
+                        progressStore: environment.progressStore,
+                        isGuest: environment.isGuest
+                    )
                 }
             } label: {
                 Group {
@@ -196,7 +210,7 @@ struct BookDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: FuyueSpacing.md) {
                         ForEach(versions) { version in
-                            NavigationLink(value: BookRoute(bookID: version.id)) {
+                            NavigationLink(value: AppRoute.bookDetail(bookID: version.id)) {
                                 VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                                     BookCoverView(url: version.coverURL)
                                         .frame(width: 88)

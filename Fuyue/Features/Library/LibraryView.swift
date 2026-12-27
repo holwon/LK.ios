@@ -161,10 +161,11 @@ struct LibraryView: View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: FuyueSpacing.gridRow) {
                 ForEach(viewModel.filteredShelf) { record in
-                    NavigationLink(value: BookRoute(bookID: record.bookID)) {
+                    NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         ShelfGridCell(record: record)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("library-book-\(record.bookID)")
                     .contextMenu {
                         Button("移出书架", role: .destructive) {
                             Task {
@@ -183,10 +184,14 @@ struct LibraryView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(viewModel.filteredShelf) { record in
-                    NavigationLink(value: BookRoute(bookID: record.bookID)) {
+                    NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         ShelfRow(record: record)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("library-book-\(record.bookID)")
+                    .padding(.horizontal, FuyueSpacing.screenMargin)
+                    .padding(.vertical, FuyueSpacing.md)
+                    .contentShape(Rectangle())
                     .contextMenu {
                         Button("移出书架", role: .destructive) {
                             Task {
@@ -194,13 +199,6 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, FuyueSpacing.screenMargin)
-                    .padding(.vertical, FuyueSpacing.md)
-
-                    Rectangle()
-                        .fill(FuyueColor.outlineVariant)
-                        .frame(height: 0.5)
-                        .padding(.leading, FuyueSpacing.screenMargin + FuyueSize.listCoverWidth + FuyueSpacing.md)
                 }
             }
             .padding(.bottom, 96)
@@ -211,10 +209,14 @@ struct LibraryView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(viewModel.sortedHistory) { record in
-                    NavigationLink(value: BookRoute(bookID: record.bookID)) {
+                    NavigationLink(value: AppRoute.bookDetail(bookID: record.bookID)) {
                         HistoryRow(record: record)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("library-history-\(record.bookID)")
+                    .padding(.horizontal, FuyueSpacing.screenMargin)
+                    .padding(.vertical, FuyueSpacing.md)
+                    .contentShape(Rectangle())
                     .contextMenu {
                         Button("删除历史", role: .destructive) {
                             Task {
@@ -222,8 +224,6 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, FuyueSpacing.screenMargin)
-                    .padding(.vertical, FuyueSpacing.md)
 
                     Rectangle()
                         .fill(FuyueColor.outlineVariant)
