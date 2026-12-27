@@ -154,6 +154,27 @@ final class BookDetailUITests: XCTestCase {
     }
 
     @MainActor
+    func testTapCoverOpensFullScreenPreviewAndCloses() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let detail = try openFirstBookDetail(app)
+        let cover = app.buttons["book-detail-cover"]
+        guard cover.waitForExistence(timeout: 15), cover.isEnabled else {
+            throw XCTSkip("该书没有可预览封面")
+        }
+        cover.tap()
+
+        let viewerImage = app.descendants(matching: .any)["cover-viewer-image"]
+        XCTAssertTrue(viewerImage.waitForExistence(timeout: 15), "点击封面应打开大图预览")
+
+        let close = app.buttons["cover-viewer-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "关闭封面预览后应回到详情页")
+    }
+
+    @MainActor
     private func openRankBook(_ app: XCUIApplication, identifier: String) throws -> XCUIElement {
         let rankButton = app.buttons["排行榜"]
         XCTAssertTrue(rankButton.waitForExistence(timeout: 10))

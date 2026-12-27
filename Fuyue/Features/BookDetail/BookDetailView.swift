@@ -4,6 +4,7 @@ struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BookDetailViewModel
+    @State private var isCoverViewerPresented = false
 
     init(bookID: Int) {
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
@@ -47,6 +48,10 @@ struct BookDetailView: View {
             ReaderView(target: target)
                 .environment(environment)
         }
+        .fullScreenCover(isPresented: $isCoverViewerPresented) {
+            CoverViewerView(url: viewModel.book?.coverURL, title: displayTitle)
+                .environment(environment)
+        }
         .alert("提示", isPresented: Binding(
             get: { viewModel.actionErrorMessage != nil },
             set: { if !$0 { viewModel.actionErrorMessage = nil } }
@@ -77,9 +82,18 @@ struct BookDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: FuyueSpacing.md) {
             HStack(alignment: .top, spacing: FuyueSpacing.lg) {
-                BookCoverView(url: viewModel.book?.coverURL)
-                    .frame(width: FuyueSize.detailCoverWidth)
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                Button {
+                    isCoverViewerPresented = true
+                } label: {
+                    BookCoverView(url: viewModel.book?.coverURL)
+                        .frame(width: FuyueSize.detailCoverWidth)
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.book?.coverURL == nil)
+                .accessibilityLabel("书籍封面")
+                .accessibilityHint("轻点查看封面大图")
+                .accessibilityIdentifier("book-detail-cover")
 
                 VStack(alignment: .leading, spacing: FuyueSpacing.xs) {
                     Text(displayTitle)
