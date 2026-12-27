@@ -25,6 +25,42 @@ struct ReaderTarget: Identifiable, Hashable, Sendable {
     var id: String { "\(bookID)-\(chapterID ?? 0)" }
 }
 
+struct ReaderDeepLinkState: Equatable, Sendable {
+    let volumeCommentsVolumeID: Int?
+    let paragraphNo: Int?
+    private(set) var openedVolumeComments = false
+    private(set) var openedParagraphComment = false
+
+    init(volumeCommentsVolumeID: Int? = nil, paragraphNo: Int? = nil) {
+        self.volumeCommentsVolumeID = volumeCommentsVolumeID.flatMap { $0 > 0 ? $0 : nil }
+        self.paragraphNo = paragraphNo.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    var hasPendingVolumeComments: Bool {
+        volumeCommentsVolumeID != nil && !openedVolumeComments
+    }
+
+    var hasPendingParagraphComment: Bool {
+        paragraphNo != nil && !openedParagraphComment
+    }
+
+    mutating func consumeVolumeComments() -> Int? {
+        guard !openedVolumeComments, let volumeCommentsVolumeID else {
+            return nil
+        }
+        openedVolumeComments = true
+        return volumeCommentsVolumeID
+    }
+
+    mutating func consumeParagraphNo() -> Int? {
+        guard !openedParagraphComment, let paragraphNo else {
+            return nil
+        }
+        openedParagraphComment = true
+        return paragraphNo
+    }
+}
+
 struct ReaderRestoreEntry: Equatable, Sendable {
     let chapterID: Int
     let anchorOffset: Int?

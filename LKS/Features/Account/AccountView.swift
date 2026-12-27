@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AccountView: View {
+    @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @State private var model = AccountViewModel()
     @State private var showsLogin = false
@@ -11,6 +12,7 @@ struct AccountView: View {
             switch model.state {
             case .guest:
                 guestSection
+                guestMessageSection
             case .restoring:
                 Section {
                     HStack {
@@ -22,6 +24,7 @@ struct AccountView: View {
                 }
             case .authenticated(let profile):
                 profileSection(profile)
+                messageSection
                 Section {
                     NavigationLink(value: AppRoute.userProfile(uid: profile.uid)) {
                         Text("我的主页")
@@ -75,9 +78,65 @@ struct AccountView: View {
         } message: {
             Text("退出后将清除本机登录状态与私有缓存。")
         }
+        .onAppear {
+            Task {
+                await refreshMessageUnread()
+            }
+        }
         .onChange(of: sessionManager.state, initial: true) { _, state in
             model.apply(state)
+            Task {
+                await refreshMessageUnread()
+            }
         }
+    }
+
+    private var messageSection: some View {
+        Section {
+            NavigationLink(value: AppRoute.messageCenter) {
+                HStack(spacing: LKSSpacing.sm) {
+                    Label("消息", systemImage: "bell.badge")
+                    Spacer()
+                    if environment.messageStore.totalUnread > 0 {
+                        Text("\(environment.messageStore.totalUnread)")
+                            .font(LKSFont.badge)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(LKSColor.error, in: Capsule())
+                            .accessibilityIdentifier("account.messagesUnread")
+                    }
+                }
+            }
+            .accessibilityIdentifier("account.messages")
+        }
+    }
+
+    private var guestMessageSection: some View {
+        Section {
+            Button {
+                showsLogin = true
+            } label: {
+                HStack(spacing: LKSSpacing.sm) {
+                    Label("消息", systemImage: "bell.badge")
+                        .foregroundStyle(LKSColor.onSurface)
+                    Spacer()
+                    Text("登录后查看")
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                }
+                .frame(minHeight: LKSSize.touchTarget)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("account.messagesLoginPrompt")
+        }
+    }
+
+    private func refreshMessageUnread() async {
+        await environment.messageStore.refresh(
+            api: environment.api,
+            isLoggedIn: sessionManager.isAuthenticated
+        )
     }
 
     private var guestSection: some View {

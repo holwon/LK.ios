@@ -602,6 +602,21 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         let follow: Bool
     }
 
+    struct MessageListCall: Equatable {
+        let category: MessageCategory
+        let page: Int
+        let pageSize: Int
+    }
+
+    var messageSummaryResponses: [Result<MessageSummary, any Error>] = []
+    private(set) var messageSummaryCallCount = 0
+
+    var messageListResponses: [Result<MessagePage, any Error>] = []
+    private(set) var messageListCalls: [MessageListCall] = []
+
+    var markMessagesReadResponses: [Result<Void, any Error>] = []
+    private(set) var markMessagesReadCalls: [MessageReadScope] = []
+
     var publicUserHomeResponses: [PublicUserHomeResponse] = []
     private(set) var publicUserHomeCalls: [UserPageCall] = []
 
@@ -799,6 +814,30 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case .failure(let error):
             throw error
         }
+    }
+
+    func messageUnreadSummary() async throws -> MessageSummary {
+        messageSummaryCallCount += 1
+        guard !messageSummaryResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try messageSummaryResponses.removeFirst().get()
+    }
+
+    func messageList(category: MessageCategory, page: Int, pageSize: Int) async throws -> MessagePage {
+        messageListCalls.append(MessageListCall(category: category, page: page, pageSize: pageSize))
+        guard !messageListResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        return try messageListResponses.removeFirst().get()
+    }
+
+    func markMessagesRead(scope: MessageReadScope) async throws {
+        markMessagesReadCalls.append(scope)
+        guard !markMessagesReadResponses.isEmpty else {
+            return
+        }
+        try markMessagesReadResponses.removeFirst().get()
     }
 
     func dynamicComments(_ query: DynamicCommentQuery) async throws -> DynamicCommentPage {

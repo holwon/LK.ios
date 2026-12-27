@@ -15,7 +15,8 @@ struct LKSApp: App {
             api: environment.api,
             sessionStore: environment.sessionStore,
             libraryStore: environment.libraryStore,
-            communityCache: environment.communityCache
+            communityCache: environment.communityCache,
+            messageCache: environment.messageStore.cache
         ))
     }
 

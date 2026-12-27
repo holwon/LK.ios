@@ -12,9 +12,9 @@ struct BookDetailView: View {
     @State private var coverImage: UIImage?
     @Namespace private var coverNamespace
 
-    init(bookID: Int) {
+    init(bookID: Int, focusCommentID: Int? = nil) {
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
-        _commentsViewModel = State(initialValue: BookCommentsViewModel(bookID: bookID))
+        _commentsViewModel = State(initialValue: BookCommentsViewModel(bookID: bookID, focusCommentID: focusCommentID))
         _ratingViewModel = State(initialValue: RatingViewModel(bookID: bookID))
     }
 
@@ -91,32 +91,52 @@ struct BookDetailView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: LKSSpacing.xl) {
-                header
-                actionButtons
-                summarySection
-                alternateVersionsSection
-                catalogSection
-                ratingSection
-                commentsSection
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: LKSSpacing.xl) {
+                    header
+                    actionButtons
+                    summarySection
+                    alternateVersionsSection
+                    catalogSection
+                    ratingSection
+                    commentsSection
+                }
+                .padding(.horizontal, LKSSpacing.screenMargin)
+                .padding(.top, LKSSpacing.lg)
+                .padding(.bottom, 96)
             }
-            .padding(.horizontal, LKSSpacing.screenMargin)
-            .padding(.top, LKSSpacing.lg)
-            .padding(.bottom, 96)
+            .refreshable {
+                await commentsViewModel.refresh(
+                    api: environment.api,
+                    cache: environment.communityCache
+                )
+                await ratingViewModel.refresh(
+                    api: environment.api,
+                    cache: environment.communityCache
+                )
+            }
+            .onChange(of: commentsViewModel.scrollTargetCommentID) { _, commentID in
+                scrollToComment(commentID, proxy: proxy)
+            }
+            .overlay(alignment: .bottom) {
+                feedbackToast
+            }
         }
-        .refreshable {
-            await commentsViewModel.refresh(
-                api: environment.api,
-                cache: environment.communityCache
-            )
-            await ratingViewModel.refresh(
-                api: environment.api,
-                cache: environment.communityCache
-            )
+    }
+
+    private func scrollToComment(_ commentID: Int?, proxy: ScrollViewProxy) {
+        guard let commentID else {
+            return
         }
-        .overlay(alignment: .bottom) {
-            feedbackToast
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else {
+                return
+            }
+            withAnimation {
+                proxy.scrollTo("comment-\(commentID)", anchor: .top)
+            }
         }
     }
 

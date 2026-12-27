@@ -45,6 +45,8 @@ final class BookCommentsViewModel: CommentRowViewModel {
     let bookID: Int
     let scope: CommentScope
     let pageSize: Int
+    let focusCommentID: Int?
+    private(set) var scrollTargetCommentID: Int?
     private(set) var phase: Phase = .idle
     private(set) var sort: CommentSort = .hot
     private(set) var items: [Comment] = []
@@ -74,10 +76,16 @@ final class BookCommentsViewModel: CommentRowViewModel {
     private var hasLoaded = false
     private var generation = 0
 
-    init(bookID: Int, scope: CommentScope = .book, pageSize: Int = 20) {
+    init(
+        bookID: Int,
+        scope: CommentScope = .book,
+        pageSize: Int = 20,
+        focusCommentID: Int? = nil
+    ) {
         self.bookID = bookID
         self.scope = scope
         self.pageSize = pageSize
+        self.focusCommentID = focusCommentID.flatMap { $0 > 0 ? $0 : nil }
     }
 
     var isEmpty: Bool {
@@ -653,7 +661,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         await loadEmojiCatalog(api: api, cache: cache)
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, page: 1, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: 1, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: forceRefresh
@@ -692,7 +700,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         await loadEmojiCatalog(api: api, cache: cache)
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, page: 1, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: 1, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: true
@@ -743,7 +751,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         let current = generation
         do {
             let page = try await fetchPage(
-                CommentQuery(scope: scope, bookID: bookID, page: nextPage, pageSize: pageSize, sort: sort),
+                CommentQuery(scope: scope, bookID: bookID, commentID: focusCommentID ?? 0, page: nextPage, pageSize: pageSize, sort: sort),
                 api: api,
                 cache: cache,
                 forceRefresh: false
@@ -860,7 +868,23 @@ final class BookCommentsViewModel: CommentRowViewModel {
     }
 
     private func applyFirstPage(_ page: CommentPage) {
-        items = page.items
+        var firstItems = page.items
+        if let focusCommentID, let root = page.rootComment,
+           !firstItems.contains(where: { $0.id == root.id }) {
+            firstItems.insert(root, at: 0)
+        }
+        items = firstItems
+        if let focusCommentID {
+            if items.contains(where: { $0.id == focusCommentID }) {
+                scrollTargetCommentID = focusCommentID
+            } else if let root = page.rootComment, items.contains(where: { $0.id == root.id }) {
+                scrollTargetCommentID = root.id
+            } else {
+                scrollTargetCommentID = focusCommentID
+            }
+        } else {
+            scrollTargetCommentID = nil
+        }
         currentPage = page.page
         hasMore = page.hasMore
         total = page.total

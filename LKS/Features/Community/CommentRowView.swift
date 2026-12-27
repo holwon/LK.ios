@@ -70,6 +70,7 @@ struct CommentRowView: View {
             }
         }
         .padding(.vertical, LKSSpacing.md)
+        .id("comment-\(comment.id)")
     }
 
     private var avatar: some View {

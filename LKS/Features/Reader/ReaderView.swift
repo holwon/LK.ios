@@ -29,11 +29,22 @@ struct ReaderView: View {
     @State private var toastMessage: String?
     @State private var isPageZoomed = false
     @State private var paragraphCommentTarget: ParagraphCommentTarget?
+    @State private var deepLinkState: ReaderDeepLinkState
 
-    init(target: ReaderTarget) {
+    init(
+        target: ReaderTarget,
+        initialVolumeCommentsVolumeID: Int? = nil,
+        initialParagraphNo: Int? = nil
+    ) {
         self.target = target
         _viewModel = State(initialValue: ReaderViewModel(target: target))
         _volumeComments = State(initialValue: VolumeCommentsCoordinator(bookID: target.bookID))
+        _deepLinkState = State(
+            initialValue: ReaderDeepLinkState(
+                volumeCommentsVolumeID: initialVolumeCommentsVolumeID,
+                paragraphNo: initialParagraphNo
+            )
+        )
     }
 
     var body: some View {
@@ -60,9 +71,11 @@ struct ReaderView: View {
                 libraryStore: environment.libraryStore,
                 isLoggedIn: environment.session != nil
             )
+            applyDeepLinkIfNeeded()
         }
         .onChange(of: viewModel.document) { _, _ in
             rebuildPagination()
+            applyDeepLinkIfNeeded()
         }
         .onChange(of: displayMode) { _, _ in
             isPageZoomed = false
@@ -692,6 +705,21 @@ struct ReaderView: View {
             case .previous:
                 await viewModel.goToPrevious(api: environment.api)
             }
+        }
+    }
+
+    private func applyDeepLinkIfNeeded() {
+        if let volumeID = deepLinkState.consumeVolumeComments() {
+            volumeComments.selectVolume(volumeID)
+            isVolumeCommentsPresented = true
+        }
+        guard viewModel.document != nil,
+              let paragraphNo = deepLinkState.consumeParagraphNo()
+        else {
+            return
+        }
+        if let target = viewModel.paragraphCommentTarget(for: paragraphNo) {
+            paragraphCommentTarget = target
         }
     }
 

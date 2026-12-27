@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RootTabView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(SessionManager.self) private var sessionManager
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -25,7 +27,50 @@ struct RootTabView: View {
                         .appRoutes(environment: environment)
                 }
             }
+            .badge(myTabBadge)
         }
+        .task {
+            await refreshMessageUnread()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else {
+                return
+            }
+            Task {
+                await refreshMessageUnread()
+            }
+        }
+        .onChange(of: sessionManager.state) { _, state in
+            switch state {
+            case .authenticated:
+                Task {
+                    await environment.messageStore.refresh(
+                        api: environment.api,
+                        isLoggedIn: true
+                    )
+                }
+            case .guest:
+                Task {
+                    await environment.messageStore.signOut()
+                }
+            case .restoring:
+                break
+            }
+        }
+    }
+
+    private var myTabBadge: Int {
+        guard sessionManager.isAuthenticated else {
+            return 0
+        }
+        return environment.messageStore.totalUnread
+    }
+
+    private func refreshMessageUnread() async {
+        await environment.messageStore.refresh(
+            api: environment.api,
+            isLoggedIn: sessionManager.isAuthenticated
+        )
     }
 }
 
@@ -53,6 +98,16 @@ private extension View {
                 DynamicDetailView(dynamicID: dynamicID)
             case .dynamicDetailComment(let dynamicID, let commentID):
                 DynamicDetailView(dynamicID: dynamicID, focusCommentID: commentID)
+            case .messageCenter:
+                MessageCenterView()
+            case .bookDetailComment(let bookID, let commentID):
+                BookDetailView(bookID: bookID, focusCommentID: commentID)
+            case .reader(let target, let volumeCommentsVolumeID, let paragraphNo):
+                ReaderView(
+                    target: target,
+                    initialVolumeCommentsVolumeID: volumeCommentsVolumeID,
+                    initialParagraphNo: paragraphNo
+                )
             }
         }
     }

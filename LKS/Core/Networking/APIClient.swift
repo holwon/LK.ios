@@ -54,6 +54,9 @@ protocol APIClient: Sendable {
     func publishParagraphCommentReply(_ draft: ParagraphCommentReplyDraft) async throws -> PublishedComment
     func toggleParagraphCommentVote(_ vote: ParagraphCommentVote) async throws -> CommentLikeResult
     func deleteParagraphComment(_ request: ParagraphCommentDeleteRequest) async throws
+    func messageUnreadSummary() async throws -> MessageSummary
+    func messageList(category: MessageCategory, page: Int, pageSize: Int) async throws -> MessagePage
+    func markMessagesRead(scope: MessageReadScope) async throws
 }
 
 protocol SessionProviding: Sendable {

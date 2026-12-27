@@ -11,6 +11,9 @@ enum AppRoute: Hashable, Sendable, Identifiable {
     case dynamicFeed
     case dynamicDetail(dynamicID: Int)
     case dynamicDetailComment(dynamicID: Int, commentID: Int)
+    case messageCenter
+    case bookDetailComment(bookID: Int, commentID: Int)
+    case reader(target: ReaderTarget, volumeCommentsVolumeID: Int?, paragraphNo: Int?)
 
     var id: AppRoute { self }
 }
