@@ -4,6 +4,8 @@ import UIKit
 struct CoverViewerView: View {
     let url: URL?
     var title: String = ""
+    let transitionID: String
+    let transitionNamespace: Namespace.ID
 
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
     @Environment(\.dismiss) private var dismiss
@@ -16,6 +18,20 @@ struct CoverViewerView: View {
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     @State private var toastMessage: String?
+
+    init(
+        url: URL?,
+        title: String = "",
+        initialImage: UIImage? = nil,
+        transitionID: String,
+        transitionNamespace: Namespace.ID
+    ) {
+        self.url = url
+        self.title = title
+        self.transitionID = transitionID
+        self.transitionNamespace = transitionNamespace
+        _image = State(initialValue: initialImage)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -56,7 +72,10 @@ struct CoverViewerView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .statusBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .navigationTransition(.zoom(sourceID: transitionID, in: transitionNamespace))
         .task(id: url) {
             await loadImage()
         }
@@ -195,8 +214,10 @@ struct CoverViewerView: View {
 
     @MainActor
     private func loadImage() async {
+        guard image == nil else {
+            return
+        }
         resetZoom()
-        image = nil
         loadFailed = false
         guard let url else {
             return

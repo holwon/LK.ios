@@ -5,6 +5,7 @@ struct CachedAsyncImage: View {
     let url: URL?
     let cache: ImageCache?
     var contentMode: ContentMode = .fit
+    var onImageLoaded: ((UIImage) -> Void)? = nil
 
     @State private var image: UIImage?
     @State private var isLoading = false
@@ -38,6 +39,7 @@ struct CachedAsyncImage: View {
         if let cache, let data = try? await cache.data(for: url),
            let cached = UIImage(data: data) {
             image = cached
+            onImageLoaded?(cached)
             return
         }
         isLoading = true
@@ -51,5 +53,6 @@ struct CachedAsyncImage: View {
             try? await cache.store(data, for: url)
         }
         image = downloaded
+        onImageLoaded?(downloaded)
     }
 }

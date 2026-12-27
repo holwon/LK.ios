@@ -1,10 +1,13 @@
 import SwiftUI
+import UIKit
 
 struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BookDetailViewModel
     @State private var isCoverViewerPresented = false
+    @State private var coverImage: UIImage?
+    @Namespace private var coverNamespace
 
     init(bookID: Int) {
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
@@ -48,9 +51,15 @@ struct BookDetailView: View {
             ReaderView(target: target)
                 .environment(environment)
         }
-        .fullScreenCover(isPresented: $isCoverViewerPresented) {
-            CoverViewerView(url: viewModel.book?.coverURL, title: displayTitle)
-                .environment(environment)
+        .navigationDestination(isPresented: $isCoverViewerPresented) {
+            CoverViewerView(
+                url: viewModel.book?.coverURL,
+                title: displayTitle,
+                initialImage: coverImage,
+                transitionID: "book-cover",
+                transitionNamespace: coverNamespace
+            )
+            .environment(environment)
         }
         .alert("提示", isPresented: Binding(
             get: { viewModel.actionErrorMessage != nil },
@@ -85,9 +94,13 @@ struct BookDetailView: View {
                 Button {
                     isCoverViewerPresented = true
                 } label: {
-                    BookCoverView(url: viewModel.book?.coverURL)
-                        .frame(width: FuyueSize.detailCoverWidth)
-                        .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                    BookCoverView(
+                        url: viewModel.book?.coverURL,
+                        onImageLoaded: { coverImage = $0 }
+                    )
+                    .frame(width: FuyueSize.detailCoverWidth)
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                    .matchedTransitionSource(id: "book-cover", in: coverNamespace)
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.book?.coverURL == nil)

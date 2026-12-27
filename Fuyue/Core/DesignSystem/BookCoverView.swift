@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookCoverView: View {
     let url: URL?
+    var onImageLoaded: ((UIImage) -> Void)? = nil
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
@@ -12,7 +13,12 @@ struct BookCoverView: View {
             placeholder
 
             if let url {
-                CachedAsyncImage(url: url, cache: environment?.imageCache, contentMode: .fill)
+                CachedAsyncImage(
+                    url: url,
+                    cache: environment?.imageCache,
+                    contentMode: .fill,
+                    onImageLoaded: onImageLoaded
+                )
             }
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
