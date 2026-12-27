@@ -26,6 +26,7 @@ struct ReaderView: View {
     @State private var isContentsPresented = false
     @State private var toastMessage: String?
     @State private var isPageZoomed = false
+    @State private var paragraphCommentTarget: ParagraphCommentTarget?
 
     init(target: ReaderTarget) {
         self.target = target
@@ -101,6 +102,20 @@ struct ReaderView: View {
                 isContentsPresented = false
                 jump(to: bookmark)
             }
+        }
+        .sheet(item: $paragraphCommentTarget) { target in
+            ParagraphCommentsSheet(
+                target: target,
+                api: environment.api,
+                cache: environment.communityCache,
+                imageCache: environment.imageCache,
+                onCountChanged: { count in
+                    viewModel.setParagraphCommentCount(count, for: target.locator.paragraphNo)
+                },
+                onLocatorUpdated: { locator in
+                    viewModel.updateParagraphCommentLocator(locator)
+                }
+            )
         }
         .overlay(alignment: .bottom) {
             if let toastMessage {
@@ -194,6 +209,10 @@ struct ReaderView: View {
                             canGoPreviousChapter: pagination.canGoPreviousChapter,
                             canGoNextChapter: pagination.canGoNextChapter,
                             imageCache: environment.imageCache,
+                            paragraphs: viewModel.paragraphDescriptors,
+                            onParagraphComment: { paragraphNo in
+                                openParagraphComments(paragraphNo: paragraphNo)
+                            },
                             isZoomed: $isPageZoomed,
                             onPageChanged: { pagination.goToPage($0) },
                             onBoundary: handleBoundary,
@@ -469,14 +488,23 @@ struct ReaderView: View {
         switch block {
         case .paragraph(let paragraph):
             if !paragraph.text.isEmpty {
+                let commentCount = viewModel.paragraphCommentCount(for: paragraph.number)
                 Text(paragraph.attributedDisplayText(settings: viewModel.settings))
                     .font(.system(size: viewModel.settings.fontSize))
                     .lineSpacing(max(0, (viewModel.settings.lineHeight - 1) * viewModel.settings.fontSize))
-                .foregroundStyle(theme.textColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, paragraph.spacingBefore)
-                .padding(.bottom, paragraph.spacingAfter)
-                .textSelection(.enabled)
+                    .foregroundStyle(theme.textColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottomTrailing) {
+                        if commentCount > 0 {
+                            ParagraphBadgeButton(count: commentCount, paragraphNo: paragraph.number) {
+                                openParagraphComments(paragraphNo: paragraph.number)
+                            }
+                            .alignmentGuide(.bottom) { $0[.top] + 10 }
+                        }
+                    }
+                    .padding(.top, paragraph.spacingBefore)
+                    .padding(.bottom, commentCount > 0 ? max(paragraph.spacingAfter, 34) : paragraph.spacingAfter)
+                    .textSelection(.enabled)
             }
         case .image(let image):
             ReaderImageView(image: image, imageCache: environment.imageCache)
@@ -617,6 +645,13 @@ struct ReaderView: View {
                 await viewModel.goToPrevious(api: environment.api)
             }
         }
+    }
+
+    private func openParagraphComments(paragraphNo: Int) {
+        guard let target = viewModel.paragraphCommentTarget(for: paragraphNo) else {
+            return
+        }
+        paragraphCommentTarget = target
     }
 
     private func toggleChrome() {

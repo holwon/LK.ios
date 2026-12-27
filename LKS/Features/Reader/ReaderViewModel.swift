@@ -58,6 +58,7 @@ final class ReaderViewModel {
     private(set) var anchorMap: ReadingAnchorMap?
     private(set) var isOfflineContent = false
     private(set) var bookmarks: [Bookmark] = []
+    private(set) var paragraphComments = ParagraphCommentState()
     private var pendingRestore: ReadingProgress?
     private var hasLoaded = false
     private var chapterCache: ChapterCache?
@@ -183,6 +184,7 @@ final class ReaderViewModel {
         anchorMap = nil
         restoreEntry = nil
         isOfflineContent = false
+        paragraphComments = ParagraphCommentState()
         currentChapterID = chapterID
 
         var cached: CachedChapter?
@@ -210,6 +212,7 @@ final class ReaderViewModel {
             let loaded = try await api.chapterParagraphs(bookID: paragraphBookID, chapterID: chapterID)
             document = loaded
             anchorMap = ReadingAnchorMap(document: loaded)
+            syncParagraphComments()
             restoreEntry = restore ?? Self.makeRestoreEntry(document: loaded, progress: pendingRestore)
             hasLoaded = true
             phase = .loaded
@@ -240,6 +243,7 @@ final class ReaderViewModel {
         nextChapterID = cached.detail.nextChapterID
         document = cached.document
         anchorMap = ReadingAnchorMap(document: cached.document)
+        syncParagraphComments()
         restoreEntry = restore ?? Self.makeRestoreEntry(document: cached.document, progress: pendingRestore)
         isOfflineContent = cached.isExpired
         hasLoaded = true
@@ -421,6 +425,137 @@ final class ReaderViewModel {
 
     func anchorOffset(forBlockIndex index: Int) -> Int? {
         anchorMap?.block(at: index)?.anchorRange.lowerBound
+    }
+
+    var paragraphDescriptors: [ReaderParagraphDescriptor] {
+        guard let document else {
+            return []
+        }
+        return Self.makeParagraphDescriptors(
+            document: document,
+            state: paragraphComments,
+            anchorMap: anchorMap
+        )
+    }
+
+    func paragraphCommentCount(for paragraphNo: Int) -> Int {
+        max(0, paragraphComments.counts[paragraphNo] ?? 0)
+    }
+
+    func setParagraphCommentCount(_ count: Int, for paragraphNo: Int) {
+        paragraphComments.counts[paragraphNo] = max(0, count)
+    }
+
+    func updateParagraphCommentLocator(_ locator: ParagraphCommentLocator) {
+        guard locator.chapterID == document?.id else {
+            return
+        }
+        paragraphComments.bodyVersion = locator.bodyVersion
+        if !locator.paragraphHash.isEmpty {
+            paragraphComments.hashes[locator.paragraphNo] = locator.paragraphHash
+        }
+    }
+
+    func paragraphCommentTarget(for paragraphNo: Int) -> ParagraphCommentTarget? {
+        guard let document,
+              let block = Self.paragraphBlock(number: paragraphNo, in: document),
+              let hash = paragraphComments.hashes[paragraphNo] ?? block.paragraphHash,
+              !hash.isEmpty
+        else {
+            return nil
+        }
+        let resolvedBookID = document.bookID != 0 ? document.bookID : bookID
+        return ParagraphCommentTarget(
+            locator: ParagraphCommentLocator(
+                bookID: resolvedBookID,
+                chapterID: document.id,
+                bodyVersion: paragraphComments.bodyVersion,
+                paragraphNo: paragraphNo,
+                paragraphHash: hash
+            ),
+            volumeID: document.volumeID,
+            excerpt: block.text,
+            initialCount: paragraphCommentCount(for: paragraphNo)
+        )
+    }
+
+    static func paragraphBlock(number: Int, in document: ChapterDocument) -> ParagraphBlock? {
+        for block in document.blocks {
+            if case .paragraph(let paragraph) = block, paragraph.number == number {
+                return paragraph
+            }
+        }
+        return nil
+    }
+
+    static func makeParagraphDescriptors(
+        document: ChapterDocument,
+        state: ParagraphCommentState,
+        anchorMap: ReadingAnchorMap?
+    ) -> [ReaderParagraphDescriptor] {
+        var result: [ReaderParagraphDescriptor] = []
+        var cursor = 0
+        for (index, block) in document.blocks.enumerated() {
+            switch block {
+            case .paragraph(let paragraph):
+                guard !paragraph.text.isEmpty else {
+                    continue
+                }
+                let mapped = anchorMap?.block(at: index)?.anchorRange ?? paragraph.anchorRange
+                let range: Range<Int>
+                if let mapped {
+                    range = mapped
+                    cursor = max(cursor, mapped.upperBound + 1)
+                } else {
+                    let start = cursor
+                    let end = start + paragraph.text.unicodeScalars.count
+                    range = start..<end
+                    cursor = end + 1
+                }
+                let hash = state.hashes[paragraph.number] ?? paragraph.paragraphHash
+                let count = state.counts[paragraph.number] ?? paragraph.commentCount
+                result.append(
+                    ReaderParagraphDescriptor(
+                        number: paragraph.number,
+                        anchorRange: range,
+                        commentCount: max(0, count),
+                        hasHash: hash?.isEmpty == false
+                    )
+                )
+            case .image(let image):
+                if let mapped = anchorMap?.block(at: index)?.anchorRange {
+                    cursor = max(cursor, mapped.upperBound + 1)
+                } else if let offset = image.anchorOffset {
+                    cursor = max(cursor, offset + 1)
+                } else {
+                    cursor += 1
+                }
+            }
+        }
+        return result
+    }
+
+    private func syncParagraphComments() {
+        guard let document else {
+            paragraphComments = ParagraphCommentState()
+            return
+        }
+        var hashes: [Int: String] = [:]
+        var counts: [Int: Int] = [:]
+        for block in document.blocks {
+            guard case .paragraph(let paragraph) = block else {
+                continue
+            }
+            if let hash = paragraph.paragraphHash, !hash.isEmpty {
+                hashes[paragraph.number] = hash
+            }
+            counts[paragraph.number] = max(0, paragraph.commentCount)
+        }
+        paragraphComments = ParagraphCommentState(
+            bodyVersion: document.selectionBodyVersion,
+            hashes: hashes,
+            counts: counts
+        )
     }
 
     func loadBookmarks() async {

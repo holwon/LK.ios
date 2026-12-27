@@ -9,6 +9,8 @@ actor CommunityCache {
     }
 
     private var commentPages: [CommentQuery: Entry<CommentPage>] = [:]
+    private var paragraphPages: [ParagraphCommentQuery: Entry<ParagraphCommentPage>] = [:]
+    private var paragraphReplyPages: [ParagraphCommentReplyQuery: Entry<ParagraphCommentPage>] = [:]
     private var emojiCatalog: Entry<[CommentEmoji]>?
     private let ttl: TimeInterval
 
@@ -42,8 +44,48 @@ actor CommunityCache {
         commentPages.removeAll()
     }
 
+    func paragraphCommentPage(for query: ParagraphCommentQuery, now: Date = Date()) -> ParagraphCommentPage? {
+        guard let entry = paragraphPages[query], isFresh(entry.storedAt, now: now) else {
+            return nil
+        }
+        return entry.value
+    }
+
+    func storeParagraphCommentPage(
+        _ page: ParagraphCommentPage,
+        for query: ParagraphCommentQuery,
+        now: Date = Date()
+    ) {
+        paragraphPages[query] = Entry(value: page, storedAt: now)
+    }
+
+    func paragraphCommentReplyPage(
+        for query: ParagraphCommentReplyQuery,
+        now: Date = Date()
+    ) -> ParagraphCommentPage? {
+        guard let entry = paragraphReplyPages[query], isFresh(entry.storedAt, now: now) else {
+            return nil
+        }
+        return entry.value
+    }
+
+    func storeParagraphCommentReplyPage(
+        _ page: ParagraphCommentPage,
+        for query: ParagraphCommentReplyQuery,
+        now: Date = Date()
+    ) {
+        paragraphReplyPages[query] = Entry(value: page, storedAt: now)
+    }
+
+    func invalidateParagraphCommentPages() {
+        paragraphPages.removeAll()
+        paragraphReplyPages.removeAll()
+    }
+
     func clear() {
         commentPages.removeAll()
+        paragraphPages.removeAll()
+        paragraphReplyPages.removeAll()
         emojiCatalog = nil
     }
 
