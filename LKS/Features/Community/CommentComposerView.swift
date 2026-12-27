@@ -1,14 +1,19 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct CommentComposerView: View {
     let viewModel: BookCommentsViewModel
     let api: any APIClient
     let cache: CommunityCache
     let author: CommentAuthor
+    var imageCache: ImageCache?
     var onUnauthorized: @MainActor () async -> Void = {}
     var accessoryContent: AnyView?
 
     @FocusState private var isInputFocused: Bool
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var isEmojiPanelShown = false
 
     var body: some View {
         NavigationStack {
@@ -26,6 +31,52 @@ struct CommentComposerView: View {
                     accessoryContent
                 }
 
+                if !attachments.isEmpty || isEmojiPanelShown || mentionQuery != nil {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: LKSSpacing.md) {
+                            if !attachments.isEmpty {
+                                ComposerAttachmentGridView(
+                                    attachments: attachments,
+                                    isSending: isSending,
+                                    onRetry: retryAttachment,
+                                    onRemove: removeAttachment
+                                )
+                            }
+
+                            if let mentionQuery {
+                                MentionPickerView(
+                                    uid: author.uid,
+                                    query: mentionQuery,
+                                    api: api,
+                                    cache: cache,
+                                    imageCache: imageCache,
+                                    onSelect: { user in
+                                        viewModel.selectComposerMention(user)
+                                    }
+                                )
+                            } else if isEmojiPanelShown {
+                                EmojiPickerView(
+                                    emojis: viewModel.emojiList,
+                                    isLoading: viewModel.isLoadingEmojis,
+                                    imageCache: imageCache,
+                                    onSelect: { emoji in
+                                        viewModel.insertComposerEmoji(emoji)
+                                    },
+                                    onRetry: {
+                                        Task {
+                                            await viewModel.ensureEmojiCatalog(api: api, cache: cache)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                    .scrollDismissesKeyboard(.interactively)
+                }
+
+                composerToolbar
+
                 HStack {
                     Text("\(characterCount) / \(CommentComposerLimits.maxLength)")
                         .font(LKSFont.caption)
@@ -37,6 +88,12 @@ struct CommentComposerView: View {
                         .monospacedDigit()
                         .accessibilityIdentifier("comment-composer-count")
                     Spacer()
+                    if remainingImageSlots == 0 {
+                        Text("最多添加 \(CommentComposerLimits.maxImageCount) 张图片")
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.error)
+                            .accessibilityIdentifier("comment-composer-image-limit")
+                    }
                 }
 
                 if let errorMessage = viewModel.composer?.errorMessage {
@@ -81,6 +138,71 @@ struct CommentComposerView: View {
         .presentationDetents([.medium, .large])
     }
 
+    private var composerToolbar: some View {
+        HStack(spacing: LKSSpacing.xs) {
+            Button {
+                toggleEmojiPanel()
+            } label: {
+                Image(systemName: "face.smiling")
+                    .foregroundStyle(isEmojiPanelShown ? LKSColor.primary : LKSColor.onSurfaceVariant)
+                    .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .accessibilityLabel("表情")
+            .accessibilityAddTraits(isEmojiPanelShown ? .isSelected : [])
+            .accessibilityIdentifier("comment-composer-emoji-button")
+
+            Button {
+                isEmojiPanelShown = false
+                viewModel.insertComposerMentionTrigger()
+            } label: {
+                Image(systemName: "at")
+                    .foregroundStyle(LKSColor.onSurfaceVariant)
+                    .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .accessibilityLabel("提及用户")
+            .accessibilityIdentifier("comment-composer-mention-button")
+
+            PhotosPicker(
+                selection: $selectedPhotoItems,
+                maxSelectionCount: max(remainingImageSlots, 1),
+                selectionBehavior: .ordered,
+                matching: .images
+            ) {
+                Image(systemName: "photo.on.rectangle")
+                    .foregroundStyle(remainingImageSlots > 0 ? LKSColor.onSurfaceVariant : LKSColor.outline)
+                    .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .disabled(remainingImageSlots == 0 || isSending)
+            .accessibilityLabel(remainingImageSlots == 0 ? "图片已达上限" : "添加图片")
+            .accessibilityIdentifier("comment-composer-image-picker")
+            .onChange(of: selectedPhotoItems) { _, items in
+                handlePhotoSelection(items)
+            }
+
+            Spacer(minLength: 0)
+
+            if !attachments.isEmpty {
+                Text("\(attachments.count)/\(CommentComposerLimits.maxImageCount)")
+                    .font(LKSFont.caption)
+                    .foregroundStyle(
+                        remainingImageSlots == 0 ? LKSColor.error : LKSColor.onSurfaceVariant
+                    )
+                    .monospacedDigit()
+                    .accessibilityLabel(
+                        "已添加 \(attachments.count) 张图片，最多 \(CommentComposerLimits.maxImageCount) 张"
+                    )
+                    .accessibilityIdentifier("comment-composer-image-count")
+            }
+        }
+    }
+
     private var inputArea: some View {
         TextEditor(text: textBinding)
             .font(LKSFont.body)
@@ -116,14 +238,16 @@ struct CommentComposerView: View {
                 .foregroundStyle(LKSColor.error)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button("重试") {
-                send()
+            if canRetrySend {
+                Button("重试") {
+                    send()
+                }
+                .font(LKSFont.captionMedium)
+                .foregroundStyle(LKSColor.primary)
+                .frame(minHeight: LKSSize.touchTarget)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("comment-composer-retry")
             }
-            .font(LKSFont.captionMedium)
-            .foregroundStyle(LKSColor.primary)
-            .frame(minHeight: LKSSize.touchTarget)
-            .contentShape(Rectangle())
-            .accessibilityIdentifier("comment-composer-retry")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("comment-composer-error")
@@ -144,8 +268,28 @@ struct CommentComposerView: View {
         text.count
     }
 
+    private var attachments: [ComposerImageAttachment] {
+        viewModel.composer?.attachments ?? []
+    }
+
+    private var remainingImageSlots: Int {
+        max(0, CommentComposerLimits.maxImageCount - attachments.count)
+    }
+
+    private var mentionQuery: String? {
+        CommentMentionResolver.activeQuery(in: text)
+    }
+
     private var isSending: Bool {
         viewModel.composer?.isSending ?? false
+    }
+
+    private var hasPendingAttachmentUpload: Bool {
+        attachments.contains { $0.isUploading || $0.failureMessage != nil }
+    }
+
+    private var canRetrySend: Bool {
+        !hasPendingAttachmentUpload
     }
 
     private var canSend: Bool {
@@ -184,6 +328,45 @@ struct CommentComposerView: View {
         case .newComment, nil:
             return "写下你的评论…"
         }
+    }
+
+    private func toggleEmojiPanel() {
+        isEmojiPanelShown.toggle()
+        if isEmojiPanelShown {
+            Task {
+                await viewModel.ensureEmojiCatalog(api: api, cache: cache)
+            }
+        }
+    }
+
+    private func handlePhotoSelection(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else {
+            return
+        }
+        Task {
+            selectedPhotoItems = []
+            var images: [UIImage] = []
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    images.append(image)
+                }
+            }
+            guard !images.isEmpty else {
+                return
+            }
+            await viewModel.addComposerImages(images, api: api)
+        }
+    }
+
+    private func retryAttachment(_ id: UUID) {
+        Task {
+            await viewModel.retryComposerAttachment(id: id, api: api)
+        }
+    }
+
+    private func removeAttachment(_ id: UUID) {
+        viewModel.removeComposerAttachment(id: id)
     }
 
     private func send() {

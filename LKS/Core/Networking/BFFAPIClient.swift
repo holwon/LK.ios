@@ -393,7 +393,10 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         request.setValue("https://www.lightnovel.fun/", forHTTPHeaderField: "Referer")
         request.setValue("LKS/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
         request.httpBody = bodyData
+        return try await execute(request)
+    }
 
+    func execute(_ request: URLRequest) async throws -> Data {
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0

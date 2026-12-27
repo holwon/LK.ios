@@ -68,6 +68,7 @@ struct RatingListView: View {
                     api: api,
                     cache: cache,
                     author: commentAuthor,
+                    imageCache: imageCache,
                     onUnauthorized: { await sessionManager.handleSessionExpired() }
                 )
             case .report(let target):
