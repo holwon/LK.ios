@@ -1,6 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`. The active effort is `.scratch/lk-ios-client/` (LK iOS 客户端), whose map is `.scratch/lk-ios-client/map.md`.
+Issues and specs for this repo live as markdown files in `.scratch/`. The active effort is `.scratch/lks-v2/` (LKS 第二版 — 社区与消息), whose map is `.scratch/lks-v2/map.md`.
 
 ## Conventions
 

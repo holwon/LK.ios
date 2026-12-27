@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs live as local markdown under `.scratch/` (current effort: `.scratch/lk-ios-client/`). See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown under `.scratch/` (current effort: `.scratch/lks-v2/`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
