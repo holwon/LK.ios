@@ -575,7 +575,7 @@ final class BookCommentsViewModel {
             guard current == generation else {
                 return
             }
-            if items.isEmpty {
+            if !hasLoaded {
                 phase = .failed(error.userMessage)
             } else {
                 refreshErrorMessage = error.userMessage
@@ -584,7 +584,7 @@ final class BookCommentsViewModel {
             guard current == generation else {
                 return
             }
-            if items.isEmpty {
+            if !hasLoaded {
                 phase = .failed("评论加载失败，请稍后重试")
             } else {
                 refreshErrorMessage = "评论刷新失败，请重试"

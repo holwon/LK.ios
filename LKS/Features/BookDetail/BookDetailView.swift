@@ -6,6 +6,7 @@ struct BookDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BookDetailViewModel
     @State private var commentsViewModel: BookCommentsViewModel
+    @State private var ratingViewModel: RatingViewModel
     @State private var isCoverViewerPresented = false
     @State private var coverImage: UIImage?
     @Namespace private var coverNamespace
@@ -13,6 +14,7 @@ struct BookDetailView: View {
     init(bookID: Int) {
         _viewModel = State(initialValue: BookDetailViewModel(bookID: bookID))
         _commentsViewModel = State(initialValue: BookCommentsViewModel(bookID: bookID))
+        _ratingViewModel = State(initialValue: RatingViewModel(bookID: bookID))
     }
 
     var body: some View {
@@ -101,15 +103,19 @@ struct BookDetailView: View {
                 api: environment.api,
                 cache: environment.communityCache
             )
+            await ratingViewModel.refresh(
+                api: environment.api,
+                cache: environment.communityCache
+            )
         }
         .overlay(alignment: .bottom) {
-            commentsFeedbackToast
+            feedbackToast
         }
     }
 
     @ViewBuilder
-    private var commentsFeedbackToast: some View {
-        if let message = commentsViewModel.feedbackMessage {
+    private var feedbackToast: some View {
+        if let message = commentsViewModel.feedbackMessage ?? ratingViewModel.feedbackMessage {
             Text(message)
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(.white)
@@ -124,6 +130,7 @@ struct BookDetailView: View {
                         return
                     }
                     commentsViewModel.clearFeedback()
+                    ratingViewModel.clearFeedback()
                 }
         }
     }
@@ -169,7 +176,7 @@ struct BookDetailView: View {
                         .foregroundStyle(LKSColor.onSurfaceVariant)
 
                     RatingSummaryView(
-                        summary: viewModel.book?.ratingSummary,
+                        summary: ratingViewModel.summary ?? viewModel.book?.ratingSummary,
                         compact: true,
                         accessibilityIdentifier: "book-detail-rating"
                     )
@@ -446,11 +453,15 @@ struct BookDetailView: View {
 
     private var ratingSection: some View {
         section(title: "评分", accessibilityIdentifier: "book-rating-section") {
-            RatingSummaryView(
-                summary: viewModel.book?.ratingSummary,
-                accessibilityIdentifier: "book-rating-summary"
+            RatingSectionView(
+                viewModel: ratingViewModel,
+                initialSummary: viewModel.book?.ratingSummary,
+                isGuest: environment.isGuest,
+                api: environment.api,
+                cache: environment.communityCache,
+                imageCache: environment.imageCache,
+                bookTitle: viewModel.book?.title
             )
-            .padding(.vertical, LKSSpacing.xs)
         }
     }
 
