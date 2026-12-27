@@ -423,7 +423,7 @@ struct ReaderPage: Identifiable, Hashable, Sendable {
 - 详情页 `load` 先并行发起 `bookDetail`、`bookVolumes`、`readerBootstrap`，`bookDetail` 一返回即展示页面，卷目录与收藏状态随后异步补齐；不要让首屏阻塞在多页目录请求上。
 - 阅读器分页正文用可选中的 `UITextView`（支持长按选择复制）；纯图页居中按可用高度适配，双指缩放由 `UIPinchGestureRecognizer` 处理并提供「还原」按钮；`ReaderViewModel` 在加载当前章后后台预取前后相邻章节到 `ChapterCache`。
 - 搜索与排行榜是发现页导航栏入口，push `SearchView` / `RankView`。
-- 阅读器从详情页 `fullScreenCover` 打开，`ReaderTarget(bookID:bookTitle:chapterID:authorName:coverURL:)`。
+- 阅读器从详情页 push 到当前 `NavigationStack`（`navigationDestination(item: $viewModel.readerTarget)`），隐藏系统导航栏与 TabBar；为保留系统左边缘右滑返回，`ReaderNavigationPopGestureEnabler` 恢复 `interactivePopGestureRecognizer` 的 delegate，分页器在 `viewDidAppear` 让内部 scroll pan `require(toFail:)` 该系统返回手势。页面中部右滑仍翻页，双指放大时禁用边缘返回。
 - 登录用 sheet。
 
 ## 测试 seam

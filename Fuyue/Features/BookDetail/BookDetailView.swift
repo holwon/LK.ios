@@ -43,7 +43,7 @@ struct BookDetailView: View {
                 isGuest: environment.isGuest
             )
         }
-        .fullScreenCover(item: $viewModel.readerTarget, onDismiss: { viewModel.clearReaderTarget() }) { target in
+        .navigationDestination(item: $viewModel.readerTarget) { target in
             ReaderView(target: target)
                 .environment(environment)
         }

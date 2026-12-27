@@ -25,6 +25,7 @@ struct ReaderView: View {
     @State private var visibleAnchorOffset: Int?
     @State private var isContentsPresented = false
     @State private var toastMessage: String?
+    @State private var isPageZoomed = false
 
     init(target: ReaderTarget) {
         self.target = target
@@ -42,6 +43,9 @@ struct ReaderView: View {
         }
         .background(theme.backgroundColor.ignoresSafeArea())
         .preferredColorScheme(theme == .dark ? .dark : .light)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .background(ReaderNavigationPopGestureEnabler(isZoomed: isPageZoomed))
         .task {
             await viewModel.prepare(
                 api: environment.api,
@@ -55,6 +59,9 @@ struct ReaderView: View {
         }
         .onChange(of: viewModel.document) { _, _ in
             rebuildPagination()
+        }
+        .onChange(of: displayMode) { _, _ in
+            isPageZoomed = false
         }
         .onChange(of: viewModel.settings) { _, _ in
             rebuildPagination()
@@ -187,6 +194,7 @@ struct ReaderView: View {
                             canGoPreviousChapter: pagination.canGoPreviousChapter,
                             canGoNextChapter: pagination.canGoNextChapter,
                             imageCache: environment.imageCache,
+                            isZoomed: $isPageZoomed,
                             onPageChanged: { pagination.goToPage($0) },
                             onBoundary: handleBoundary,
                             onToggleChrome: toggleChrome
@@ -213,11 +221,11 @@ struct ReaderView: View {
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "xmark")
+                Image(systemName: "chevron.left")
                     .font(.body.weight(.semibold))
                     .frame(width: barControlSize, height: barControlSize)
             }
-            .accessibilityLabel("关闭")
+            .accessibilityLabel("返回")
             .accessibilityIdentifier("reader-close-button")
 
             VStack(alignment: .leading, spacing: 2) {
@@ -816,6 +824,70 @@ struct ReaderView: View {
         }
         let clamped = percent.isFinite ? min(max(percent, 0), 100) : 0
         return min(Int((clamped / 100 * Double(count - 1)).rounded()), count - 1)
+    }
+}
+
+private struct ReaderNavigationPopGestureEnabler: UIViewControllerRepresentable {
+    let isZoomed: Bool
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.isZoomed = isZoomed
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.isZoomed = isZoomed
+    }
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var isZoomed = false
+        private weak var popGesture: UIGestureRecognizer?
+        private weak var originalDelegate: UIGestureRecognizerDelegate?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            configure()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            configure()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            if let popGesture, popGesture.delegate === self {
+                popGesture.delegate = originalDelegate
+            }
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            if let popGesture, popGesture.delegate !== self {
+                configure()
+            }
+        }
+
+        private func configure() {
+            guard let navigationController,
+                  let gesture = navigationController.interactivePopGestureRecognizer else {
+                return
+            }
+            if popGesture !== gesture {
+                popGesture = gesture
+                originalDelegate = gesture.delegate
+            }
+            gesture.delegate = self
+            gesture.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let navigationController, !isZoomed else {
+                return false
+            }
+            return navigationController.viewControllers.count > 1
+        }
     }
 }
 

@@ -16,6 +16,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let canGoPreviousChapter: Bool
     let canGoNextChapter: Bool
     let imageCache: ImageCache?
+    @Binding var isZoomed: Bool
     let onPageChanged: (Int) -> Void
     let onBoundary: (ReaderChapterDirection) -> Void
     let onToggleChrome: () -> Void
@@ -25,6 +26,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onPageChanged = onPageChanged
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
+        controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
             layoutVersion: layoutVersion,
@@ -43,6 +45,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onPageChanged = onPageChanged
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
+        controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
             layoutVersion: layoutVersion,
@@ -97,6 +100,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     var onPageChanged: ((Int) -> Void)?
     var onBoundary: ((ReaderChapterDirection) -> Void)?
     var onToggleChrome: (() -> Void)?
+    var onZoomChanged: ((Bool) -> Void)?
+    private var zoomedState = false
 
     init() {
         super.init(transitionStyle: .scroll, navigationOrientation: .horizontal, options: nil)
@@ -189,6 +194,15 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let pop = navigationController?.interactivePopGestureRecognizer,
+           let scrollPan = pagingScrollView?.panGestureRecognizer,
+           scrollPan !== pop {
+            scrollPan.require(toFail: pop)
+        }
+    }
+
     private var currentPageView: UIView? {
         viewControllers?.first?.view
     }
@@ -217,9 +231,21 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 resetZoom()
             } else {
                 zoomResetButton.isHidden = false
+                notifyZoomChanged()
             }
         default:
             break
+        }
+    }
+
+    private func notifyZoomChanged() {
+        let zoomed = zoomScale > 1.05
+        guard zoomed != zoomedState else {
+            return
+        }
+        zoomedState = zoomed
+        DispatchQueue.main.async { [weak self] in
+            self?.onZoomChanged?(zoomed)
         }
     }
 
@@ -267,6 +293,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         pagingScrollView?.isScrollEnabled = true
         zoomResetButton.isHidden = true
         currentPageView?.transform = .identity
+        notifyZoomChanged()
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {

@@ -231,10 +231,6 @@ final class BookDetailViewModel {
         )
     }
 
-    func clearReaderTarget() {
-        readerTarget = nil
-    }
-
     func toggleShelf(api: any APIClient, libraryStore: LibraryStore, isGuest: Bool) async {
         guard let book, !isUpdatingShelf else {
             return
