@@ -15,6 +15,15 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let notice = sessionManager.notice {
+                    Section {
+                        Text(notice)
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.error)
+                            .accessibilityIdentifier("login.notice")
+                    }
+                }
+
                 Section {
                     TextField("用户名或邮箱", text: $username)
                         .textContentType(.username)
@@ -34,8 +43,8 @@ struct LoginView: View {
                 if let loginError = sessionManager.loginError {
                     Section {
                         Text(loginError)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.error)
                             .accessibilityIdentifier("login.error")
                     }
                 }

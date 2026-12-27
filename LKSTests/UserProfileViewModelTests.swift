@@ -337,6 +337,70 @@ final class UserProfileViewModelTests: XCTestCase {
         XCTAssertTrue(api.toggleFollowCalls.isEmpty, "登录后若服务端仍不允许关注则不发写请求")
     }
 
+    func testFollowUnauthorizedNotifiesHandlerAndKeepsPendingAction() async {
+        let api = FakeAPIClient()
+        api.publicUserHomeResponses = [.success(makeHome(uid: 7, followed: false))]
+        api.toggleFollowResponses = [.failure(APIError.unauthorized)]
+        let cache = CommunityCache()
+        let viewModel = UserProfileViewModel(uid: 7)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+        var expired = false
+
+        await viewModel.toggleFollow(
+            isGuest: false,
+            api: api,
+            cache: cache,
+            onUnauthorized: { expired = true }
+        )
+
+        XCTAssertTrue(expired)
+        XCTAssertTrue(viewModel.showsLoginSheet)
+        XCTAssertTrue(viewModel.hasPendingFollow)
+        XCTAssertFalse(viewModel.relation.followed)
+        XCTAssertEqual(viewModel.feedbackMessage, "登录已失效，请重新登录")
+    }
+
+    func testGuestDMTapResumesIntoConversationAfterLogin() async {
+        let api = FakeAPIClient()
+        api.publicUserHomeResponses = [
+            .success(makeHome(uid: 7)),
+            .success(makeHome(uid: 7))
+        ]
+        let cache = CommunityCache()
+        let viewModel = UserProfileViewModel(uid: 7)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+
+        viewModel.handleDMTap(isGuest: true)
+
+        XCTAssertTrue(viewModel.showsLoginSheet)
+        XCTAssertTrue(viewModel.hasPendingDM)
+        XCTAssertTrue(viewModel.hasPendingLoginAction)
+
+        let opensConversation = await viewModel.resumePendingDMAfterLogin(api: api, cache: cache)
+
+        XCTAssertTrue(opensConversation)
+        XCTAssertFalse(viewModel.showsLoginSheet)
+        XCTAssertFalse(viewModel.hasPendingDM)
+        XCTAssertEqual(api.publicUserHomeCalls.count, 2)
+    }
+
+    func testDismissLoginCancelsPendingDM() async {
+        let api = FakeAPIClient()
+        api.publicUserHomeResponses = [.success(makeHome(uid: 7))]
+        let cache = CommunityCache()
+        let viewModel = UserProfileViewModel(uid: 7)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+
+        viewModel.handleDMTap(isGuest: true)
+        viewModel.dismissLogin(isAuthenticated: false)
+
+        XCTAssertFalse(viewModel.showsLoginSheet)
+        XCTAssertFalse(viewModel.hasPendingDM)
+        let opensConversation = await viewModel.resumePendingDMAfterLogin(api: api, cache: cache)
+        XCTAssertFalse(opensConversation)
+        XCTAssertEqual(api.publicUserHomeCalls.count, 1)
+    }
+
     private func makeBook(_ id: Int) -> Book {
         Book(
             id: id,

@@ -283,8 +283,17 @@ struct DynamicTargetBriefDTO: Decodable, Sendable {
     }
 
     var resolvedBookID: Int? {
-        let candidates = [bookId?.value, rawBookId?.value, articleId?.value, aid?.value, targetId?.value, id?.value]
-        return candidates.compactMap { $0 }.first(where: { $0 > 0 })
+        let explicit = [bookId?.value, rawBookId?.value, articleId?.value, aid?.value]
+            .compactMap { $0 }
+            .first(where: { $0 > 0 })
+        if let explicit {
+            return explicit
+        }
+        let type = targetType?.value.lowercased() ?? ""
+        guard type == "book" || type == "article" || type == "book_created" else {
+            return nil
+        }
+        return [targetId?.value, id?.value].compactMap { $0 }.first(where: { $0 > 0 })
     }
 
     var resolvedTitle: String? {

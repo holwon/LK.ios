@@ -24,8 +24,9 @@ struct DynamicDetailView: View {
     @State private var showsDetailLoginSheet = false
     @State private var pendingDetailReport = false
     @State private var detailReportTarget: ReportTarget?
+    @State private var detailReportDraft: ReportDraftSnapshot?
     @State private var detailFeedback: String?
-    @State private var authorRoute: AppRoute?
+    @State private var authorRoute: UserProfileRoute?
     @State private var showsDeleteConfirm = false
 
     init(dynamicID: Int, focusCommentID: Int? = nil) {
@@ -128,10 +129,8 @@ struct DynamicDetailView: View {
             }
         }
         .navigationDestination(item: $authorRoute) { route in
-            if case .userProfile(let uid) = route {
-                UserProfileView(uid: uid)
-                    .environment(environment)
-            }
+            UserProfileView(uid: route.uid)
+                .environment(environment)
         }
         .sheet(item: activeSheetBinding) { sheet in
             sheetContent(sheet)
@@ -317,7 +316,7 @@ struct DynamicDetailView: View {
                 isGuest: isGuest,
                 onAuthorTap: { author in
                     if author.uid > 0 {
-                        authorRoute = .userProfile(uid: author.uid)
+                        authorRoute = UserProfileRoute(uid: author.uid)
                     }
                 }
             )
@@ -363,10 +362,15 @@ struct DynamicDetailView: View {
         let authenticated = sessionManager.isAuthenticated
         commentsViewModel.setSheetRoute(nil, isAuthenticated: authenticated)
         viewModel.interactions.dismissLogin(isAuthenticated: authenticated)
+        let hadDetailReport = detailReportTarget != nil
+        let wasLoginSheet = showsDetailLoginSheet
         showsDetailLoginSheet = false
         detailReportTarget = nil
         if !authenticated {
             pendingDetailReport = false
+            detailReportDraft = nil
+        } else if hadDetailReport, !wasLoginSheet {
+            detailReportDraft = nil
         }
     }
 
@@ -388,11 +392,20 @@ struct DynamicDetailView: View {
             ReportSheet(
                 target: target,
                 api: environment.api,
+                initialSnapshot: reportDraftSnapshot(for: target),
                 onSubmitted: { message in
                     if case .dynamic = target {
                         detailFeedback = message
+                        detailReportDraft = nil
                     } else {
                         commentsViewModel.showFeedback(message)
+                    }
+                },
+                onDraftSnapshot: { snapshot in
+                    if case .dynamic = target {
+                        detailReportDraft = snapshot
+                    } else {
+                        commentsViewModel.updateReportDraftSnapshot(snapshot)
                     }
                 },
                 onUnauthorized: {
@@ -406,6 +419,13 @@ struct DynamicDetailView: View {
                 }
             )
         }
+    }
+
+    private func reportDraftSnapshot(for target: ReportTarget) -> ReportDraftSnapshot? {
+        if case .dynamic = target {
+            return detailReportDraft
+        }
+        return commentsViewModel.reportDraftSnapshot
     }
 
     private func requestDynamicReport() {
@@ -426,13 +446,7 @@ struct DynamicDetailView: View {
             ?? commentsViewModel.feedbackMessage
             ?? detailFeedback
             ?? viewModel.deleteError {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("dynamic-detail-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))

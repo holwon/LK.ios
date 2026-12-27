@@ -10,14 +10,20 @@ struct LKSApp: App {
         let environment = ProcessInfo.processInfo.arguments.contains("-ui-testing")
             ? AppEnvironment.uiTesting()
             : AppEnvironment.live()
-        _environment = State(initialValue: environment)
-        _sessionManager = State(initialValue: SessionManager(
+        let sessionManager = SessionManager(
             api: environment.api,
             sessionStore: environment.sessionStore,
             libraryStore: environment.libraryStore,
             communityCache: environment.communityCache,
             messageCache: environment.messageStore.cache
-        ))
+        )
+        if let client = environment.api as? BFFAPIClient {
+            client.setUnauthorizedHandler { [weak sessionManager] in
+                await sessionManager?.handleSessionExpired()
+            }
+        }
+        _environment = State(initialValue: environment)
+        _sessionManager = State(initialValue: sessionManager)
     }
 
     var body: some Scene {

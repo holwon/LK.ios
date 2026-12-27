@@ -134,7 +134,7 @@ struct CommentComposerView<ViewModel: CommentComposerModel>: View {
                         viewModel.dismissComposer()
                     }
                     .disabled(isSending)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("comment-composer-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -148,7 +148,7 @@ struct CommentComposerView<ViewModel: CommentComposerModel>: View {
                         }
                     }
                     .disabled(!canSend)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("comment-composer-send")
                 }
             }
@@ -266,7 +266,7 @@ struct CommentComposerView<ViewModel: CommentComposerModel>: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("comment-composer-retry")
             }

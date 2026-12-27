@@ -140,7 +140,7 @@ struct CommentRowView: View {
                     .font(LKSFont.bodyMedium)
                     .foregroundStyle(LKSColor.onSurface)
                     .lineLimit(1)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -176,7 +176,7 @@ struct CommentRowView: View {
         .font(LKSFont.caption)
         .foregroundStyle(LKSColor.onSurfaceVariant)
         .monospacedDigit()
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
     }
 
     private var likeButton: some View {
@@ -197,7 +197,7 @@ struct CommentRowView: View {
                     .foregroundStyle(comment.liked ? LKSColor.primary : LKSColor.onSurfaceVariant)
                 Text("\(comment.likeCount)")
             }
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -217,7 +217,7 @@ struct CommentRowView: View {
                 Image(systemName: "bubble.right")
                 Text("\(comment.replyCount)")
             }
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -370,7 +370,7 @@ struct CommentRowView: View {
                             .font(LKSFont.caption)
                             .foregroundStyle(LKSColor.onSurfaceVariant)
                     }
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("comment-replies-loading-\(comment.id)")
                 } else if let errorMessage {
                     HStack(spacing: LKSSpacing.sm) {
@@ -384,7 +384,7 @@ struct CommentRowView: View {
                         }
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("comment-replies-retry-\(comment.id)")
                     }

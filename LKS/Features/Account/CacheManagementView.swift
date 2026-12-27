@@ -40,7 +40,7 @@ struct CacheManagementView: View {
                 Section {
                     Text(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(LKSColor.error)
                         .accessibilityIdentifier("cache.error")
                 }
             }

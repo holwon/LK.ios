@@ -38,7 +38,7 @@ struct AccountView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(LKSColor.star)
                 }
             }
 
@@ -100,7 +100,7 @@ struct AccountView: View {
                     if environment.messageStore.totalUnread > 0 {
                         Text("\(environment.messageStore.totalUnread)")
                             .font(LKSFont.badge)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(LKSColor.surface)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
                             .background(LKSColor.error, in: Capsule())

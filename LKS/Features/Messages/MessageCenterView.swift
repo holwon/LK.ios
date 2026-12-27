@@ -72,7 +72,7 @@ struct MessageCenterView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .disabled(viewModel.isMarkingAllRead)
                 .accessibilityIdentifier("message-mark-all-read")
             }
@@ -215,7 +215,7 @@ struct MessageCenterView: View {
                         }
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("message-refresh-retry")
                     }
@@ -312,7 +312,7 @@ struct MessageCenterView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("message-load-more-retry")
             }
@@ -340,13 +340,7 @@ struct MessageCenterView: View {
     @ViewBuilder
     private var feedbackToast: some View {
         if let message = viewModel.feedbackMessage {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("message-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))

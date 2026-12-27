@@ -44,7 +44,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
                         "cover_url": "https://img.example.test/c.png"
                       }
                     ],
-                    "page_info": {"cur": 1, "size": 20, "count": 41, "has_next": 1}
+                    "page_info": {"cur": 2, "size": 20, "count": 41, "has_next": 1}
                   }
                 },
                 "modules": {
@@ -63,7 +63,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
         XCTAssertEqual(requests.first?.path, "/api/pc-proxy/api/bff/public-user-home-v1")
         let body = try XCTUnwrap(requests.first?.body)
         XCTAssertEqual(body["uid"] as? Int, 77)
-        XCTAssertEqual(body["page"] as? Int, 1)
+        XCTAssertEqual(body["page"] as? Int, 2)
         XCTAssertEqual(body["pageSize"] as? Int, 20)
         XCTAssertEqual(body["security_key"] as? String, "key-77")
 
@@ -145,7 +145,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
         XCTAssertEqual(page.bookshelfSummary, PublicBookshelfSummary(visible: false, reason: "对方未公开书架"))
     }
 
-    func testPublicUserBookshelfMapsVisibleListAndZeroBasedPagination() async throws {
+    func testPublicUserBookshelfMapsVisibleListAndOneBasedPagination() async throws {
         var requests: [CapturedRequest] = []
         MockURLProtocol.handler = { request in
             requests.append(try Self.capture(request))
@@ -157,7 +157,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
                 "list": [
                   {"book_id": 7, "title": "公开书架书", "author_name": "作者"}
                 ],
-                "page_info": {"cur": 1, "size": 20, "count": 25, "has_next": 1}
+                "page_info": {"cur": 2, "size": 20, "count": 25, "has_next": 1}
               }
             }
             """)
@@ -169,7 +169,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
         XCTAssertEqual(requests.first?.path, "/api/pc-proxy/api/bff/public-user-bookshelf-v1")
         let body = try XCTUnwrap(requests.first?.body)
         XCTAssertEqual(body["uid"] as? Int, 77)
-        XCTAssertEqual(body["page"] as? Int, 1)
+        XCTAssertEqual(body["page"] as? Int, 2)
         XCTAssertEqual(body["pageSize"] as? Int, 20)
         XCTAssertNil(body["security_key"])
 
@@ -624,7 +624,7 @@ final class UserProfileAPIMappingTests: XCTestCase {
         XCTAssertTrue(followers.hasMore)
     }
 
-    func testPublicBookshelfPrivacyReasonCodeAndZeroBasedRequestPageConversion() async throws {
+    func testPublicBookshelfPrivacyReasonCodeAndOneBasedRequestPageConversion() async throws {
         var bodies: [[String: Any]] = []
         MockURLProtocol.handler = { request in
             bodies.append(try Self.bodyJSON(request))
@@ -647,8 +647,8 @@ final class UserProfileAPIMappingTests: XCTestCase {
         _ = try await client.publicUserBookshelf(uid: 77, page: 2, pageSize: 20)
         let hidden = try await client.publicUserBookshelf(uid: 77, page: 1, pageSize: 20)
 
-        XCTAssertEqual(bodies[0]["page"] as? Int, 0)
-        XCTAssertEqual(bodies[1]["page"] as? Int, 1)
+        XCTAssertEqual(bodies[0]["page"] as? Int, 1)
+        XCTAssertEqual(bodies[1]["page"] as? Int, 2)
         XCTAssertFalse(hidden.visible)
         XCTAssertEqual(hidden.reason, "对方未公开书架")
         XCTAssertTrue(hidden.books.isEmpty)

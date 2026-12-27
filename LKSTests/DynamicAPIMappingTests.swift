@@ -106,6 +106,74 @@ final class DynamicAPIMappingTests: XCTestCase {
         XCTAssertEqual(page.total, 1)
     }
 
+    func testShortPostTargetBriefDoesNotBecomeBookReference() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "list": [
+                  {
+                    "dynamic_id": 902,
+                    "author": {"uid": 77, "nickname": "星野"},
+                    "event_type": "short_post_published",
+                    "summary": "短动态正文",
+                    "target_brief": {
+                      "target_type": "short_post",
+                      "target_id": 396,
+                      "title": "短动态标题",
+                      "cover_url": "https://img.example.test/cover.jpg"
+                    }
+                  }
+                ],
+                "has_more": 0
+              }
+            }
+            """)
+        }
+        let client = makeClient()
+
+        let page = try await client.dynamicFeed(tab: .mixed, cursor: nil, page: 1, pageSize: 20)
+
+        let item = try XCTUnwrap(page.items.first)
+        XCTAssertEqual(item.content, "短动态正文")
+        XCTAssertNil(item.bookReference)
+    }
+
+    func testVolumeTargetBriefUsesExplicitBookID() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "list": [
+                  {
+                    "dynamic_id": 903,
+                    "author": {"uid": 77, "nickname": "星野"},
+                    "event_type": "volume_created",
+                    "target_brief": {
+                      "target_type": "volume",
+                      "target_id": 51654,
+                      "book_id": 1055,
+                      "title": "第三卷",
+                      "cover_url": "https://img.example.test/cover.jpg"
+                    }
+                  }
+                ],
+                "has_more": 0
+              }
+            }
+            """)
+        }
+        let client = makeClient()
+
+        let page = try await client.dynamicFeed(tab: .mixed, cursor: nil, page: 1, pageSize: 20)
+
+        let item = try XCTUnwrap(page.items.first)
+        XCTAssertEqual(item.bookReference?.bookID, 1055)
+        XCTAssertEqual(item.bookReference?.title, "第三卷")
+    }
+
     func testDynamicFeedFollowUsesCursorSecurityKeyAndMapsAliases() async throws {
         var requests: [CapturedRequest] = []
         MockURLProtocol.handler = { request in

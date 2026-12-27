@@ -62,6 +62,7 @@ final class UserProfileViewModel {
     private(set) var isFollowInFlight = false
     private(set) var showsLoginSheet = false
     private(set) var hasPendingFollow = false
+    private(set) var hasPendingDM = false
     private(set) var feedbackMessage: String?
     private(set) var feedNextCursor: String?
 
@@ -123,12 +124,17 @@ final class UserProfileViewModel {
     func handleDMTap(isGuest: Bool) {
         switch dmAction(isGuest: isGuest) {
         case .login:
+            hasPendingDM = true
             showsLoginSheet = true
         case .openConversation:
             break
         case .blocked(let reason):
             feedbackMessage = reason
         }
+    }
+
+    var hasPendingLoginAction: Bool {
+        hasPendingFollow || hasPendingDM
     }
 
     func loadIfNeeded(api: any APIClient, cache: CommunityCache) async {
@@ -482,7 +488,12 @@ final class UserProfileViewModel {
         await loadMoreDynamics(api: api, cache: cache)
     }
 
-    func toggleFollow(isGuest: Bool, api: any APIClient, cache: CommunityCache) async {
+    func toggleFollow(
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
         if isGuest {
             hasPendingFollow = true
             showsLoginSheet = true
@@ -494,13 +505,14 @@ final class UserProfileViewModel {
             }
             return
         }
-        await performFollow(api: api, cache: cache, targetUID: uid)
+        await performFollow(api: api, cache: cache, targetUID: uid, onUnauthorized: onUnauthorized)
     }
 
     func dismissLogin(isAuthenticated: Bool = false) {
         showsLoginSheet = false
         if !isAuthenticated {
             hasPendingFollow = false
+            hasPendingDM = false
         }
     }
 
@@ -511,6 +523,16 @@ final class UserProfileViewModel {
         hasPendingFollow = false
         showsLoginSheet = false
         await performFollow(api: api, cache: cache, targetUID: uid)
+    }
+
+    func resumePendingDMAfterLogin(api: any APIClient, cache: CommunityCache) async -> Bool {
+        guard hasPendingDM else {
+            return false
+        }
+        hasPendingDM = false
+        showsLoginSheet = false
+        await loadHome(api: api, cache: cache, forceRefresh: true)
+        return relation.canDM
     }
 
     func applyFollowChange(uid targetUID: Int, followed: Bool, followerCount: Int?, cache: CommunityCache) async {
@@ -530,7 +552,12 @@ final class UserProfileViewModel {
         await cache.invalidateFollowState(for: targetUID)
     }
 
-    private func performFollow(api: any APIClient, cache: CommunityCache, targetUID: Int) async {
+    private func performFollow(
+        api: any APIClient,
+        cache: CommunityCache,
+        targetUID: Int,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
         guard !isFollowInFlight else {
             return
         }
@@ -566,6 +593,7 @@ final class UserProfileViewModel {
             hasPendingFollow = true
             showsLoginSheet = true
             feedbackMessage = APIError.unauthorized.userMessage
+            await onUnauthorized()
         } catch let error as APIError {
             relation = previousRelation
             user = previousUser

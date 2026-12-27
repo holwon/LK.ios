@@ -9,7 +9,9 @@ struct RatingListView: View {
     var showsNavigationChrome = true
     var onClose: (() -> Void)?
 
+    @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
+    @State private var navigationPath: [AppRoute] = []
 
     private var guest: Bool {
         !sessionManager.isAuthenticated && isGuest
@@ -18,8 +20,9 @@ struct RatingListView: View {
     var body: some View {
         Group {
             if showsNavigationChrome {
-                NavigationStack {
+                NavigationStack(path: $navigationPath) {
                     content
+                        .appRoutes(environment: environment)
                         .navigationTitle("评分")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -27,7 +30,7 @@ struct RatingListView: View {
                                 Button("关闭") {
                                     onClose?()
                                 }
-                                .frame(minHeight: LKSSize.touchTarget)
+                                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                                 .accessibilityIdentifier("rating-list-close")
                             }
                         }
@@ -75,8 +78,12 @@ struct RatingListView: View {
                 ReportSheet(
                     target: target,
                     api: api,
+                    initialSnapshot: viewModel.comments.reportDraftSnapshot,
                     onSubmitted: { message in
                         viewModel.comments.showFeedback(message)
+                    },
+                    onDraftSnapshot: { snapshot in
+                        viewModel.comments.updateReportDraftSnapshot(snapshot)
                     },
                     onUnauthorized: {
                         viewModel.comments.handleReportUnauthorized(target: target)
@@ -168,7 +175,7 @@ struct RatingListView: View {
                 }
             }
         }
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
     }
 
     @ViewBuilder
@@ -229,7 +236,7 @@ struct RatingListView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("rating-refresh-retry")
                 }
@@ -251,6 +258,10 @@ struct RatingListView: View {
                                 rootCommentID: rootCommentID,
                                 isGuest: guest
                             )
+                        },
+                        onAuthorTap: { author in
+                            guard author.uid > 0 else { return }
+                            navigationPath.append(.userProfile(uid: author.uid))
                         },
                         onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
@@ -295,7 +306,7 @@ struct RatingListView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("rating-load-more-retry")
             }
@@ -337,13 +348,7 @@ struct RatingListView: View {
     @ViewBuilder
     private var feedbackToast: some View {
         if let message = viewModel.comments.feedbackMessage {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("rating-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))

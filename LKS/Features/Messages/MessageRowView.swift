@@ -116,7 +116,7 @@ struct MessageRowView: View {
                     Label("回复", systemImage: "arrowshape.turn.up.left")
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -128,7 +128,7 @@ struct MessageRowView: View {
                     Label(isLiked ? "已赞" : "回赞", systemImage: isLiked ? "heart.fill" : "heart")
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(isLiked ? LKSColor.primary : LKSColor.onSurfaceVariant)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

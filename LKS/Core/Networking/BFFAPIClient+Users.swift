@@ -6,7 +6,7 @@ extension BFFAPIClient {
         let uiPage = max(page, 1)
         var body: [String: Any] = [
             "uid": uid,
-            "page": uiPage - 1,
+            "page": uiPage,
             "pageSize": size,
             "page_size": size
         ]
@@ -23,7 +23,7 @@ extension BFFAPIClient {
         let uiPage = max(page, 1)
         var body: [String: Any] = [
             "uid": uid,
-            "page": uiPage - 1,
+            "page": uiPage,
             "pageSize": size,
             "page_size": size
         ]

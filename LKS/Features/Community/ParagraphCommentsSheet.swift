@@ -8,9 +8,11 @@ struct ParagraphCommentsSheet: View {
     let onCountChanged: (Int) -> Void
     let onLocatorUpdated: (ParagraphCommentLocator) -> Void
 
+    @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: ParagraphCommentsViewModel
+    @State private var navigationPath: [AppRoute] = []
     @FocusState private var isInputFocused: Bool
 
     init(
@@ -56,13 +58,14 @@ struct ParagraphCommentsSheet: View {
         let _ = viewModel.sheetRoute
         let _ = viewModel.deleteRequest
         let _ = viewModel.feedbackMessage
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
                 excerptHeader
                 Divider()
                 content
             }
             .background(LKSColor.surface)
+            .appRoutes(environment: environment)
             .navigationTitle("段评")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -70,7 +73,7 @@ struct ParagraphCommentsSheet: View {
                     Button("完成") {
                         dismiss()
                     }
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("paragraph-comments-done")
                 }
             }
@@ -86,8 +89,12 @@ struct ParagraphCommentsSheet: View {
                 ReportSheet(
                     target: reportTarget,
                     api: api,
+                    initialSnapshot: viewModel.reportDraftSnapshot,
                     onSubmitted: { message in
                         viewModel.showFeedback(message)
+                    },
+                    onDraftSnapshot: { snapshot in
+                        viewModel.updateReportDraftSnapshot(snapshot)
                     },
                     onUnauthorized: {
                         viewModel.handleReportUnauthorized(target: reportTarget)
@@ -282,7 +289,7 @@ struct ParagraphCommentsSheet: View {
                         }
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("paragraph-comments-refresh-retry")
                     }
@@ -303,6 +310,10 @@ struct ParagraphCommentsSheet: View {
                                 rootCommentID: rootCommentID,
                                 isGuest: guest
                             )
+                        },
+                        onAuthorTap: { author in
+                            guard author.uid > 0 else { return }
+                            navigationPath.append(.userProfile(uid: author.uid))
                         },
                         onUnauthorized: { await sessionManager.handleSessionExpired() }
                     )
@@ -355,7 +366,7 @@ struct ParagraphCommentsSheet: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("paragraph-comments-load-more-retry")
             }
@@ -390,7 +401,7 @@ struct ParagraphCommentsSheet: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.onSurfaceVariant)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("paragraph-comments-reply-cancel")
                 }
@@ -411,7 +422,7 @@ struct ParagraphCommentsSheet: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("paragraph-comments-composer-retry")
                 }
@@ -433,7 +444,7 @@ struct ParagraphCommentsSheet: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, LKSSpacing.md)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .background(
                         LKSColor.surfaceContainer,
                         in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous)

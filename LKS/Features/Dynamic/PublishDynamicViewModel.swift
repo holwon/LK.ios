@@ -250,6 +250,10 @@ final class PublishDynamicViewModel {
         linkedBook = nil
     }
 
+    func clearError() {
+        errorMessage = nil
+    }
+
     func submit(
         api: any APIClient,
         cache: CommunityCache,

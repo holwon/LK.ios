@@ -338,6 +338,77 @@ final class ReportViewModelTests: XCTestCase {
         )
     }
 
+    func testReportDraftSnapshotRestoresReasonTextReasonAndBlockUserAfterReload() async {
+        let api = FakeAPIClient()
+        api.reportReasonsResponses = [.success(defaultReasons)]
+        let snapshot = ReportDraftSnapshot(
+            selectedReasonCode: "abuse_harass",
+            reasonText: "这是已经填写好的举报说明文字",
+            blockUser: true
+        )
+        let viewModel = ReportViewModel(
+            target: .bookComment(bookID: 1338, commentID: 11),
+            snapshot: snapshot
+        )
+
+        await viewModel.load(api: api)
+
+        XCTAssertEqual(viewModel.selectedReasonCode, "abuse_harass")
+        XCTAssertEqual(viewModel.reasonText, "这是已经填写好的举报说明文字")
+        XCTAssertTrue(viewModel.blockUser)
+        XCTAssertTrue(viewModel.canSubmit)
+        XCTAssertEqual(viewModel.snapshot, snapshot)
+    }
+
+    func testReportUnauthorizedKeepsLatestSnapshotForResume() async {
+        let api = FakeAPIClient()
+        api.reportReasonsResponses = [.success(defaultReasons)]
+        api.submitReportResponses = [.failure(APIError.unauthorized)]
+        let target = ReportTarget.bookComment(bookID: 1338, commentID: 11)
+        let viewModel = ReportViewModel(target: target)
+        await viewModel.load(api: api)
+        viewModel.selectReason("abuse_harass")
+        viewModel.updateReasonText("这是已经填写好的举报说明文字")
+        viewModel.setBlockUser(true)
+        var captured: ReportDraftSnapshot?
+
+        await viewModel.submit(api: api, onUnauthorized: {
+            captured = viewModel.snapshot
+        })
+
+        XCTAssertEqual(
+            captured,
+            ReportDraftSnapshot(
+                selectedReasonCode: "abuse_harass",
+                reasonText: "这是已经填写好的举报说明文字",
+                blockUser: true
+            )
+        )
+    }
+
+    func testBookCommentsReportUnauthorizedKeepsDraftUntilSheetDismissed() async {
+        let api = FakeAPIClient()
+        let cache = CommunityCache()
+        let viewModel = BookCommentsViewModel(bookID: 1338)
+        let target = ReportTarget.bookComment(bookID: 1338, commentID: 11)
+        let draft = ReportDraftSnapshot(
+            selectedReasonCode: "spam_ad",
+            reasonText: "这是已经填写好的举报说明文字",
+            blockUser: true
+        )
+
+        viewModel.updateReportDraftSnapshot(draft)
+        viewModel.handleReportUnauthorized(target: target, snapshot: draft)
+        XCTAssertEqual(viewModel.reportDraftSnapshot, draft)
+
+        await viewModel.resumePendingAction(api: api, cache: cache, author: author())
+        XCTAssertEqual(viewModel.sheetRoute, .report(target))
+        XCTAssertEqual(viewModel.reportDraftSnapshot, draft)
+
+        viewModel.setSheetRoute(nil, isAuthenticated: true)
+        XCTAssertNil(viewModel.reportDraftSnapshot)
+    }
+
     func testReportUnauthorizedSwitchesToLoginAndResumesTarget() async {
         let api = FakeAPIClient()
         let cache = CommunityCache()

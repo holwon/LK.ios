@@ -151,6 +151,29 @@ final class FollowListViewModelTests: XCTestCase {
         XCTAssertEqual(api.toggleFollowCalls, [FakeAPIClient.ToggleFollowCall(uid: 20, follow: true)])
     }
 
+    func testDismissLoginAfterAuthenticationKeepsPendingFollowForResume() async {
+        let api = FakeAPIClient()
+        api.userFollowersResponses = [
+            .success(FollowPage(users: [makeUser(20, followed: false)], page: 1, hasMore: false))
+        ]
+        api.toggleFollowResponses = [.success(UserFollowResult(followed: true, followerCount: nil))]
+        let cache = CommunityCache()
+        let viewModel = FollowListViewModel(uid: 7, kind: .followers)
+        await viewModel.loadIfNeeded(api: api, cache: cache)
+
+        await viewModel.toggleFollow(user: makeUser(20, followed: false), isGuest: true, api: api, cache: cache)
+        viewModel.dismissLogin(isAuthenticated: true)
+
+        XCTAssertTrue(viewModel.hasPendingFollow)
+        XCTAssertEqual(viewModel.pendingFollowUID, 20)
+
+        await viewModel.resumePendingActionAfterLogin(api: api, cache: cache)
+
+        XCTAssertFalse(viewModel.hasPendingFollow)
+        XCTAssertEqual(viewModel.users.first?.followed, true)
+        XCTAssertEqual(api.toggleFollowCalls, [FakeAPIClient.ToggleFollowCall(uid: 20, follow: true)])
+    }
+
     func testSyncFollowStateFromAnotherScreenUpdatesMatchingRow() async {
         let api = FakeAPIClient()
         api.userFollowersResponses = [

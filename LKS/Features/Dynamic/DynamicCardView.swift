@@ -36,7 +36,7 @@ struct DynamicAuthorHeader: View {
             if item.author.uid > 0 {
                 NavigationLink(value: AppRoute.userProfile(uid: item.author.uid)) {
                     authorIdentity
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -44,7 +44,7 @@ struct DynamicAuthorHeader: View {
                 .accessibilityIdentifier("\(identifierPrefix)-author")
             } else {
                 authorIdentity
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             }
             Spacer(minLength: LKSSpacing.sm)
             if let time = CommentTimeFormatter.string(from: item.time) {
@@ -236,7 +236,7 @@ struct DynamicBookCard: View {
                     .foregroundStyle(LKSColor.onSurfaceVariant)
             }
             .padding(LKSSpacing.sm)
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .background(LKSColor.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }

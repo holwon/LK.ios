@@ -104,6 +104,28 @@ final class BFFEnvelopeTests: XCTestCase {
         XCTAssertTrue(page.hasNext)
     }
 
+    func testCode8InvokesSessionExpiredHandlerBeforeThrowingUnauthorized() async {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {"code": 8, "message": "请登录"}
+            """)
+        }
+        let client = makeClient()
+        let flag = ExpiredFlag()
+        client.setUnauthorizedHandler { await flag.mark() }
+
+        do {
+            _ = try await client.homeFeed(channel: .hot, page: 1, pageSize: 20)
+            XCTFail("code 8 应抛出 unauthorized")
+        } catch APIError.unauthorized {
+        } catch {
+            XCTFail("错误类型不正确：\(error)")
+        }
+
+        let called = await flag.value
+        XCTAssertTrue(called)
+    }
+
     private func makeClient() -> BFFAPIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
@@ -121,5 +143,13 @@ final class BFFEnvelopeTests: XCTestCase {
             headerFields: ["Content-Type": "application/json"]
         )!
         return (response, Data(json.utf8))
+    }
+}
+
+private actor ExpiredFlag {
+    private(set) var value = false
+
+    func mark() {
+        value = true
     }
 }

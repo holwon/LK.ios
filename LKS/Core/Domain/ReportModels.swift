@@ -199,6 +199,18 @@ extension ReportTarget: Identifiable {
     }
 }
 
+struct ReportDraftSnapshot: Hashable, Sendable {
+    var selectedReasonCode: String?
+    var reasonText: String
+    var blockUser: Bool
+
+    init(selectedReasonCode: String? = nil, reasonText: String = "", blockUser: Bool = false) {
+        self.selectedReasonCode = selectedReasonCode
+        self.reasonText = reasonText
+        self.blockUser = blockUser
+    }
+}
+
 struct ReportDraft: Hashable, Sendable {
     let target: ReportTarget
     let reasonCode: String

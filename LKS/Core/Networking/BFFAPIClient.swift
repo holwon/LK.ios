@@ -5,6 +5,8 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
     let commentBaseURL: URL
     let session: URLSession
     let sessionProvider: any SessionProviding
+    private let unauthorizedHandler = UnauthorizedHandlerBox()
+    let dmPaging = DMPagingState()
 
     init(
         baseURL: URL = URL(string: "https://www.lightnovel.fun/api/pc-proxy")!,
@@ -16,6 +18,10 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         self.commentBaseURL = commentBaseURL
         self.session = session
         self.sessionProvider = sessionProvider
+    }
+
+    func setUnauthorizedHandler(_ handler: @escaping @Sendable () async -> Void) {
+        unauthorizedHandler.set(handler)
     }
 
     func homeFeed(channel: HomeChannel, page: Int, pageSize: Int) async throws -> BookPage {
@@ -405,6 +411,9 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
 
             if let json, let code = (json["code"] as? NSNumber)?.intValue {
                 if code == 8 {
+                    if let handler = unauthorizedHandler.current() {
+                        await handler()
+                    }
                     throw APIError.unauthorized
                 }
                 if code != 0 {
@@ -482,6 +491,23 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
 
     func clampedPageSize(_ value: Int) -> Int {
         min(max(value, 1), 50)
+    }
+}
+
+private final class UnauthorizedHandlerBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable () async -> Void)?
+
+    func set(_ handler: (@Sendable () async -> Void)?) {
+        lock.lock()
+        self.handler = handler
+        lock.unlock()
+    }
+
+    func current() -> (@Sendable () async -> Void)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return handler
     }
 }
 

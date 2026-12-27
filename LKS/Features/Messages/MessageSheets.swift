@@ -60,12 +60,12 @@ struct MessageReplySheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消", action: onCancel)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .accessibilityIdentifier("message-reply-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(viewModel.isSendingReply ? "发送中…" : "发送", action: onSend)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .disabled(
                             viewModel.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || viewModel.isSendingReply
@@ -142,7 +142,7 @@ struct MessageDetailSheet: View {
                     Button("关闭") {
                         dismiss()
                     }
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("message-detail-close")
                 }
             }

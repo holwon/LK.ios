@@ -401,6 +401,63 @@ final class DMAPIMappingTests: XCTestCase {
         XCTAssertEqual(requestCount, 0)
     }
 
+    func testDMConversationsAdaptsToOneBasedServerPageInfo() async throws {
+        var requests: [CapturedRequest] = []
+        MockURLProtocol.handler = { request in
+            let captured = try Self.capture(request)
+            requests.append(captured)
+            let sent = captured.body["page"] as? Int ?? -1
+            let serverPage = sent == 0 ? 1 : sent
+            return Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "list": [],
+                "page_info": {"cur": \(serverPage), "size": 20, "count": 40, "has_next": 1}
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "dm-key")
+
+        _ = try await client.dmConversations(page: 1, pageSize: 20)
+        _ = try await client.dmConversations(page: 2, pageSize: 20)
+
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[0].body["page"] as? Int, 0)
+        XCTAssertEqual(requests[1].body["page"] as? Int, 2)
+    }
+
+    func testDMMessagesFallsBackToOneBasedPageWhenZeroRejected() async throws {
+        var sentPages: [Int] = []
+        MockURLProtocol.handler = { request in
+            let captured = try Self.capture(request)
+            let sent = captured.body["page"] as? Int ?? -1
+            sentPages.append(sent)
+            if sent == 0 {
+                return Self.response(json: """
+                {"code": 3, "message": "参数错误"}
+                """)
+            }
+            return Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "items": [],
+                "pagination": {"page": \(sent), "page_size": 20, "total": 5, "has_more": 0}
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "dm-key")
+
+        let first = try await client.dmMessages(peerUID: 77, page: 1, pageSize: 20)
+        _ = try await client.dmMessages(peerUID: 77, page: 2, pageSize: 20)
+
+        XCTAssertEqual(sentPages, [0, 1, 2])
+        XCTAssertEqual(first.page, 1)
+    }
+
     private func makeClient(securityKey: String? = nil) -> BFFAPIClient {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]

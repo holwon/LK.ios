@@ -4,11 +4,12 @@ import UIKit
 struct BookDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel: BookDetailViewModel
     @State private var commentsViewModel: BookCommentsViewModel
     @State private var ratingViewModel: RatingViewModel
     @State private var isCoverViewerPresented = false
-    @State private var profileRoute: AppRoute?
+    @State private var profileRoute: UserProfileRoute?
     @State private var coverImage: UIImage?
     @Namespace private var coverNamespace
 
@@ -63,10 +64,8 @@ struct BookDetailView: View {
                 .environment(environment)
         }
         .navigationDestination(item: $profileRoute) { route in
-            if case .userProfile(let uid) = route {
-                UserProfileView(uid: uid)
-                    .environment(environment)
-            }
+            UserProfileView(uid: route.uid)
+                .environment(environment)
         }
         .navigationDestination(isPresented: $isCoverViewerPresented) {
             CoverViewerView(
@@ -134,7 +133,7 @@ struct BookDetailView: View {
             guard !Task.isCancelled else {
                 return
             }
-            withAnimation {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                 proxy.scrollTo("comment-\(commentID)", anchor: .top)
             }
         }
@@ -143,13 +142,7 @@ struct BookDetailView: View {
     @ViewBuilder
     private var feedbackToast: some View {
         if let message = commentsViewModel.feedbackMessage ?? ratingViewModel.feedbackMessage {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("comments-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))
@@ -502,7 +495,7 @@ struct BookDetailView: View {
                 imageCache: environment.imageCache,
                 onAuthorTap: { author in
                     guard author.uid > 0 else { return }
-                    profileRoute = .userProfile(uid: author.uid)
+                    profileRoute = UserProfileRoute(uid: author.uid)
                 }
             )
         }

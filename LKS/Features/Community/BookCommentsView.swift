@@ -35,8 +35,12 @@ struct BookCommentsView: View {
                 ReportSheet(
                     target: target,
                     api: api,
+                    initialSnapshot: viewModel.reportDraftSnapshot,
                     onSubmitted: { message in
                         viewModel.showFeedback(message)
+                    },
+                    onDraftSnapshot: { snapshot in
+                        viewModel.updateReportDraftSnapshot(snapshot)
                     },
                     onUnauthorized: {
                         viewModel.handleReportUnauthorized(target: target)
@@ -162,7 +166,7 @@ struct BookCommentsView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, LKSSpacing.md)
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
         .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous))
         .contentShape(Rectangle())
     }
@@ -224,7 +228,7 @@ struct BookCommentsView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("comments-refresh-retry")
                 }
@@ -292,7 +296,7 @@ struct BookCommentsView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("comments-load-more-retry")
             }

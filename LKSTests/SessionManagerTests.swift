@@ -3,6 +3,11 @@ import XCTest
 
 @MainActor
 final class SessionManagerTests: XCTestCase {
+    override func tearDown() {
+        MockURLProtocol.handler = nil
+        super.tearDown()
+    }
+
     func testGuestStaysGuestWithoutRestoreCall() async {
         let api = FakeAPIClient()
         let manager = makeManager(api: api)
@@ -255,6 +260,50 @@ final class SessionManagerTests: XCTestCase {
             XCTAssertEqual(manager.loginError, expected)
             XCTAssertEqual(manager.state, .guest)
         }
+    }
+
+    func testCode8ResponseFromReadEndpointExpiresActiveSessionThroughClientHandler() async {
+        let keychain = InMemoryKeychainStore()
+        try? SessionStore(keychain: keychain).save(Self.session)
+        let sessionStore = SessionStore(keychain: keychain)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        let client = BFFAPIClient(
+            baseURL: URL(string: "https://example.test")!,
+            session: URLSession(configuration: config),
+            sessionProvider: sessionStore
+        )
+        let manager = SessionManager(
+            api: client,
+            sessionStore: sessionStore,
+            libraryStore: makeLibraryStore(),
+            cacheCleaner: SessionCacheCleaner(applicationSupportBase: nil, cachesBase: nil)
+        )
+        client.setUnauthorizedHandler { [weak manager] in
+            await manager?.handleSessionExpired()
+        }
+        MockURLProtocol.handler = { _ in
+            let body = Data("{\"code\":8,\"message\":\"请登录\"}".utf8)
+            let response = HTTPURLResponse(
+                url: URL(string: "https://example.test")!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, body)
+        }
+
+        do {
+            _ = try await client.homeFeed(channel: .hot, page: 1, pageSize: 20)
+            XCTFail("code 8 应抛出 unauthorized")
+        } catch APIError.unauthorized {
+        } catch {
+            XCTFail("错误类型不正确：\(error)")
+        }
+
+        XCTAssertEqual(manager.state, .guest)
+        XCTAssertNil(sessionStore.session)
+        XCTAssertEqual(manager.notice, "登录已失效，请重新登录")
     }
 
     private func makeManager(

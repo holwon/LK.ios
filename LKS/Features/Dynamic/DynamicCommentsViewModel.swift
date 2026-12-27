@@ -65,6 +65,7 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
     private(set) var composer: ComposerState?
     private(set) var deleteRequest: DeleteRequest?
     private(set) var feedbackMessage: String?
+    private(set) var reportDraftSnapshot: ReportDraftSnapshot?
     private(set) var inFlightLikeIDs: Set<Int> = []
     private(set) var isDeleting = false
     private(set) var viewerUID: Int?
@@ -179,7 +180,14 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
         sheetRoute = .report(target)
     }
 
-    func handleReportUnauthorized(target: ReportTarget) {
+    func updateReportDraftSnapshot(_ snapshot: ReportDraftSnapshot) {
+        reportDraftSnapshot = snapshot
+    }
+
+    func handleReportUnauthorized(target: ReportTarget, snapshot: ReportDraftSnapshot? = nil) {
+        if let snapshot {
+            reportDraftSnapshot = snapshot
+        }
         pendingAction = .report(target)
         sheetRoute = .login
     }
@@ -210,6 +218,9 @@ final class DynamicCommentsViewModel: CommentRowViewModel, CommentComposerModel 
         let previous = sheetRoute
         if previous == .login, route == nil, !isAuthenticated {
             pendingAction = nil
+        }
+        if case .report = previous, route == nil {
+            reportDraftSnapshot = nil
         }
         if previous == .composer, route == nil, composer?.isSending != true {
             composer = nil

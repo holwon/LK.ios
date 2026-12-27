@@ -78,7 +78,7 @@ struct FollowListView: View {
             get: { viewModel.showsLoginSheet },
             set: { isPresented in
                 if !isPresented {
-                    viewModel.dismissLogin()
+                    viewModel.dismissLogin(isAuthenticated: sessionManager.isAuthenticated)
                 }
             }
         )
@@ -115,7 +115,8 @@ struct FollowListView: View {
                                         user: user,
                                         isGuest: environment.isGuest,
                                         api: environment.api,
-                                        cache: environment.communityCache
+                                        cache: environment.communityCache,
+                                        onUnauthorized: { await sessionManager.handleSessionExpired() }
                                     )
                                 }
                             }
@@ -210,7 +211,7 @@ private struct FollowUserRow: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

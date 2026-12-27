@@ -18,3 +18,9 @@ enum AppRoute: Hashable, Sendable, Identifiable {
 
     var id: AppRoute { self }
 }
+
+struct UserProfileRoute: Identifiable, Hashable, Sendable {
+    let uid: Int
+
+    var id: Int { uid }
+}

@@ -35,7 +35,7 @@ struct RatingSheetView: View {
                         dismiss()
                     }
                     .disabled(viewModel.isSubmitting)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("rating-cancel")
                 }
             }
@@ -177,7 +177,7 @@ struct RatingSheetView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("rating-retry")
             }

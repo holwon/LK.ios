@@ -6,11 +6,13 @@ struct VolumeCommentsSheet: View {
     let cache: CommunityCache
     var imageCache: ImageCache?
 
+    @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
+    @State private var navigationPath: [AppRoute] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             Group {
                 if let viewModel = coordinator.currentViewModel {
                     commentsContent(viewModel)
@@ -27,10 +29,11 @@ struct VolumeCommentsSheet: View {
                     Button("完成") {
                         dismiss()
                     }
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("volume-comments-done")
                 }
             }
+            .appRoutes(environment: environment)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -47,7 +50,11 @@ struct VolumeCommentsSheet: View {
                 isGuest: sessionManager.session == nil,
                 api: api,
                 cache: cache,
-                imageCache: imageCache
+                imageCache: imageCache,
+                onAuthorTap: { author in
+                    guard author.uid > 0 else { return }
+                    navigationPath.append(.userProfile(uid: author.uid))
+                }
             )
             .padding(.horizontal, LKSSpacing.screenMargin)
             .padding(.top, LKSSpacing.md)
@@ -64,13 +71,7 @@ struct VolumeCommentsSheet: View {
     @ViewBuilder
     private func feedbackToast(_ viewModel: BookCommentsViewModel) -> some View {
         if let message = viewModel.feedbackMessage {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("volume-comments-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))

@@ -469,7 +469,7 @@ enum UserMappers {
         let booksDTO = dto.publish?.books ?? dto.books
         let rawBooks = booksDTO?.rawBooks ?? []
         let mappedBooks = rawBooks.map { BFFMappers.book($0) }.filter { $0.id > 0 }
-        let booksPage = uiPageZeroBased(cur: booksDTO?.pageInfo?.cur ?? booksDTO?.pagination?.page, requestedPage: requestedPage)
+        let booksPage = uiPageFromServer(cur: booksDTO?.pageInfo?.cur ?? booksDTO?.pagination?.page, requestedPage: requestedPage)
         let booksSize = booksDTO?.pageInfo?.size ?? booksDTO?.pagination?.pageSize ?? requestedPageSize
         let booksTotal = booksDTO?.pageInfo?.count ?? booksDTO?.pagination?.total ?? booksDTO?.total?.value
         let booksHasMore = hasMore(
@@ -521,7 +521,7 @@ enum UserMappers {
         ])
         let rawBooks = visible ? (dto.list ?? dto.items ?? dto.cards ?? dto.books ?? []) : []
         let books = rawBooks.map { BFFMappers.book($0) }.filter { $0.id > 0 }
-        let uiPage = uiPageZeroBased(cur: dto.pageInfo?.cur ?? dto.pagination?.page, requestedPage: requestedPage)
+        let uiPage = uiPageFromServer(cur: dto.pageInfo?.cur ?? dto.pagination?.page, requestedPage: requestedPage)
         let pageSize = dto.pageInfo?.size ?? dto.pagination?.pageSize ?? requestedPageSize
         let total = dto.pageInfo?.count ?? dto.pagination?.total ?? dto.total?.value ?? dto.count?.value
         let hasMore = visible && Self.hasMore(
@@ -617,8 +617,8 @@ enum UserMappers {
         )
     }
 
-    static func uiPageZeroBased(cur: Int?, requestedPage: Int) -> Int {
-        max(requestedPage, 1)
+    static func uiPageFromServer(cur: Int?, requestedPage: Int) -> Int {
+        max(cur ?? requestedPage, 1)
     }
 
     static func hasMore(

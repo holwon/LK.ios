@@ -23,6 +23,7 @@ struct DMConversationView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 inputArea
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dm-conversation-screen")
             .task(id: sessionManager.session?.uid) {
                 await open()
@@ -122,7 +123,7 @@ struct DMConversationView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("dm-load-more-retry")
                 }
@@ -177,7 +178,7 @@ struct DMConversationView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("dm-thread-state-retry")
                 }
@@ -198,7 +199,7 @@ struct DMConversationView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isSending)
                     .accessibilityIdentifier("dm-send-retry")

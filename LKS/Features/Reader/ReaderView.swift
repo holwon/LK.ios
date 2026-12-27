@@ -143,13 +143,7 @@ struct ReaderView: View {
         }
         .overlay(alignment: .bottom) {
             if let toastMessage {
-                Text(toastMessage)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.black.opacity(0.78), in: Capsule())
-                    .padding(.bottom, 96)
+                LKSToast(message: toastMessage, bottomPadding: 96)
                     .accessibilityIdentifier("reader-bookmark-toast")
                     .task(id: toastMessage) {
                         try? await Task.sleep(for: .seconds(1.6))
@@ -172,7 +166,7 @@ struct ReaderView: View {
     }
 
     private var barControlSize: CGFloat {
-        min(controlSize, 44)
+        max(LKSSize.touchTarget, min(controlSize, 56))
     }
 
     private var usesCompactReaderControls: Bool {
@@ -260,172 +254,216 @@ struct ReaderView: View {
     }
 
     private func topBar(overlay: Bool) -> some View {
-        let bar = HStack(spacing: 4) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
-                    .frame(width: barControlSize, height: barControlSize)
-            }
-            .accessibilityLabel("返回")
-            .accessibilityIdentifier("reader-close-button")
-
-            VStack(alignment: .leading, spacing: 2) {
-                if !usesCompactReaderControls {
-                    Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                Text(viewModel.chapterTitle.isEmpty ? "加载中…" : viewModel.chapterTitle)
-                    .font(LKSFont.chapterTitle)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .accessibilityIdentifier("reader-chapter-title")
-            }
-
-            Spacer(minLength: 4)
-
-            Button {
-                toggleBookmark()
-            } label: {
-                Image(systemName: isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
-                    .font(.body.weight(.semibold))
-                    .frame(width: barControlSize, height: barControlSize)
-            }
-            .disabled(viewModel.phase != .loaded)
-            .accessibilityLabel(isCurrentPageBookmarked ? "取消书签" : "添加书签")
-            .accessibilityIdentifier("reader-bookmark-button")
-
-            Button {
-                isContentsPresented = true
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.body.weight(.semibold))
-                    .frame(width: barControlSize, height: barControlSize)
-            }
-            .accessibilityLabel("目录")
-            .accessibilityHint("查看书签列表")
-            .accessibilityIdentifier("reader-contents-button")
-
-            Button {
-                isSettingsPresented = true
-            } label: {
-                Text("Aa")
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: barControlSize, minHeight: barControlSize)
-            }
-            .accessibilityLabel("阅读设置")
-            .accessibilityIdentifier("reader-settings-button")
-
-            if !usesCompactReaderControls {
-                volumeCommentsButton
-            }
-
+        let bar: AnyView = {
             if usesCompactReaderControls {
-                Menu {
-                    Button {
-                        openVolumeComments()
-                    } label: {
-                        Label("本卷评论", systemImage: "bubble.left.and.bubble.right")
+                return AnyView(
+                    HStack(spacing: 4) {
+                        closeButton
+                        chapterTitles
+                        Spacer(minLength: 4)
+                        bookmarkButton
+                        contentsButton
+                        settingsButton
+                        compactMoreMenu
                     }
-                    .disabled(viewModel.currentVolumeID == nil)
-                    .accessibilityIdentifier("reader-volume-comments-menu-item")
-
-                    Button {
-                        pendingEntry = .start
-                        Task {
-                            await viewModel.goToPrevious(api: environment.api)
-                        }
-                    } label: {
-                        Label("上一章", systemImage: "chevron.up")
-                    }
-                    .disabled(!viewModel.canGoPrevious)
-
-                    Button {
-                        pendingEntry = .start
-                        Task {
-                            await viewModel.goToNext(api: environment.api)
-                        }
-                    } label: {
-                        Label("下一章", systemImage: "chevron.down")
-                    }
-                    .disabled(!viewModel.canGoNext)
-
-                    Button {
-                        displayMode = displayMode == .paged ? .scroll : .paged
-                        isChromeVisible = true
-                    } label: {
-                        Label(
-                            displayMode == .paged ? "切换到滚动模式" : "切换到分页模式",
-                            systemImage: displayMode == .paged ? "text.justify" : "book.pages"
-                        )
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.body.weight(.semibold))
-                        .frame(width: barControlSize, height: barControlSize)
-                }
-                .accessibilityLabel("更多阅读操作")
-                .accessibilityIdentifier("reader-more-menu")
-            } else {
-                Button {
-                    displayMode = displayMode == .paged ? .scroll : .paged
-                    isChromeVisible = true
-                } label: {
-                    Text(displayMode == .paged ? "滚动" : "分页")
-                        .font(.footnote.weight(.medium))
-                        .frame(minHeight: barControlSize)
-                }
-                .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
-                .accessibilityIdentifier("reader-mode-toggle")
-
-                Button {
-                    pendingEntry = .start
-                    Task {
-                        await viewModel.goToPrevious(api: environment.api)
-                    }
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.body.weight(.semibold))
-                        .frame(width: barControlSize, height: barControlSize)
-                }
-                .disabled(!viewModel.canGoPrevious)
-                .accessibilityLabel("上一章")
-                .accessibilityIdentifier("reader-prev-button")
-
-                Button {
-                    pendingEntry = .start
-                    Task {
-                        await viewModel.goToNext(api: environment.api)
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.body.weight(.semibold))
-                        .frame(width: barControlSize, height: barControlSize)
-                }
-                .disabled(!viewModel.canGoNext)
-                .accessibilityLabel("下一章")
-                .accessibilityIdentifier("reader-next-button")
+                )
             }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+            return AnyView(
+                VStack(spacing: 0) {
+                    HStack(spacing: 4) {
+                        closeButton
+                        chapterTitles
+                        Spacer(minLength: 4)
+                        bookmarkButton
+                        contentsButton
+                    }
+                    HStack(spacing: 8) {
+                        settingsButton
+                        volumeCommentsButton
+                        Spacer(minLength: 4)
+                        modeToggleButton
+                        previousChapterButton
+                        nextChapterButton
+                    }
+                }
+            )
+        }()
+        let paddedBar = bar
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
 
         return Group {
             if overlay {
                 GlassEffectContainer(spacing: 12) {
                     AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
-                        bar
+                        paddedBar
                     }
                 }
             } else {
-                bar
+                paddedBar
                     .background(theme.backgroundColor)
             }
         }
+    }
+
+    private var closeButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .accessibilityLabel("返回")
+        .accessibilityIdentifier("reader-close-button")
+    }
+
+    private var chapterTitles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !usesCompactReaderControls {
+                Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Text(viewModel.chapterTitle.isEmpty ? "加载中…" : viewModel.chapterTitle)
+                .font(LKSFont.chapterTitle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityIdentifier("reader-chapter-title")
+        }
+    }
+
+    private var bookmarkButton: some View {
+        Button {
+            toggleBookmark()
+        } label: {
+            Image(systemName: isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .disabled(viewModel.phase != .loaded)
+        .accessibilityLabel(isCurrentPageBookmarked ? "取消书签" : "添加书签")
+        .accessibilityIdentifier("reader-bookmark-button")
+    }
+
+    private var contentsButton: some View {
+        Button {
+            isContentsPresented = true
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .accessibilityLabel("目录")
+        .accessibilityHint("查看书签列表")
+        .accessibilityIdentifier("reader-contents-button")
+    }
+
+    private var settingsButton: some View {
+        Button {
+            isSettingsPresented = true
+        } label: {
+            Text("Aa")
+                .font(.body.weight(.semibold))
+                .frame(minWidth: barControlSize, minHeight: barControlSize)
+        }
+        .accessibilityLabel("阅读设置")
+        .accessibilityIdentifier("reader-settings-button")
+    }
+
+    private var modeToggleButton: some View {
+        Button {
+            displayMode = displayMode == .paged ? .scroll : .paged
+            isChromeVisible = true
+        } label: {
+            Text(displayMode == .paged ? "滚动" : "分页")
+                .font(.footnote.weight(.medium))
+                .frame(minWidth: barControlSize, minHeight: barControlSize)
+        }
+        .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
+        .accessibilityIdentifier("reader-mode-toggle")
+    }
+
+    private var previousChapterButton: some View {
+        Button {
+            pendingEntry = .start
+            Task {
+                await viewModel.goToPrevious(api: environment.api)
+            }
+        } label: {
+            Image(systemName: "chevron.up")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .disabled(!viewModel.canGoPrevious)
+        .accessibilityLabel("上一章")
+        .accessibilityIdentifier("reader-prev-button")
+    }
+
+    private var nextChapterButton: some View {
+        Button {
+            pendingEntry = .start
+            Task {
+                await viewModel.goToNext(api: environment.api)
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .disabled(!viewModel.canGoNext)
+        .accessibilityLabel("下一章")
+        .accessibilityIdentifier("reader-next-button")
+    }
+
+    private var compactMoreMenu: some View {
+        Menu {
+            Button {
+                openVolumeComments()
+            } label: {
+                Label("本卷评论", systemImage: "bubble.left.and.bubble.right")
+            }
+            .disabled(viewModel.currentVolumeID == nil)
+            .accessibilityIdentifier("reader-volume-comments-menu-item")
+
+            Button {
+                pendingEntry = .start
+                Task {
+                    await viewModel.goToPrevious(api: environment.api)
+                }
+            } label: {
+                Label("上一章", systemImage: "chevron.up")
+            }
+            .disabled(!viewModel.canGoPrevious)
+
+            Button {
+                pendingEntry = .start
+                Task {
+                    await viewModel.goToNext(api: environment.api)
+                }
+            } label: {
+                Label("下一章", systemImage: "chevron.down")
+            }
+            .disabled(!viewModel.canGoNext)
+
+            Button {
+                displayMode = displayMode == .paged ? .scroll : .paged
+                isChromeVisible = true
+            } label: {
+                Label(
+                    displayMode == .paged ? "切换到滚动模式" : "切换到分页模式",
+                    systemImage: displayMode == .paged ? "text.justify" : "book.pages"
+                )
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.body.weight(.semibold))
+                .frame(width: barControlSize, height: barControlSize)
+        }
+        .accessibilityLabel("更多阅读操作")
+        .accessibilityIdentifier("reader-more-menu")
     }
 
     private var volumeCommentsButton: some View {
@@ -615,8 +653,8 @@ struct ReaderView: View {
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.15), in: Capsule())
-                    .foregroundStyle(.orange)
+                    .background(LKSColor.star.opacity(0.15), in: Capsule())
+                    .foregroundStyle(LKSColor.star)
             }
 
             Text(lockMessage)

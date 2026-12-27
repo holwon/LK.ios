@@ -103,6 +103,29 @@ final class CommentContentParserTests: XCTestCase {
         XCTAssertTrue(parsed.links.isEmpty)
     }
 
+    @MainActor
+    func testParseMemoReusesParsedResultUntilContentOrCatalogChanges() {
+        var parseCount = 0
+        let catalog = [star.code: star]
+        let memo = CommentParseMemo(parse: { content, emojis in
+            parseCount += 1
+            return CommentContentParser.parse(content, emojis: emojis)
+        })
+
+        let first = memo.parsed(content: "你好[s:46]", emojis: catalog)
+        let second = memo.parsed(content: "你好[s:46]", emojis: catalog)
+        XCTAssertEqual(parseCount, 1)
+        XCTAssertEqual(first.segments, second.segments)
+
+        let changedContent = memo.parsed(content: "你好[s:46]！", emojis: catalog)
+        XCTAssertEqual(parseCount, 2)
+        XCTAssertEqual(changedContent.plainText, "你好[s:46]！")
+
+        let withSecondEmoji = memo.parsed(content: "你好[s:46]！", emojis: [star.code: star, neko.code: neko])
+        XCTAssertEqual(parseCount, 3)
+        XCTAssertEqual(withSecondEmoji.plainText, "你好[s:46]！")
+    }
+
     func testParserDoesNotReplaceEmojiInsideLinks() {
         let catalog = [star.code: star]
 

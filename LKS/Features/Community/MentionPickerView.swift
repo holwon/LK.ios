@@ -170,7 +170,7 @@ struct MentionPickerView: View {
                     .font(LKSFont.caption)
                     .foregroundStyle(LKSColor.onSurfaceVariant)
             }
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .padding(LKSSpacing.md)
             .accessibilityIdentifier("comment-composer-mention-loading")
         case .failed(let message):
@@ -184,7 +184,7 @@ struct MentionPickerView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("comment-composer-mention-retry")
             }
@@ -280,7 +280,7 @@ struct MentionPickerView: View {
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
                 }
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

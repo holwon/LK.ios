@@ -53,6 +53,7 @@ struct RootTabView: View {
                 Task {
                     await environment.messageStore.signOut()
                 }
+                environment.dynamicUnreadStore.reset()
             case .restoring:
                 break
             }
@@ -74,7 +75,7 @@ struct RootTabView: View {
     }
 }
 
-private extension View {
+extension View {
     func appRoutes(environment: AppEnvironment) -> some View {
         navigationDestination(for: AppRoute.self) { route in
             switch route {

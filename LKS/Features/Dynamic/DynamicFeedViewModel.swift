@@ -284,6 +284,15 @@ final class DynamicFeedViewModel {
         }
     }
 
+    func resetForSignOut() {
+        states = [:]
+        generations = [:]
+        emojiCatalog = [:]
+        hasLoadedEmojiCatalog = false
+        deleteRequest = nil
+        isDeleting = false
+    }
+
     func showGuestFollowGate() {
         selectedTab = .follow
         states[.follow] = FeedState(phase: .loaded)

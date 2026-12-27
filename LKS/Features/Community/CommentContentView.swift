@@ -1,6 +1,35 @@
 import SwiftUI
 import UIKit
 
+@MainActor
+final class CommentParseMemo {
+    private struct Key: Equatable {
+        let content: String
+        let emojiCount: Int
+    }
+
+    private let parse: (String, [String: CommentEmoji]) -> ParsedCommentContent
+    private var key: Key?
+    private var value: ParsedCommentContent?
+
+    init(parse: @escaping (String, [String: CommentEmoji]) -> ParsedCommentContent = {
+        CommentContentParser.parse($0, emojis: $1)
+    }) {
+        self.parse = parse
+    }
+
+    func parsed(content: String, emojis: [String: CommentEmoji]) -> ParsedCommentContent {
+        let newKey = Key(content: content, emojiCount: emojis.count)
+        if newKey == key, let value {
+            return value
+        }
+        let parsed = parse(content, emojis)
+        key = newKey
+        value = parsed
+        return parsed
+    }
+}
+
 struct CommentTextView: View {
     let content: String
     let emojis: [String: CommentEmoji]
@@ -9,9 +38,10 @@ struct CommentTextView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var emojiSize: CGFloat = 20
     @State private var emojiImages: [String: UIImage] = [:]
+    @State private var memo = CommentParseMemo()
 
     var body: some View {
-        let parsed = CommentContentParser.parse(content, emojis: emojis)
+        let parsed = memo.parsed(content: content, emojis: emojis)
         text(for: parsed.segments)
             .font(LKSFont.body)
             .foregroundStyle(LKSColor.onSurface)

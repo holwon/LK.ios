@@ -4,6 +4,7 @@ struct ReportSheet: View {
     let api: any APIClient
     var onSubmitted: ((String) -> Void)?
     var onUnauthorized: @MainActor () async -> Void = {}
+    var onDraftSnapshot: ((ReportDraftSnapshot) -> Void)?
     @State private var viewModel: ReportViewModel
     @FocusState private var isTextFocused: Bool
 
@@ -12,13 +13,16 @@ struct ReportSheet: View {
     init(
         target: ReportTarget,
         api: any APIClient,
+        initialSnapshot: ReportDraftSnapshot? = nil,
         onSubmitted: ((String) -> Void)? = nil,
+        onDraftSnapshot: ((ReportDraftSnapshot) -> Void)? = nil,
         onUnauthorized: @escaping @MainActor () async -> Void = {}
     ) {
         self.api = api
         self.onSubmitted = onSubmitted
+        self.onDraftSnapshot = onDraftSnapshot
         self.onUnauthorized = onUnauthorized
-        _viewModel = State(initialValue: ReportViewModel(target: target))
+        _viewModel = State(initialValue: ReportViewModel(target: target, snapshot: initialSnapshot))
     }
 
     var body: some View {
@@ -50,7 +54,7 @@ struct ReportSheet: View {
                         dismiss()
                     }
                     .disabled(viewModel.isSubmitting)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("report-cancel")
                 }
             }
@@ -197,7 +201,7 @@ struct ReportSheet: View {
             }
             .padding(.horizontal, LKSSpacing.md)
             .padding(.vertical, LKSSpacing.sm)
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -277,7 +281,7 @@ struct ReportSheet: View {
         }
         .tint(LKSColor.primary)
         .padding(LKSSpacing.md)
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
         .background(
             LKSColor.surfaceContainer,
             in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous)
@@ -300,7 +304,7 @@ struct ReportSheet: View {
             }
             .font(LKSFont.captionMedium)
             .foregroundStyle(LKSColor.primary)
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .contentShape(Rectangle())
             .accessibilityIdentifier("report-submit-retry")
         }
@@ -378,7 +382,10 @@ struct ReportSheet: View {
     private func submit() {
         isTextFocused = false
         Task {
-            await viewModel.submit(api: api, onUnauthorized: onUnauthorized)
+            await viewModel.submit(api: api, onUnauthorized: {
+                onDraftSnapshot?(viewModel.snapshot)
+                await onUnauthorized()
+            })
         }
     }
 }

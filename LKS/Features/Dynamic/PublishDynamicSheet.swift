@@ -9,9 +9,11 @@ struct PublishDynamicSheet: View {
     var onPublished: (PublishedDynamic) -> Void = { _ in }
     var onUnauthorized: @MainActor () async -> Void = {}
 
+    @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel = PublishDynamicViewModel()
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var showsLoginSheet = false
     @FocusState private var isContentFocused: Bool
 
     var body: some View {
@@ -39,7 +41,7 @@ struct PublishDynamicSheet: View {
                         dismiss()
                     }
                     .disabled(viewModel.isSending)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("publish-dynamic-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -53,13 +55,21 @@ struct PublishDynamicSheet: View {
                         }
                     }
                     .disabled(!viewModel.canSubmit)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .accessibilityIdentifier("publish-dynamic-submit")
                 }
             }
             .interactiveDismissDisabled(viewModel.isSending)
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showsLoginSheet) {
+            LoginView()
+        }
+        .onChange(of: sessionManager.state) { _, state in
+            if case .authenticated = state {
+                viewModel.clearError()
+            }
+        }
         .task {
             await viewModel.loadTopicTags(api: api)
         }
@@ -181,7 +191,7 @@ struct PublishDynamicSheet: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("publish-dynamic-topic-retry")
                 }
@@ -348,7 +358,7 @@ struct PublishDynamicSheet: View {
                         }
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("publish-dynamic-book-retry")
                     }
@@ -386,7 +396,7 @@ struct PublishDynamicSheet: View {
                     }
                     .padding(.horizontal, LKSSpacing.md)
                     .padding(.vertical, LKSSpacing.xs)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -463,7 +473,7 @@ struct PublishDynamicSheet: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("publish-dynamic-retry")
             }
@@ -495,17 +505,22 @@ struct PublishDynamicSheet: View {
     private func submit() {
         guard viewModel.canSubmit else {
             Task {
-                await viewModel.submit(api: api, cache: cache, onUnauthorized: onUnauthorized)
+                await viewModel.submit(api: api, cache: cache, onUnauthorized: handleUnauthorized)
             }
             return
         }
         isContentFocused = false
         Task {
-            await viewModel.submit(api: api, cache: cache, onUnauthorized: onUnauthorized)
+            await viewModel.submit(api: api, cache: cache, onUnauthorized: handleUnauthorized)
             if let published = viewModel.publishedDynamic {
                 onPublished(published)
                 dismiss()
             }
         }
+    }
+
+    private func handleUnauthorized() async {
+        showsLoginSheet = true
+        await onUnauthorized()
     }
 }

@@ -153,20 +153,34 @@ final class FollowListViewModel {
         await loadMore(api: api, cache: cache)
     }
 
-    func toggleFollow(user: FollowUser, isGuest: Bool, api: any APIClient, cache: CommunityCache) async {
+    func toggleFollow(
+        user: FollowUser,
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
+    ) async {
         if isGuest {
             hasPendingFollow = true
             pendingFollowUID = user.uid
             showsLoginSheet = true
             return
         }
-        await performFollow(uid: user.uid, targetFollowed: !user.followed, api: api, cache: cache)
+        await performFollow(
+            uid: user.uid,
+            targetFollowed: !user.followed,
+            api: api,
+            cache: cache,
+            onUnauthorized: onUnauthorized
+        )
     }
 
-    func dismissLogin() {
+    func dismissLogin(isAuthenticated: Bool = false) {
         showsLoginSheet = false
-        hasPendingFollow = false
-        pendingFollowUID = nil
+        if !isAuthenticated {
+            hasPendingFollow = false
+            pendingFollowUID = nil
+        }
     }
 
     func resumePendingActionAfterLogin(api: any APIClient, cache: CommunityCache) async {
@@ -194,7 +208,8 @@ final class FollowListViewModel {
         uid targetUID: Int,
         targetFollowed: Bool,
         api: any APIClient,
-        cache: CommunityCache
+        cache: CommunityCache,
+        onUnauthorized: @MainActor () async -> Void = {}
     ) async {
         guard !inFlightFollowUIDs.contains(targetUID) else {
             return
@@ -219,6 +234,7 @@ final class FollowListViewModel {
             pendingFollowUID = targetUID
             showsLoginSheet = true
             feedbackMessage = APIError.unauthorized.userMessage
+            await onUnauthorized()
         } catch let error as APIError {
             users = previous
             inFlightFollowUIDs.remove(targetUID)

@@ -7,6 +7,7 @@ struct UserProfileView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: UserProfileViewModel
     @State private var feedbackPresented = false
+    @State private var dmDestination: DMDestination?
 
     init(uid: Int) {
         self.uid = uid
@@ -59,6 +60,7 @@ struct UserProfileView: View {
         .navigationTitle("用户主页")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { followBar }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("user-profile-screen")
         .refreshable {
             await viewModel.refresh(api: environment.api, cache: environment.communityCache)
@@ -70,9 +72,13 @@ struct UserProfileView: View {
         .sheet(isPresented: loginSheetBinding) {
             LoginView()
         }
+        .navigationDestination(item: $dmDestination) { destination in
+            DMConversationView(peerUID: destination.uid, peerName: destination.name)
+                .environment(environment)
+        }
         .onChange(of: sessionManager.state) { _, newState in
             viewModel.applyViewerUID(sessionManager.session?.uid)
-            if case .authenticated = newState, viewModel.hasPendingFollow {
+            if case .authenticated = newState, viewModel.hasPendingLoginAction {
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(350))
                     guard !Task.isCancelled else { return }
@@ -80,6 +86,15 @@ struct UserProfileView: View {
                         api: environment.api,
                         cache: environment.communityCache
                     )
+                    if await viewModel.resumePendingDMAfterLogin(
+                        api: environment.api,
+                        cache: environment.communityCache
+                    ) {
+                        dmDestination = DMDestination(
+                            uid: uid,
+                            name: viewModel.user?.displayName ?? "用户 \(uid)"
+                        )
+                    }
                 }
             } else if viewModel.user != nil {
                 Task {
@@ -199,7 +214,8 @@ struct UserProfileView: View {
                             await viewModel.toggleFollow(
                                 isGuest: environment.isGuest,
                                 api: environment.api,
-                                cache: environment.communityCache
+                                cache: environment.communityCache,
+                                onUnauthorized: { await sessionManager.handleSessionExpired() }
                             )
                         }
                     } label: {
@@ -296,7 +312,7 @@ struct UserProfileView: View {
                 .font(LKSFont.caption)
                 .foregroundStyle(LKSColor.onSurfaceVariant)
         }
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
         .contentShape(Rectangle())
     }
 
@@ -765,7 +781,7 @@ private struct DynamicSummaryCard: View {
                             .foregroundStyle(LKSColor.onSurfaceVariant)
                     }
                     .padding(LKSSpacing.sm)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .background(LKSColor.surface, in: RoundedRectangle(cornerRadius: LKSRadius.cover, style: .continuous))
                     .contentShape(Rectangle())
                 }
@@ -776,4 +792,11 @@ private struct DynamicSummaryCard: View {
         .padding(LKSSpacing.md)
         .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous))
     }
+}
+
+private struct DMDestination: Identifiable, Hashable {
+    let uid: Int
+    let name: String
+
+    var id: Int { uid }
 }

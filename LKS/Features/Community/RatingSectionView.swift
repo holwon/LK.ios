@@ -105,7 +105,7 @@ struct RatingSectionView: View {
                 Text(primaryButtonTitle)
             }
             .buttonStyle(LKSSecondaryButtonStyle())
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .accessibilityHint(isGuest ? "登录后给本书评分" : (viewModel.hasRated ? "查看我的评分" : "打开评分面板"))
             .accessibilityIdentifier("book-rating-action")
 
@@ -115,7 +115,7 @@ struct RatingSectionView: View {
                 Text(viewButtonTitle)
             }
             .buttonStyle(LKSOutlineButtonStyle())
-            .frame(minHeight: LKSSize.touchTarget)
+            .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
             .accessibilityLabel(viewButtonAccessibilityLabel)
             .accessibilityIdentifier("book-rating-list-entry")
         }

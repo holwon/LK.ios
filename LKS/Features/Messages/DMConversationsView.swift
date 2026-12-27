@@ -75,7 +75,7 @@ struct DMConversationsView: View {
                         }
                         .font(LKSFont.captionMedium)
                         .foregroundStyle(LKSColor.primary)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("dm-conversations-refresh-retry")
                     }
@@ -141,7 +141,7 @@ struct DMConversationsView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("dm-conversations-load-more-retry")
             }
@@ -264,7 +264,7 @@ private struct DMConversationRowView: View {
                     if conversation.unreadCount > 0 {
                         Text(conversation.unreadCount > 99 ? "99+" : "\(conversation.unreadCount)")
                             .font(LKSFont.badge)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(LKSColor.surface)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(LKSColor.error, in: Capsule())
@@ -276,7 +276,7 @@ private struct DMConversationRowView: View {
         }
         .padding(.horizontal, LKSSpacing.screenMargin)
         .padding(.vertical, LKSSpacing.md)
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
         .contentShape(Rectangle())
         .accessibilityLabel(
             conversation.unreadCount > 0

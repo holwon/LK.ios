@@ -23,8 +23,19 @@ final class ReportViewModel {
     private(set) var didSubmit = false
     private(set) var successMessage: String?
 
-    init(target: ReportTarget) {
+    init(target: ReportTarget, snapshot: ReportDraftSnapshot? = nil) {
         self.target = target
+        selectedReasonCode = snapshot?.selectedReasonCode
+        reasonText = snapshot?.reasonText ?? ""
+        blockUser = snapshot?.blockUser ?? false
+    }
+
+    var snapshot: ReportDraftSnapshot {
+        ReportDraftSnapshot(
+            selectedReasonCode: selectedReasonCode,
+            reasonText: reasonText,
+            blockUser: blockUser
+        )
     }
 
     var availableReasons: [ReportReason] {

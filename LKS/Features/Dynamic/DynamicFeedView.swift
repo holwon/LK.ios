@@ -18,6 +18,7 @@ struct DynamicFeedView: View {
     @State private var viewModel = DynamicFeedViewModel()
     @State private var showsLoginSheet = false
     @State private var showsPublishSheet = false
+    @State private var pendingPublishAfterLogin = false
     @State private var hasAppeared = false
 
     var body: some View {
@@ -34,12 +35,13 @@ struct DynamicFeedView: View {
                     if sessionManager.isAuthenticated {
                         showsPublishSheet = true
                     } else {
+                        pendingPublishAfterLogin = true
                         showsLoginSheet = true
                     }
                 } label: {
                     Text("发布")
                         .font(LKSFont.bodyMedium)
-                        .frame(minHeight: LKSSize.touchTarget)
+                        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 }
                 .accessibilityLabel("发布动态")
                 .accessibilityIdentifier("dynamic-feed-publish")
@@ -69,22 +71,32 @@ struct DynamicFeedView: View {
             )
         }
         .onChange(of: sessionManager.state) { _, newState in
-            guard case .authenticated = newState else {
-                return
-            }
-            Task {
-                await viewModel.resumePendingInteraction(
-                    isGuest: false,
-                    api: environment.api,
-                    cache: environment.communityCache
-                )
-                await viewModel.refresh(api: environment.api, cache: environment.communityCache)
-                await environment.dynamicUnreadStore.markOpened(
-                    api: environment.api,
-                    isLoggedIn: true,
-                    tab: .mixed,
-                    firstItem: viewModel.mixedFirstItem
-                )
+            switch newState {
+            case .authenticated:
+                Task {
+                    await viewModel.resumePendingInteraction(
+                        isGuest: false,
+                        api: environment.api,
+                        cache: environment.communityCache
+                    )
+                    await viewModel.refresh(api: environment.api, cache: environment.communityCache)
+                    await environment.dynamicUnreadStore.markOpened(
+                        api: environment.api,
+                        isLoggedIn: true,
+                        tab: .mixed,
+                        firstItem: viewModel.mixedFirstItem
+                    )
+                    if pendingPublishAfterLogin {
+                        pendingPublishAfterLogin = false
+                        try? await Task.sleep(for: .milliseconds(350))
+                        guard !Task.isCancelled else { return }
+                        showsPublishSheet = true
+                    }
+                }
+            case .guest:
+                viewModel.resetForSignOut()
+            case .restoring:
+                break
             }
         }
         .sheet(item: activeSheetBinding) { sheet in
@@ -154,6 +166,9 @@ struct DynamicFeedView: View {
                 }
                 showsPublishSheet = false
                 showsLoginSheet = false
+                if !sessionManager.isAuthenticated {
+                    pendingPublishAfterLogin = false
+                }
                 viewModel.interactions.dismissLogin(isAuthenticated: sessionManager.isAuthenticated)
             }
         )
@@ -162,13 +177,7 @@ struct DynamicFeedView: View {
     @ViewBuilder
     private var feedFeedbackToast: some View {
         if let message = viewModel.interactions.feedbackMessage {
-            Text(message)
-                .font(LKSFont.captionMedium)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: Capsule())
-                .padding(.bottom, LKSSpacing.lg)
+            LKSToast(message: message)
                 .accessibilityIdentifier("dynamic-feed-feedback")
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(2.2))

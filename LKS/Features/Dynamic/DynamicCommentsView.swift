@@ -92,7 +92,7 @@ struct DynamicCommentsSectionView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, LKSSpacing.md)
-        .frame(minHeight: LKSSize.touchTarget)
+        .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
         .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card, style: .continuous))
         .contentShape(Rectangle())
     }
@@ -187,7 +187,7 @@ struct DynamicCommentsSectionView: View {
                     }
                     .font(LKSFont.captionMedium)
                     .foregroundStyle(LKSColor.primary)
-                    .frame(minHeight: LKSSize.touchTarget)
+                    .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                     .contentShape(Rectangle())
                     .accessibilityIdentifier("dynamic-comments-refresh-retry")
                 }
@@ -263,7 +263,7 @@ struct DynamicCommentsSectionView: View {
                 }
                 .font(LKSFont.captionMedium)
                 .foregroundStyle(LKSColor.primary)
-                .frame(minHeight: LKSSize.touchTarget)
+                .frame(minWidth: LKSSize.touchTarget, minHeight: LKSSize.touchTarget)
                 .contentShape(Rectangle())
                 .accessibilityIdentifier("dynamic-comments-load-more-retry")
             }
