@@ -2,8 +2,30 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-struct CommentComposerView: View {
-    let viewModel: BookCommentsViewModel
+@MainActor
+protocol CommentComposerModel: AnyObject {
+    var composer: CommentComposerState? { get }
+    var emojiList: [CommentEmoji] { get }
+    var isLoadingEmojis: Bool { get }
+    func ensureEmojiCatalog(api: any APIClient, cache: CommunityCache) async
+    func updateComposerText(_ text: String)
+    func insertComposerEmoji(_ emoji: CommentEmoji)
+    func insertComposerMentionTrigger()
+    func selectComposerMention(_ user: FollowUser)
+    func addComposerImages(_ images: [UIImage], api: any APIClient) async
+    func retryComposerAttachment(id: UUID, api: any APIClient) async
+    func removeComposerAttachment(id: UUID)
+    func dismissComposer()
+    func sendComposer(
+        api: any APIClient,
+        cache: CommunityCache,
+        author: CommentAuthor,
+        onUnauthorized: @MainActor () async -> Void
+    ) async
+}
+
+struct CommentComposerView<ViewModel: CommentComposerModel>: View {
+    let viewModel: ViewModel
     let api: any APIClient
     let cache: CommunityCache
     let author: CommentAuthor

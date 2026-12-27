@@ -23,6 +23,7 @@ final class DynamicFeedViewModel {
     }
 
     let pageSize: Int
+    let interactions = DynamicInteractionCoordinator()
     private(set) var selectedTab: DynamicFeedTab = .mixed
     private(set) var emojiCatalog: [String: CommentEmoji] = [:]
     private var states: [DynamicFeedTab: FeedState] = [:]
@@ -67,6 +68,116 @@ final class DynamicFeedViewModel {
 
     var mixedFirstItem: DynamicItem? {
         states[.mixed]?.items.first
+    }
+
+    func item(withID id: Int) -> DynamicItem? {
+        for state in states.values {
+            if let item = state.items.first(where: { $0.id == id }) {
+                return item
+            }
+        }
+        return nil
+    }
+
+    func toggleLike(
+        dynamicID: Int,
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache
+    ) async {
+        guard let item = item(withID: dynamicID) else {
+            return
+        }
+        await interactions.toggleLike(
+            item: item,
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item(withID: id) },
+            apply: { [weak self] updated in self?.replaceItem(updated) }
+        )
+    }
+
+    func toggleFavorite(
+        dynamicID: Int,
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache
+    ) async {
+        guard let item = item(withID: dynamicID) else {
+            return
+        }
+        await interactions.toggleFavorite(
+            item: item,
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item(withID: id) },
+            apply: { [weak self] updated in self?.replaceItem(updated) }
+        )
+    }
+
+    func resumePendingInteraction(
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache
+    ) async {
+        await interactions.resumePendingAction(
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item(withID: id) },
+            apply: { [weak self] updated in self?.replaceItem(updated) }
+        )
+    }
+
+    func refreshIfCacheInvalidated(api: any APIClient, cache: CommunityCache) async {
+        guard phase == .loaded, !items.isEmpty else {
+            return
+        }
+        if await cache.dynamicFeed(for: selectedTab, cursor: nil, page: 1, pageSize: pageSize) == nil {
+            await refresh(api: api, cache: cache)
+        }
+    }
+
+    func refreshAfterPublish(api: any APIClient, cache: CommunityCache) async {
+        await cache.invalidateDynamicFeeds()
+        let currentTab = selectedTab
+        for tab in DynamicFeedTab.allCases where tab != currentTab {
+            if let state = states[tab], !state.items.isEmpty {
+                states[tab] = FeedState(phase: .idle)
+            }
+        }
+        await loadFirstPage(tab: currentTab, api: api, cache: cache, forceRefresh: true)
+    }
+
+    func removeDynamic(id: Int) {
+        for tab in states.keys {
+            guard var state = states[tab],
+                  state.items.contains(where: { $0.id == id })
+            else {
+                continue
+            }
+            state.items.removeAll { $0.id == id }
+            states[tab] = state
+        }
+    }
+
+    func handleDynamicDeleted(id: Int, cache: CommunityCache) async {
+        removeDynamic(id: id)
+        await cache.invalidateDynamic(dynamicID: id)
+    }
+
+    private func replaceItem(_ item: DynamicItem) {
+        for tab in states.keys {
+            guard var state = states[tab],
+                  let index = state.items.firstIndex(where: { $0.id == item.id })
+            else {
+                continue
+            }
+            state.items[index] = item
+            states[tab] = state
+        }
     }
 
     func loadIfNeeded(

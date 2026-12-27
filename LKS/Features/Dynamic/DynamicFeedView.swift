@@ -5,6 +5,7 @@ struct DynamicFeedView: View {
     @Environment(SessionManager.self) private var sessionManager
     @State private var viewModel = DynamicFeedViewModel()
     @State private var showsLoginSheet = false
+    @State private var hasAppeared = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,6 +15,21 @@ struct DynamicFeedView: View {
         .background(LKSColor.surface)
         .navigationTitle("动态")
         .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .bottom) {
+            feedFeedbackToast
+        }
+        .onAppear {
+            if hasAppeared {
+                Task {
+                    await viewModel.refreshIfCacheInvalidated(
+                        api: environment.api,
+                        cache: environment.communityCache
+                    )
+                }
+            } else {
+                hasAppeared = true
+            }
+        }
         .task {
             await viewModel.loadIfNeeded(
                 api: environment.api,
@@ -27,6 +43,11 @@ struct DynamicFeedView: View {
                 return
             }
             Task {
+                await viewModel.resumePendingInteraction(
+                    isGuest: false,
+                    api: environment.api,
+                    cache: environment.communityCache
+                )
                 await viewModel.refresh(api: environment.api, cache: environment.communityCache)
                 await environment.dynamicUnreadStore.markOpened(
                     api: environment.api,
@@ -36,8 +57,42 @@ struct DynamicFeedView: View {
                 )
             }
         }
-        .sheet(isPresented: $showsLoginSheet) {
+        .sheet(isPresented: loginSheetBinding) {
             LoginView()
+        }
+    }
+
+    private var loginSheetBinding: Binding<Bool> {
+        Binding(
+            get: { showsLoginSheet || viewModel.interactions.showsLoginSheet },
+            set: { presented in
+                guard !presented else {
+                    return
+                }
+                showsLoginSheet = false
+                viewModel.interactions.dismissLogin(isAuthenticated: sessionManager.isAuthenticated)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var feedFeedbackToast: some View {
+        if let message = viewModel.interactions.feedbackMessage {
+            Text(message)
+                .font(LKSFont.captionMedium)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.78), in: Capsule())
+                .padding(.bottom, LKSSpacing.lg)
+                .accessibilityIdentifier("dynamic-feed-feedback")
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(2.2))
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    viewModel.interactions.clearFeedback()
+                }
         }
     }
 
@@ -182,17 +237,40 @@ struct DynamicFeedView: View {
                     .accessibilityIdentifier("dynamic-feed-refresh-error")
                 }
                 ForEach(viewModel.items) { item in
-                    DynamicCardView(item: item, emojiCatalog: viewModel.emojiCatalog)
-                        .onAppear {
-                            if item.id == viewModel.items.last?.id {
-                                Task {
-                                    await viewModel.loadNextPage(
-                                        api: environment.api,
-                                        cache: environment.communityCache
-                                    )
-                                }
+                    DynamicCardView(
+                        item: item,
+                        emojiCatalog: viewModel.emojiCatalog,
+                        onLike: {
+                            Task {
+                                await viewModel.toggleLike(
+                                    dynamicID: item.id,
+                                    isGuest: !sessionManager.isAuthenticated,
+                                    api: environment.api,
+                                    cache: environment.communityCache
+                                )
+                            }
+                        },
+                        onFavorite: {
+                            Task {
+                                await viewModel.toggleFavorite(
+                                    dynamicID: item.id,
+                                    isGuest: !sessionManager.isAuthenticated,
+                                    api: environment.api,
+                                    cache: environment.communityCache
+                                )
                             }
                         }
+                    )
+                    .onAppear {
+                        if item.id == viewModel.items.last?.id {
+                            Task {
+                                await viewModel.loadNextPage(
+                                    api: environment.api,
+                                    cache: environment.communityCache
+                                )
+                            }
+                        }
+                    }
                 }
                 footer
             }

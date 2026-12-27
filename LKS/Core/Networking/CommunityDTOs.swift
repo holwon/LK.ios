@@ -164,20 +164,43 @@ struct CommentDTO: Decodable, Sendable {
     let rootCommentId: Int?
     let commentType: String?
     let content: FlexibleString?
+    let body: FlexibleString?
+    let text: FlexibleString?
     let publishTime: FlexibleDate?
     let updateTime: FlexibleDate?
+    let createdAt: FlexibleDate?
+    let time: FlexibleDate?
+    let dateText: FlexibleDate?
     let author: CommentAuthorDTO?
+    let user: CommentAuthorDTO?
+    let publisher: CommentAuthorDTO?
     let stats: CommentStatsDTO?
     let interactionState: CommentInteractionStateDTO?
     let likeCount: Int?
+    let likes: FlexibleInt?
     let liked: FlexibleBool?
+    let isLiked: FlexibleBool?
     let replyCount: Int?
+    let repliesCount: FlexibleInt?
     let replyPreview: [CommentDTO]?
     let replies: [CommentDTO]?
+    let replyList: [CommentDTO]?
+    let children: [CommentDTO]?
     let isMine: FlexibleBool?
     let imageUrls: [String]?
     let resources: [CommentResourceDTO]?
+    let media: DynamicMediaListDTO?
+    let mediaJson: DynamicMediaListDTO?
+    let images: DynamicMediaListDTO?
+    let imageList: DynamicMediaListDTO?
     let replyTo: FlexibleObject<CommentReplyToDTO>?
+    let replyToUser: FlexibleObject<CommentReplyToDTO>?
+    let toUser: FlexibleObject<CommentReplyToDTO>?
+    let targetUser: FlexibleObject<CommentReplyToDTO>?
+    let tid: FlexibleInt?
+    let rid: FlexibleInt?
+    let replyId: FlexibleInt?
+    let id: FlexibleInt?
     let ratingStars: Int?
     let rating: CommentRatingDTO?
     let nickname: FlexibleString?
@@ -267,7 +290,7 @@ enum CommunityMappers {
     }
 
     static func comment(_ dto: CommentDTO) -> Comment {
-        let authorDTO = dto.author
+        let authorDTO = dto.author ?? dto.user ?? dto.publisher
         let author = CommentAuthor(
             uid: authorDTO?.uid ?? 0,
             nickname: authorDTO?.nickname?.value ?? dto.nickname?.value ?? "",
@@ -279,22 +302,34 @@ enum CommunityMappers {
             canDM: authorDTO?.canDm?.value ?? false,
             dmDisabledReason: authorDTO?.dmDisabledReason
         )
-        let rawReplies = dto.replies ?? dto.replyPreview ?? []
-        let replyTo = dto.replyTo?.value
+        let rawReplies = dto.replies ?? dto.replyList ?? dto.children ?? dto.replyPreview ?? []
+        let replyTo = (dto.replyTo ?? dto.replyToUser ?? dto.toUser ?? dto.targetUser)?.value
         let replyToID = replyTo?.commentId.flatMap { $0 > 0 ? $0 : nil }
         let ratingStars = dto.rating?.ratingStars ?? dto.ratingStars
+        let identifier = dto.commentId
+            ?? dto.tid?.value
+            ?? dto.rid?.value
+            ?? dto.replyId?.value
+            ?? dto.id?.value
+            ?? 0
         return Comment(
-            id: dto.commentId ?? 0,
+            id: identifier,
             rootCommentID: dto.rootCommentId ?? 0,
             replyToCommentID: replyToID,
             replyToNickname: replyTo?.nickname?.value,
             author: author,
-            content: dto.content?.value ?? "",
+            content: dto.content?.value ?? dto.body?.value ?? dto.text?.value ?? "",
             media: media(dto),
-            publishedAt: dto.publishTime?.date,
-            likeCount: dto.stats?.likeCount ?? dto.likeCount ?? 0,
-            liked: dto.interactionState?.liked?.value ?? dto.liked?.value ?? false,
-            replyCount: dto.replyCount ?? 0,
+            publishedAt: dto.publishTime?.date
+                ?? dto.createdAt?.date
+                ?? dto.time?.date
+                ?? dto.dateText?.date,
+            likeCount: dto.stats?.likeCount ?? dto.likeCount ?? dto.likes?.value ?? 0,
+            liked: dto.interactionState?.liked?.value
+                ?? dto.liked?.value
+                ?? dto.isLiked?.value
+                ?? false,
+            replyCount: dto.replyCount ?? dto.repliesCount?.value ?? rawReplies.count,
             replies: rawReplies.map { comment($0) },
             isMine: dto.isMine?.value ?? false,
             ratingStars: ratingStars,
@@ -439,6 +474,17 @@ enum CommunityMappers {
     private static func media(_ dto: CommentDTO) -> [CommentMedia] {
         var seen = Set<String>()
         var result: [CommentMedia] = []
+        let rawMedia = firstNonEmptyMedia(dto.mediaJson)
+            ?? firstNonEmptyMedia(dto.media)
+            ?? firstNonEmptyMedia(dto.images)
+            ?? firstNonEmptyMedia(dto.imageList)
+            ?? []
+        for item in rawMedia {
+            guard let parsed = url(item.resolvedURL), seen.insert(parsed.absoluteString).inserted else {
+                continue
+            }
+            result.append(CommentMedia(url: parsed, width: item.resolvedWidth, height: item.resolvedHeight))
+        }
         for raw in dto.imageUrls ?? [] {
             guard let parsed = url(raw), seen.insert(parsed.absoluteString).inserted else {
                 continue
@@ -453,5 +499,12 @@ enum CommunityMappers {
             result.append(CommentMedia(url: parsed, width: resource.width, height: resource.height))
         }
         return result
+    }
+
+    private static func firstNonEmptyMedia(_ dto: DynamicMediaListDTO?) -> [DynamicMediaDTO]? {
+        guard let items = dto?.items, !items.isEmpty else {
+            return nil
+        }
+        return items
     }
 }

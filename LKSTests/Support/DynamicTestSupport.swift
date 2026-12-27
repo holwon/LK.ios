@@ -47,3 +47,31 @@ func makeDynamic(
         feedTimeText: feedTimeText
     )
 }
+
+func makeDynamicComment(
+    _ id: Int,
+    rootID: Int = 0,
+    replyToID: Int? = nil,
+    replyToNickname: String? = nil,
+    author: CommentAuthor? = nil,
+    content: String? = nil,
+    likeCount: Int = 0,
+    liked: Bool = false,
+    replyCount: Int = 0,
+    replies: [Comment] = [],
+    isMine: Bool = false
+) -> Comment {
+    Comment(
+        id: id,
+        rootCommentID: rootID,
+        replyToCommentID: replyToID,
+        replyToNickname: replyToNickname,
+        author: author ?? makeAuthor(uid: 7, nickname: "用户7"),
+        content: content ?? "评论 \(id)",
+        likeCount: likeCount,
+        liked: liked,
+        replyCount: replyCount,
+        replies: replies,
+        isMine: isMine
+    )
+}

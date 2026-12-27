@@ -4,6 +4,7 @@ struct PublishCommentResponseDTO: Decodable, Sendable {
     let commentId: Int?
     let id: Int?
     let comment: CommentDTO?
+    let reply: CommentDTO?
     let list: [CommentDTO]?
 }
 

@@ -10,6 +10,7 @@ enum AppRoute: Hashable, Sendable, Identifiable {
     case followList(uid: Int, kind: FollowListKind)
     case dynamicFeed
     case dynamicDetail(dynamicID: Int)
+    case dynamicDetailComment(dynamicID: Int, commentID: Int)
 
     var id: AppRoute { self }
 }

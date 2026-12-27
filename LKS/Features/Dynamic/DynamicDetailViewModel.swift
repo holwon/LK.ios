@@ -12,6 +12,7 @@ final class DynamicDetailViewModel {
     }
 
     let dynamicID: Int
+    let interactions = DynamicInteractionCoordinator()
     private(set) var item: DynamicItem?
     private(set) var phase: Phase = .idle
     private(set) var refreshError: String?
@@ -36,6 +37,70 @@ final class DynamicDetailViewModel {
 
     func refresh(api: any APIClient, cache: CommunityCache) async {
         await load(api: api, cache: cache, forceRefresh: true)
+    }
+
+    func toggleLike(isGuest: Bool, api: any APIClient, cache: CommunityCache) async {
+        guard let item else {
+            return
+        }
+        await interactions.toggleLike(
+            item: item,
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item?.id == id ? self?.item : nil },
+            apply: { [weak self] updated in self?.applyInteraction(updated) }
+        )
+    }
+
+    func toggleFavorite(isGuest: Bool, api: any APIClient, cache: CommunityCache) async {
+        guard let item else {
+            return
+        }
+        await interactions.toggleFavorite(
+            item: item,
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item?.id == id ? self?.item : nil },
+            apply: { [weak self] updated in self?.applyInteraction(updated) }
+        )
+    }
+
+    func resumePendingInteraction(
+        isGuest: Bool,
+        api: any APIClient,
+        cache: CommunityCache
+    ) async {
+        await interactions.resumePendingAction(
+            isGuest: isGuest,
+            api: api,
+            cache: cache,
+            itemForID: { [weak self] id in self?.item?.id == id ? self?.item : nil },
+            apply: { [weak self] updated in self?.applyInteraction(updated) }
+        )
+    }
+
+    func reportTarget() -> ReportTarget? {
+        guard let item else {
+            return nil
+        }
+        return .dynamic(dynamicID: item.id, contentSnapshot: item.content)
+    }
+
+    func updateCommentCount(_ count: Int) {
+        guard let item, item.commentCount != count else {
+            return
+        }
+        self.item = item.copy(commentCount: count)
+    }
+
+    private func applyInteraction(_ updated: DynamicItem) {
+        guard let current = item else {
+            item = updated
+            return
+        }
+        item = updated.copy(commentCount: current.commentCount)
     }
 
     private func load(api: any APIClient, cache: CommunityCache, forceRefresh: Bool) async {

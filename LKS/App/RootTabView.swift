@@ -51,6 +51,8 @@ private extension View {
                 DynamicFeedView()
             case .dynamicDetail(let dynamicID):
                 DynamicDetailView(dynamicID: dynamicID)
+            case .dynamicDetailComment(let dynamicID, let commentID):
+                DynamicDetailView(dynamicID: dynamicID, focusCommentID: commentID)
             }
         }
     }

@@ -87,6 +87,46 @@ struct ComposerImageAttachment: Identifiable, Equatable, Sendable {
     }
 }
 
+enum DynamicCommentMediaJSON {
+    static func encode(_ media: [UploadedMedia]) -> String? {
+        guard !media.isEmpty else {
+            return nil
+        }
+        let items: [[String: Any]] = media.map { item in
+            var object: [String: Any] = ["url": item.url.absoluteString]
+            if let resURL = item.resURL {
+                object["res_url"] = resURL.absoluteString
+            }
+            if let resPath = item.resPath, !resPath.isEmpty {
+                object["res_path"] = resPath
+            }
+            if let storedURL = item.storedURL {
+                object["stored_url"] = storedURL.absoluteString
+            }
+            if let sourceURL = item.sourceURL {
+                object["source_url"] = sourceURL.absoluteString
+            }
+            if let width = item.width {
+                object["width"] = width
+            }
+            if let height = item.height {
+                object["height"] = height
+            }
+            if let resID = item.resID, !resID.isEmpty {
+                object["res_id"] = resID
+            }
+            return object
+        }
+        guard JSONSerialization.isValidJSONObject(items),
+              let data = try? JSONSerialization.data(withJSONObject: items, options: [.sortedKeys]),
+              let string = String(data: data, encoding: .utf8)
+        else {
+            return nil
+        }
+        return string
+    }
+}
+
 enum CommentMediaJSON {
     static func encode(_ media: [UploadedMedia]) -> String? {
         guard !media.isEmpty else {

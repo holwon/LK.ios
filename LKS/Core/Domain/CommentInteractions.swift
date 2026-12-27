@@ -71,12 +71,30 @@ struct ReplyTarget: Hashable, Sendable {
     }
 }
 
+struct CommentComposerState: Identifiable, Equatable {
+    enum Mode: Equatable {
+        case newComment
+        case reply(ReplyTarget)
+    }
+
+    let id = UUID()
+    var mode: Mode
+    var text: String = ""
+    var mentionUIDs: [Int] = []
+    var mentions: [ComposerMention] = []
+    var mediaJSON: String?
+    var attachments: [ComposerImageAttachment] = []
+    var isSending = false
+    var errorMessage: String?
+}
+
 extension Comment {
     func copy(
         likeCount: Int? = nil,
         liked: Bool? = nil,
         replyCount: Int? = nil,
-        replies: [Comment]? = nil
+        replies: [Comment]? = nil,
+        isMine: Bool? = nil
     ) -> Comment {
         Comment(
             id: id,
@@ -91,7 +109,7 @@ extension Comment {
             liked: liked ?? self.liked,
             replyCount: replyCount ?? self.replyCount,
             replies: replies ?? self.replies,
-            isMine: isMine,
+            isMine: isMine ?? self.isMine,
             ratingStars: ratingStars,
             commentType: commentType
         )

@@ -34,22 +34,7 @@ final class BookCommentsViewModel: CommentRowViewModel {
         }
     }
 
-    struct ComposerState: Identifiable, Equatable {
-        enum Mode: Equatable {
-            case newComment
-            case reply(ReplyTarget)
-        }
-
-        let id = UUID()
-        var mode: Mode
-        var text: String = ""
-        var mentionUIDs: [Int] = []
-        var mentions: [ComposerMention] = []
-        var mediaJSON: String?
-        var attachments: [ComposerImageAttachment] = []
-        var isSending = false
-        var errorMessage: String?
-    }
+    typealias ComposerState = CommentComposerState
 
     struct DeleteRequest: Identifiable, Equatable {
         let id = UUID()
@@ -1132,5 +1117,11 @@ final class BookCommentsViewModel: CommentRowViewModel {
             merged.append(comment)
         }
         return merged
+    }
+}
+
+extension BookCommentsViewModel: CommentComposerModel {
+    func ensureEmojiCatalog(api: any APIClient, cache: CommunityCache) async {
+        await ensureEmojiCatalog(api: api, cache: cache, forceRefresh: false)
     }
 }

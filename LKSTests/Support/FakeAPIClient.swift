@@ -515,6 +515,62 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case failure(any Error)
     }
 
+    enum DynamicCommentsResponse {
+        case success(DynamicCommentPage)
+        case failure(any Error)
+    }
+
+    enum PublishDynamicCommentResponse {
+        case success(PublishedComment)
+        case failure(any Error)
+    }
+
+    enum ToggleDynamicLikeResponse {
+        case success(DynamicLikeResult)
+        case failure(any Error)
+    }
+
+    enum ToggleDynamicFavoriteResponse {
+        case success(DynamicFavoriteResult)
+        case failure(any Error)
+    }
+
+    enum ToggleDynamicCommentVoteResponse {
+        case success(CommentLikeResult)
+        case failure(any Error)
+    }
+
+    enum DeleteDynamicCommentResponse {
+        case success
+        case failure(any Error)
+    }
+
+    enum DeleteDynamicResponse {
+        case success
+        case failure(any Error)
+    }
+
+    struct DynamicLikeCall: Equatable {
+        let dynamicID: Int
+        let like: Bool
+    }
+
+    struct DynamicFavoriteCall: Equatable {
+        let dynamicID: Int
+        let favorite: Bool
+    }
+
+    struct DynamicCommentVoteCall: Equatable {
+        let dynamicID: Int
+        let commentID: Int
+        let like: Bool
+    }
+
+    struct DeleteDynamicCommentCall: Equatable {
+        let dynamicID: Int
+        let commentID: Int
+    }
+
     struct DynamicFeedCall: Equatable {
         let tab: DynamicFeedTab
         let cursor: String?
@@ -578,6 +634,27 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     var markDynamicReadResponses: [MarkDynamicReadResponse] = []
     private(set) var markDynamicReadCalls: [MarkDynamicReadCall] = []
+
+    var dynamicCommentsResponses: [DynamicCommentsResponse] = []
+    private(set) var dynamicCommentsCalls: [DynamicCommentQuery] = []
+
+    var publishDynamicCommentResponses: [PublishDynamicCommentResponse] = []
+    private(set) var publishDynamicCommentCalls: [DynamicCommentDraft] = []
+
+    var toggleDynamicLikeResponses: [ToggleDynamicLikeResponse] = []
+    private(set) var toggleDynamicLikeCalls: [DynamicLikeCall] = []
+
+    var toggleDynamicFavoriteResponses: [ToggleDynamicFavoriteResponse] = []
+    private(set) var toggleDynamicFavoriteCalls: [DynamicFavoriteCall] = []
+
+    var toggleDynamicCommentVoteResponses: [ToggleDynamicCommentVoteResponse] = []
+    private(set) var toggleDynamicCommentVoteCalls: [DynamicCommentVoteCall] = []
+
+    var deleteDynamicCommentResponses: [DeleteDynamicCommentResponse] = []
+    private(set) var deleteDynamicCommentCalls: [DeleteDynamicCommentCall] = []
+
+    var deleteDynamicResponses: [DeleteDynamicResponse] = []
+    private(set) var deleteDynamicCallCount = 0
 
     func publicUserHome(uid: Int, page: Int, pageSize: Int) async throws -> PublicUserPage {
         publicUserHomeCalls.append(UserPageCall(uid: uid, page: page, pageSize: pageSize))
@@ -717,6 +794,101 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
             return
         }
         switch markDynamicReadResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func dynamicComments(_ query: DynamicCommentQuery) async throws -> DynamicCommentPage {
+        dynamicCommentsCalls.append(query)
+        guard !dynamicCommentsResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch dynamicCommentsResponses.removeFirst() {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func publishDynamicComment(_ draft: DynamicCommentDraft) async throws -> PublishedComment {
+        publishDynamicCommentCalls.append(draft)
+        guard !publishDynamicCommentResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch publishDynamicCommentResponses.removeFirst() {
+        case .success(let published):
+            return published
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func toggleDynamicLike(dynamicID: Int, like: Bool) async throws -> DynamicLikeResult {
+        toggleDynamicLikeCalls.append(DynamicLikeCall(dynamicID: dynamicID, like: like))
+        guard !toggleDynamicLikeResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch toggleDynamicLikeResponses.removeFirst() {
+        case .success(let result):
+            return result
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func toggleDynamicFavorite(dynamicID: Int, favorite: Bool) async throws -> DynamicFavoriteResult {
+        toggleDynamicFavoriteCalls.append(DynamicFavoriteCall(dynamicID: dynamicID, favorite: favorite))
+        guard !toggleDynamicFavoriteResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch toggleDynamicFavoriteResponses.removeFirst() {
+        case .success(let result):
+            return result
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func toggleDynamicCommentVote(dynamicID: Int, commentID: Int, like: Bool) async throws -> CommentLikeResult {
+        toggleDynamicCommentVoteCalls.append(
+            DynamicCommentVoteCall(dynamicID: dynamicID, commentID: commentID, like: like)
+        )
+        guard !toggleDynamicCommentVoteResponses.isEmpty else {
+            throw APIError.network("没有预设响应")
+        }
+        switch toggleDynamicCommentVoteResponses.removeFirst() {
+        case .success(let result):
+            return result
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func deleteDynamicComment(dynamicID: Int, commentID: Int) async throws {
+        deleteDynamicCommentCalls.append(
+            DeleteDynamicCommentCall(dynamicID: dynamicID, commentID: commentID)
+        )
+        guard !deleteDynamicCommentResponses.isEmpty else {
+            return
+        }
+        switch deleteDynamicCommentResponses.removeFirst() {
+        case .success:
+            return
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func deleteDynamic(dynamicID: Int) async throws {
+        deleteDynamicCallCount += 1
+        guard !deleteDynamicResponses.isEmpty else {
+            return
+        }
+        switch deleteDynamicResponses.removeFirst() {
         case .success:
             return
         case .failure(let error):

@@ -329,6 +329,8 @@ struct DynamicInteractionBar: View {
 struct DynamicCardView: View {
     let item: DynamicItem
     var emojiCatalog: [String: CommentEmoji] = [:]
+    var onLike: (() -> Void)?
+    var onFavorite: (() -> Void)?
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
@@ -351,6 +353,8 @@ struct DynamicCardView: View {
             DynamicInteractionBar(
                 item: item,
                 identifierPrefix: "dynamic-\(item.id)",
+                onLike: onLike,
+                onFavorite: onFavorite,
                 commentLink: AppRoute.dynamicDetail(dynamicID: item.id)
             )
         }

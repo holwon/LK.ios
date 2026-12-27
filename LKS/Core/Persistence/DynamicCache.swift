@@ -60,4 +60,38 @@ extension CommunityCache {
     func invalidateDynamicDetail(for dynamicID: Int) {
         dynamicDetails.removeValue(forKey: dynamicID)
     }
+
+    func dynamicCommentPage(
+        for query: DynamicCommentQuery,
+        now: Date = Date()
+    ) -> DynamicCommentPage? {
+        guard let entry = dynamicCommentPages[query],
+              isFresh(entry.storedAt, now: now, ttl: CommunityCache.dynamicDetailTTL)
+        else {
+            return nil
+        }
+        return entry.value
+    }
+
+    func storeDynamicCommentPage(
+        _ page: DynamicCommentPage,
+        for query: DynamicCommentQuery,
+        now: Date = Date()
+    ) {
+        dynamicCommentPages[query] = Entry(value: page, storedAt: now)
+    }
+
+    func invalidateDynamicCommentPages(dynamicID: Int? = nil) {
+        if let dynamicID {
+            dynamicCommentPages = dynamicCommentPages.filter { $0.key.dynamicID != dynamicID }
+        } else {
+            dynamicCommentPages.removeAll()
+        }
+    }
+
+    func invalidateDynamic(dynamicID: Int) {
+        dynamicDetails.removeValue(forKey: dynamicID)
+        dynamicFeeds.removeAll()
+        invalidateDynamicCommentPages(dynamicID: dynamicID)
+    }
 }

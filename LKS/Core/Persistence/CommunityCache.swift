@@ -20,6 +20,7 @@ actor CommunityCache {
     var userFeeds: [UserFeedKey: Entry<DynamicPage>] = [:]
     var dynamicFeeds: [DynamicFeedKey: Entry<DynamicPage>] = [:]
     var dynamicDetails: [Int: Entry<DynamicItem>] = [:]
+    var dynamicCommentPages: [DynamicCommentQuery: Entry<DynamicCommentPage>] = [:]
     private let ttl: TimeInterval
 
     init(ttl: TimeInterval = CommunityCache.publicTTL) {
@@ -101,6 +102,7 @@ actor CommunityCache {
         userFeeds.removeAll()
         dynamicFeeds.removeAll()
         dynamicDetails.removeAll()
+        dynamicCommentPages.removeAll()
     }
 
     func isFresh(_ storedAt: Date, now: Date) -> Bool {
