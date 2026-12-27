@@ -10,7 +10,7 @@
 
 ## 构建
 
-要求：macOS、Xcode 27.3+、iOS 26+ 模拟器或真机、[XcodeGen](https://github.com/yonaskolb/XcodeGen)。
+要求：macOS、Xcode 26.6+、iOS 26+ 模拟器或真机、[XcodeGen](https://github.com/yonaskolb/XcodeGen)。
 
 ```bash
 xcodegen generate
@@ -26,7 +26,7 @@ RUN_UI_TESTS=1 ./scripts/verify.sh
 
 ## CI 与安装包
 
-工作流 [`.github/workflows/ios.yml`](.github/workflows/ios.yml) 使用 GitHub 托管的 `xcode-27` 运行器与 Xcode 27.3：
+工作流 [`.github/workflows/ios.yml`](.github/workflows/ios.yml) 使用 GitHub 托管的 `macos-26` 运行器与 Xcode 26.6：
 
 - 推送到 `main` 或提交 PR：生成工程并运行单元测试（`LKSTests`）。
 - 推送到 `main` 或手动触发：额外构建未签名 IPA，作为 Actions Artifact 上传（保留 30 天）。

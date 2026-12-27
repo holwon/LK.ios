@@ -16,14 +16,14 @@ permissions:
   contents: read
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
   PROJECT: LKS.xcodeproj
   SCHEME: LKS
 
 jobs:
   test:
     name: Build & unit tests
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -54,7 +54,7 @@ jobs:
     name: Build unsigned IPA
     needs: test
     if: github.event_name != 'pull_request'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: write
