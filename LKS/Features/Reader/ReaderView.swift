@@ -367,6 +367,7 @@ struct ReaderView: View {
                             hitFlash: hitFlash,
                             speechHighlight: readAloud.snapshot.currentSentence,
                             annotationHighlights: annotationHighlightsForCurrentPage,
+                            isSpread: isSpreadLayout,
                             onParagraphComment: { paragraphNo in
                                 openParagraphComments(paragraphNo: paragraphNo)
                             },

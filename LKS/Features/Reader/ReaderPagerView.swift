@@ -20,6 +20,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let hitFlash: ReaderHitFlash?
     let speechHighlight: ReadAloudSentence?
     let annotationHighlights: [AnnotationHighlight]
+    let isSpread: Bool
     let onParagraphComment: (Int) -> Void
     let onAnnotationSelection: (NSRange) -> AnnotationSelection?
     let onAnnotationAction: (AnnotationSelection, ReaderAnnotationAction) -> Void
@@ -93,6 +94,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var hitFlash: ReaderHitFlash?
     private var speechHighlight: ReadAloudSentence?
     private var annotationHighlights: [AnnotationHighlight] = []
+    private var isSpread = false
     private var displayedPageIndex = 0
     private var isAnimating = false
     private var zoomScale: CGFloat = 1
@@ -181,7 +183,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash? = nil,
         speechHighlight: ReadAloudSentence? = nil,
-        annotationHighlights: [AnnotationHighlight] = []
+        annotationHighlights: [AnnotationHighlight] = [],
+        isSpread: Bool = false
     ) {
         let needsReload = self.chapterID != chapterID || self.layoutVersion != layoutVersion
         self.chapterID = chapterID
@@ -196,6 +199,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.hitFlash = hitFlash
         self.speechHighlight = speechHighlight
         self.annotationHighlights = annotationHighlights
+        self.isSpread = isSpread
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
 
@@ -204,6 +208,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         }
 
         let target = min(max(0, currentPageIndex), pages.count - 1)
+        let spreadTarget = isSpread ? AdaptiveLayoutMetrics.spreadIndex(forPageIndex: target) : target
+        let previousSpread = isSpread ? AdaptiveLayoutMetrics.spreadIndex(forPageIndex: displayedPageIndex) : displayedPageIndex
         if needsReload || viewControllers?.isEmpty != false {
             displayedPageIndex = target
             resetZoom()
@@ -212,10 +218,10 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 direction: .forward,
                 animated: false
             )
-        } else if target != displayedPageIndex, !isAnimating {
+        } else if spreadTarget != previousSpread, !isAnimating {
             let direction: UIPageViewController.NavigationDirection =
-                target > displayedPageIndex ? .forward : .reverse
-            let animated = abs(target - displayedPageIndex) == 1 && !UIAccessibility.isReduceMotionEnabled
+                spreadTarget > previousSpread ? .forward : .reverse
+            let animated = abs(spreadTarget - previousSpread) == 1 && !UIAccessibility.isReduceMotionEnabled
             displayedPageIndex = target
             resetZoom()
             setViewControllers(
@@ -360,7 +366,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         guard !pages.isEmpty, !isAnimating, zoomScale <= 1.01 else {
             return
         }
-        let target = forward ? displayedPageIndex + 1 : displayedPageIndex - 1
+        let step = isSpread ? 2 : 1
+        let target = displayedPageIndex + (forward ? step : -step)
         if pages.indices.contains(target) {
             isAnimating = true
             displayedPageIndex = target
@@ -382,6 +389,32 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private func makeViewController(for item: Item) -> UIViewController {
         switch item {
         case .page(let index):
+            if isSpread {
+                let spreadIndex = AdaptiveLayoutMetrics.spreadIndex(forPageIndex: index)
+                let indices = AdaptiveLayoutMetrics.pairedIndices(for: spreadIndex, pageCount: pages.count)
+                guard let first = indices.first else {
+                    return ReaderBoundaryPageViewController(
+                        message: "正在排版…",
+                        theme: theme,
+                        direction: nil
+                    )
+                }
+                return ReaderSpreadPageViewController(
+                    indices: indices,
+                    pages: pages,
+                    settings: settings,
+                    theme: theme,
+                    imageCache: imageCache,
+                    paragraphs: paragraphs,
+                    hitFlash: hitFlash,
+                    speechHighlight: speechHighlight,
+                    annotationHighlights: annotationHighlights,
+                    onParagraphComment: onParagraphComment,
+                    onAnnotationSelection: onAnnotationSelection,
+                    onAnnotationAction: onAnnotationAction,
+                    onAnnotationTap: onAnnotationTap
+                )
+            }
             guard pages.indices.contains(index) else {
                 return ReaderBoundaryPageViewController(
                     message: "正在排版…",
@@ -444,6 +477,10 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     }
 
     private func item(for viewController: UIViewController) -> Item? {
+        if let spread = viewController as? ReaderSpreadPageViewController,
+           let first = spread.indices.first {
+            return .page(first)
+        }
         if let pageController = viewController as? ReaderPageViewController {
             return .page(pageController.pageIndex)
         }
@@ -540,9 +577,9 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     private var speechHighlight: ReadAloudSentence?
     private var annotationHighlights: [AnnotationHighlight] = []
     private var onParagraphComment: ((Int) -> Void)?
-    private var onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?
-    private var onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?
-    private var onAnnotationTap: ((UUID) -> Void)?
+    fileprivate var onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?
+    fileprivate var onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?
+    fileprivate var onAnnotationTap: ((UUID) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
 
@@ -672,6 +709,67 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         )
     }
 
+}
+
+final class ReaderSpreadPageViewController: UIViewController {
+    private let stack = UIStackView()
+    let indices: [Int]
+    private let onAnnotationTap: ((UUID) -> Void)?
+
+    init(
+        indices: [Int],
+        pages: [ReaderPage],
+        settings: ReaderSettings,
+        theme: ReaderTheme,
+        imageCache: ImageCache?,
+        paragraphs: [ReaderParagraphDescriptor],
+        hitFlash: ReaderHitFlash?,
+        speechHighlight: ReadAloudSentence?,
+        annotationHighlights: [AnnotationHighlight],
+        onParagraphComment: ((Int) -> Void)?,
+        onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?,
+        onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?,
+        onAnnotationTap: ((UUID) -> Void)?
+    ) {
+        self.indices = indices
+        self.onAnnotationTap = onAnnotationTap
+        super.init(nibName: nil, bundle: nil)
+        stack.axis = .horizontal
+        stack.spacing = AdaptiveLayoutMetrics.spreadGutter
+        stack.distribution = .fillEqually
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: view.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        for index in indices {
+            guard pages.indices.contains(index) else { continue }
+            let pageController = ReaderPageViewController(
+                page: pages[index],
+                settings: settings,
+                theme: theme,
+                imageCache: imageCache,
+                paragraphs: paragraphs,
+                hitFlash: hitFlash,
+                speechHighlight: speechHighlight,
+                annotationHighlights: annotationHighlights,
+                onParagraphComment: onParagraphComment
+            )
+            pageController.onAnnotationSelection = onAnnotationSelection
+            pageController.onAnnotationAction = onAnnotationAction
+            pageController.onAnnotationTap = onAnnotationTap
+            addChild(pageController)
+            stack.addArrangedSubview(pageController.view)
+            pageController.didMove(toParent: self)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 }
 
 final class ReaderBoundaryPageViewController: UIViewController {
