@@ -34,6 +34,7 @@ struct ReaderView: View {
     @State private var annotationEditor: Annotation?
     @State private var isAnnotationsPresented = false
     @State private var annotationFlash: UUID?
+    @State private var shareCardContent: ShareCardContent?
     @State private var isVolumeCommentsPresented = false
     @State private var volumeComments: VolumeCommentsCoordinator
     @State private var toastMessage: String?
@@ -176,6 +177,9 @@ struct ReaderView: View {
                 isContentsPresented = false
                 jump(to: bookmark)
             }
+        }
+        .sheet(item: $shareCardContent) { content in
+            ShareCardPreviewView(content: content, imageCache: environment.imageCache)
         }
         .sheet(item: $annotationEditor) { annotation in
             AnnotationEditorSheet(
@@ -1385,23 +1389,14 @@ struct ReaderView: View {
             let controller = UIReferenceLibraryViewController(term: selection.quote)
             presentDictionary(controller)
         case .shareExcerpt:
-            let temporary = Annotation(
+            let content = ShareCardContentBuilder.excerptCard(
                 bookID: viewModel.bookID,
-                chapterID: document.id,
-                volumeID: document.volumeID,
-                chapterTitle: document.title,
-                bodyVersion: document.bodyVersion,
-                paragraphNo: selection.paragraphNo,
-                paragraphHash: selection.paragraphHash,
-                anchorCoordinate: "reading-text-v1",
-                anchorStart: selection.anchorStart,
-                anchorEnd: selection.anchorEnd,
-                paragraphStartUTF16: selection.paragraphStartUTF16,
-                paragraphEndUTF16: selection.paragraphEndUTF16,
-                quote: selection.quote,
-                createdAt: .now
+                bookTitle: viewModel.bookTitle,
+                author: viewModel.authorName,
+                excerpt: selection.quote,
+                chapterTitle: document.title
             )
-            shareAnnotations([temporary])
+            shareCardContent = content
         }
     }
 
@@ -1455,16 +1450,14 @@ struct ReaderView: View {
     }
 
     private func shareAnnotations(_ items: [Annotation]) {
-        let text = AnnotationMarkdownExporter.export(items)
-        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }),
-              let root = window.rootViewController else {
-            return
-        }
-        root.present(controller, animated: true)
+        guard let first = items.first else { return }
+        shareCardContent = ShareCardContentBuilder.excerptCard(
+            bookID: first.bookID,
+            bookTitle: viewModel.bookTitle,
+            author: viewModel.authorName,
+            excerpt: first.quote,
+            chapterTitle: first.chapterTitle.isEmpty ? nil : first.chapterTitle
+        )
     }
 
     private func showHitFlash(_ flash: ReaderHitFlash) {

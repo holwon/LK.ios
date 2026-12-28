@@ -12,6 +12,7 @@ struct AnnotationsView: View {
     @State private var grouped: [(bookID: Int, title: String, annotations: [Annotation])] = []
     @State private var selectedAnnotation: Annotation?
     @State private var isLoaded = false
+    @State private var shareCardContent: ShareCardContent?
 
     private var isBookScoped: Bool {
         bookID != nil
@@ -48,6 +49,9 @@ struct AnnotationsView: View {
                 }
             }
         }
+        .sheet(item: $shareCardContent) { content in
+            ShareCardPreviewView(content: content)
+        }
         .sheet(item: $selectedAnnotation) { annotation in
             AnnotationEditorSheet(
                 annotation: annotation,
@@ -62,7 +66,13 @@ struct AnnotationsView: View {
                     }
                 },
                 onShare: {
-                    share([annotation])
+                    shareCardContent = ShareCardContentBuilder.excerptCard(
+                        bookID: annotation.bookID,
+                        bookTitle: bookTitle,
+                        author: "",
+                        excerpt: annotation.quote,
+                        chapterTitle: annotation.chapterTitle.isEmpty ? nil : annotation.chapterTitle
+                    )
                 }
             )
         }
@@ -207,15 +217,13 @@ struct AnnotationsView: View {
     }
 
     private func share(_ items: [Annotation]) {
-        let text = AnnotationMarkdownExporter.export(items)
-        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }),
-              let root = window.rootViewController else {
-            return
-        }
-        root.present(controller, animated: true)
+        guard let first = items.first else { return }
+        shareCardContent = ShareCardContentBuilder.excerptCard(
+            bookID: first.bookID,
+            bookTitle: bookTitle,
+            author: "",
+            excerpt: first.quote,
+            chapterTitle: first.chapterTitle.isEmpty ? nil : first.chapterTitle
+        )
     }
 }

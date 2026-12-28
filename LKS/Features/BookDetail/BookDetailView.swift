@@ -10,6 +10,7 @@ struct BookDetailView: View {
     @State private var commentsViewModel: BookCommentsViewModel
     @State private var ratingViewModel: RatingViewModel
     @State private var coverImage: UIImage?
+    @State private var shareCardContent: ShareCardContent?
     @State private var didAutoOpenRatingList = false
     @Namespace private var coverNamespace
     private let ratingFocusCommentID: Int?
@@ -53,6 +54,27 @@ struct BookDetailView: View {
         .accessibilityIdentifier("book-detail-screen")
         .navigationTitle("书籍详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    if let book = viewModel.book {
+                        shareCardContent = ShareCardContentBuilder.bookCard(for: book)
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(viewModel.book == nil)
+                .accessibilityLabel("分享")
+                .accessibilityIdentifier("book-detail-share")
+            }
+        }
+        .sheet(item: $shareCardContent) { content in
+            ShareCardPreviewView(
+                content: content,
+                coverURL: viewModel.book?.coverURL,
+                imageCache: environment.imageCache
+            )
+        }
         .task {
             await viewModel.loadIfNeeded(
                 api: environment.api,

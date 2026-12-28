@@ -80,7 +80,7 @@ final class ReaderViewModel {
 
     let bookID: Int
     let bookTitle: String
-    private let authorName: String
+    private(set) var authorName: String
     private let coverURL: URL?
     private let requestedChapterID: Int?
     private(set) var phase: Phase = .idle

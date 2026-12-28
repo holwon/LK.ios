@@ -5,7 +5,8 @@ enum ShareCardKind: Hashable, Sendable {
     case excerpt
 }
 
-enum ShareCardContent: Hashable, Sendable {
+enum ShareCardContent: Hashable, Sendable, Identifiable {
+    var id: Self { self }
     case book(BookShareCard)
     case excerpt(ExcerptShareCard)
 

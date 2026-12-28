@@ -195,6 +195,8 @@ extension View {
                 ReadingStatsView()
             case .annotations(let bookID, let bookTitle):
                 AnnotationsView(bookID: bookID, bookTitle: bookTitle)
+            case .shareCard(let content):
+                ShareCardPreviewView(content: content, imageCache: environment.imageCache)
             }
         }
     }

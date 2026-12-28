@@ -28,6 +28,8 @@ struct AnnotationEditorSheet: View {
         AnnotationDraft(quote: annotation.quote, note: note, color: color).validationError
     }
 
+    @State private var shareCardContent: ShareCardContent?
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -131,6 +133,9 @@ struct AnnotationEditorSheet: View {
                     }
                 }
             }
+        }
+        .sheet(item: $shareCardContent) { content in
+            ShareCardPreviewView(content: content)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
