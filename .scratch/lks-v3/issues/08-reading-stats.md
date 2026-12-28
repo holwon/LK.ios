@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `ReadingActivityStore` 按 UID 作用域持久化每日时长、每书时长、读完章节集合与书名，写入节流 30 秒并在暂停/退出时落盘。
-- [ ] `ReadingStatsAggregator` 纯逻辑：日期分桶、连续天数、范围聚合、章节去重。
-- [ ] 计时接入阅读器可见性与 App active 状态，交互恢复计时。
-- [ ] 统计页：摘要 2 列网格、下划线 Tab、Swift Charts 柱状图、年度总结卡、清空二次确认；图表提供无障碍摘要。
-- [ ] 单元测试覆盖聚合器、节流落盘与作用域隔离；UI 测试覆盖从预置数据进入统计页。
+- [x] `ReadingActivityStore` 按 UID 作用域持久化每日时长、每书时长、读完章节集合与书名，写入节流 30 秒并在暂停/退出时落盘。
+- [x] `ReadingStatsAggregator` 纯逻辑：日期分桶、连续天数、范围聚合、章节去重。
+- [x] 计时接入阅读器可见性与 App active 状态，交互恢复计时。
+- [x] 统计页：摘要 2 列网格、下划线 Tab、Swift Charts 柱状图、年度总结卡、清空二次确认；图表提供无障碍摘要。
+- [x] 单元测试覆盖聚合器、节流落盘与作用域隔离；UI 测试覆盖从预置数据进入统计页。

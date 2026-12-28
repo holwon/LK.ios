@@ -4,13 +4,13 @@
 
 **Blocked by:** 01 工程基座 — iPad、横屏与后台音频
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `SpeechEngine` 轻量包装隔离 `AVSpeechSynthesizer`，注入假引擎与假时钟可测。
-- [ ] 播放状态机 idle/playing/paused/finished/interrupted，段落队列按句切分，正文高亮当前句并自动翻页跟随。
-- [ ] 迷你条显示书名/章节、播放暂停、停止、展开；播放器 sheet 含上一段/播放暂停/下一段、语速、语音列表、定时关闭（15/30/60 分钟与本章结束）、停止。
-- [ ] 音频会话 `.playback` + `.spokenAudio`，`MPNowPlayingInfoCenter` 与 `MPRemoteCommandCenter` 配置播放/暂停/上一章/下一章；中断与耳机拔出暂停。
-- [ ] 章节读完自动衔接下一章；锁定或无权限章节停在末尾并提示前往网页处理。
-- [ ] 手动翻页、点击正文、修改阅读设置时暂停；关闭阅读器停止会话。
-- [ ] `ReadAloudSettings` 本机保存语速与音色，不随站点同步。
-- [ ] 单元测试覆盖队列推进、章节切换、定时、暂停恢复、中断与设置持久化；UI 测试覆盖面板控件与迷你条存在。
+- [x] `SpeechEngine` 轻量包装隔离 `AVSpeechSynthesizer`，注入假引擎与假时钟可测。
+- [x] 播放状态机 idle/playing/paused/finished/interrupted，段落队列按句切分，正文高亮当前句并自动翻页跟随。
+- [x] 迷你条显示书名/章节、播放暂停、停止、展开；播放器 sheet 含上一段/播放暂停/下一段、语速、语音列表、定时关闭（15/30/60 分钟与本章结束）、停止。
+- [x] 音频会话 `.playback` + `.spokenAudio`，`MPNowPlayingInfoCenter` 与 `MPRemoteCommandCenter` 配置播放/暂停/上一章/下一章；中断与耳机拔出暂停。
+- [x] 章节读完自动衔接下一章；锁定或无权限章节停在末尾并提示前往网页处理。
+- [x] 手动翻页、点击正文、修改阅读设置时暂停；关闭阅读器停止会话。
+- [x] `ReadAloudSettings` 本机保存语速与音色，不随站点同步。
+- [x] 单元测试覆盖队列推进、章节切换、定时、暂停恢复、中断与设置持久化；UI 测试覆盖面板控件与迷你条存在。

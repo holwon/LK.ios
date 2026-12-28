@@ -33,15 +33,16 @@ struct MedalBadgeStrip: View {
 
 struct MedalCenterView: View {
     private enum Segment: String, CaseIterable {
-        case equip = "佩戴"
-        case tasks = "任务"
-        case shop = "兑换"
+        case shop = "勋章商城"
+        case equip = "勋章佩戴"
     }
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @State private var center = MedalCenter()
-    @State private var segment: Segment = .equip
+    @State private var segment: Segment = .shop
+    @State private var shopPage = 1
+    @State private var pageCount = 1
     @State private var isLoading = false
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
@@ -124,7 +125,6 @@ struct MedalCenterView: View {
                     }
                     switch segment {
                     case .equip: equipGrid
-                    case .tasks: taskGroups
                     case .shop: shopGrid
                     }
                 }
@@ -183,23 +183,61 @@ struct MedalCenterView: View {
     }
 
     private var shopGrid: some View {
-        VStack(alignment: .leading, spacing: LKSSpacing.md) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                ForEach(center.shopMedals) { medal in
-                    medalCell(medal, action: {
-                        confirmMedal = medal
-                    }, actionLabel: medal.canExchange ? "\(medal.price ?? 0) 轻币" : nil)
+        VStack(alignment: .leading, spacing: LKSSpacing.lg) {
+            if !center.taskGroups.isEmpty {
+                VStack(alignment: .leading, spacing: LKSSpacing.sm) {
+                    Text("任务勋章")
+                        .font(LKSFont.sectionTitle)
+                    Text("完成站内任务后领取")
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                    ForEach(center.taskGroups) { group in
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                            ForEach(group.medals) { medal in
+                                medalCell(medal, action: medal.canClaim ? {
+                                    Task { await claim(medal) }
+                                } : nil, actionLabel: medal.canClaim ? "领取" : medal.statusText)
+                            }
+                        }
+                    }
                 }
             }
-            if center.hasMoreShop {
-                Button(isLoadingMore ? "加载中…" : "加载更多") {
-                    Task { await loadMoreShop() }
+
+            VStack(alignment: .leading, spacing: LKSSpacing.sm) {
+                Text("兑换勋章")
+                    .font(LKSFont.sectionTitle)
+                Text("使用轻币兑换并佩戴展示")
+                    .font(LKSFont.caption)
+                    .foregroundStyle(LKSColor.onSurfaceVariant)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                    ForEach(center.shopMedals) { medal in
+                        medalCell(medal, action: medal.canExchange ? {
+                            confirmMedal = medal
+                        } : nil, actionLabel: medal.canExchange ? "兑换" : medal.statusText)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .disabled(isLoadingMore)
-                .accessibilityIdentifier("medal-shop-load-more")
             }
-            if center.shopMedals.isEmpty {
+
+            if pageCount > 1 {
+                HStack(spacing: LKSSpacing.sm) {
+                    Button("上一页") {
+                        Task { await loadShopPage(max(1, shopPage - 1)) }
+                    }
+                    .disabled(shopPage <= 1 || isLoadingMore)
+                    .accessibilityIdentifier("medal-shop-previous")
+                    Spacer()
+                    Text("第 \(shopPage) / \(pageCount) 页")
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                    Spacer()
+                    Button("下一页") {
+                        Task { await loadShopPage(min(pageCount, shopPage + 1)) }
+                    }
+                    .disabled(shopPage >= pageCount || isLoadingMore)
+                    .accessibilityIdentifier("medal-shop-next")
+                }
+            }
+            if center.shopMedals.isEmpty, center.taskGroups.isEmpty {
                 EmptyStateView(title: "兑换区暂无勋章", message: "稍后再来看看", systemImage: "rosette")
             }
         }
@@ -249,7 +287,8 @@ struct MedalCenterView: View {
         isLoading = true
         errorMessage = nil
         do {
-            center = try await environment.api.myMedalCenter(page: 1, pageSize: 24)
+            let loaded = try await environment.api.myMedalCenter(page: 1, pageSize: 24)
+            apply(loaded)
         } catch APIError.unauthorized {
             showsLogin = true
         } catch {
@@ -258,25 +297,25 @@ struct MedalCenterView: View {
         isLoading = false
     }
 
-    private func loadMoreShop() async {
-        guard !isLoadingMore, center.hasMoreShop else { return }
+    private func loadShopPage(_ page: Int) async {
+        guard !isLoadingMore else { return }
         isLoadingMore = true
+        errorMessage = nil
         do {
-            let next = try await environment.api.myMedalCenter(page: center.shopPage + 1, pageSize: center.shopPageSize)
-            center = MedalCenter(
-                equippedLimit: center.equippedLimit,
-                equippedCount: center.equippedCount,
-                equippedMedals: center.equippedMedals,
-                taskGroups: center.taskGroups,
-                shopMedals: center.shopMedals + next.shopMedals,
-                shopPage: next.shopPage,
-                shopPageSize: next.shopPageSize,
-                shopTotal: next.shopTotal
-            )
+            let loaded = try await environment.api.myMedalCenter(page: page, pageSize: 24)
+            apply(loaded)
         } catch {
-            errorMessage = (error as? APIError)?.userMessage ?? "加载更多失败"
+            errorMessage = (error as? APIError)?.userMessage ?? "勋章加载失败"
         }
         isLoadingMore = false
+    }
+
+    private func apply(_ loaded: MedalCenter) {
+        center = loaded
+        shopPage = loaded.shopPage
+        let size = max(loaded.shopPageSize, 1)
+        let total = loaded.shopTotal ?? loaded.shopMedals.count
+        pageCount = max(1, Int(ceil(Double(total) / Double(size))))
     }
 
     private func toggle(_ medal: Medal, act: MedalToggleAction) async {

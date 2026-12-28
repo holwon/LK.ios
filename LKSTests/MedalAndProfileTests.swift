@@ -11,9 +11,9 @@ struct MedalAndProfileTests {
     }
 
     @Test func profileErrorCodesMapToMessages() {
-        #expect(ProfileEditValidator.message(for: APIError.business(code: 1006, message: "")) == "昵称包含不允许的字符或已被占用")
-        #expect(ProfileEditValidator.message(for: APIError.business(code: 1007, message: "")) == "签名内容不符合要求")
-        #expect(ProfileEditValidator.message(for: APIError.business(code: 1009, message: "")) == "资料修改过于频繁，请稍后再试")
+        #expect(ProfileEditValidator.message(for: APIError.business(code: 1006, message: "")) == "昵称已被使用，请换一个")
+        #expect(ProfileEditValidator.message(for: APIError.business(code: 1007, message: "")) == "昵称长度不符合要求")
+        #expect(ProfileEditValidator.message(for: APIError.business(code: 1009, message: "")) == "签名长度不符合要求")
         #expect(ProfileEditValidator.message(for: APIError.business(code: 1234, message: "自定义")) == "自定义")
     }
 

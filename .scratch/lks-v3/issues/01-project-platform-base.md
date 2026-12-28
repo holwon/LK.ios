@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [ ] `project.yml` 的 `TARGETED_DEVICE_FAMILY` 为 `1,2`，iPhone 声明竖屏与两个横屏方向，iPad 声明四个方向。
-- [ ] `Info.plist` 含 `UIBackgroundModes = ["audio"]`、`NSPhotoLibraryAddUsageDescription`、`CFBundleDisplayName`，并保留现有启动与场景配置所必需的键。
-- [ ] `xcodegen generate` 后 `xcodebuild build` 在 iPhone 与 iPad 模拟器各自成功。
-- [ ] 改动前已有的 `LKSTests` 全部通过，无警告新增。
+- [x] `project.yml` 的 `TARGETED_DEVICE_FAMILY` 为 `1,2`，iPhone 声明竖屏与两个横屏方向，iPad 声明四个方向。
+- [x] `Info.plist` 含 `UIBackgroundModes = ["audio"]`、`NSPhotoLibraryAddUsageDescription`、`CFBundleDisplayName`，并保留现有启动与场景配置所必需的键。
+- [x] `xcodegen generate` 后 `xcodebuild build` 在 iPhone 与 iPad 模拟器各自成功。
+- [x] 改动前已有的 `LKSTests` 全部通过，无警告新增。

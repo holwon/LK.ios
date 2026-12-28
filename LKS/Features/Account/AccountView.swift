@@ -14,6 +14,7 @@ struct AccountView: View {
                 guestSection
                 guestSignInSection
                 guestMessageSection
+                guestMedalSection
             case .restoring:
                 Section {
                     HStack {
@@ -37,18 +38,6 @@ struct AccountView: View {
                 profileActionsSection
             }
 
-            guestMedalSection
-
-            readingStatsSection
-
-            if let notice = sessionManager.notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(LKSColor.star)
-                }
-            }
-
             Section("更多") {
                 NavigationLink(value: AppRoute.cacheManagement) {
                     Text("缓存管理")
@@ -59,6 +48,16 @@ struct AccountView: View {
                     Text("关于 LKS")
                 }
                 .accessibilityIdentifier("account.about")
+            }
+
+            readingStatsSection
+
+            if let notice = sessionManager.notice {
+                Section {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(LKSColor.star)
+                }
             }
 
             if case .authenticated = model.state {

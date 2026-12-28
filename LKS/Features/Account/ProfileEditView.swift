@@ -24,9 +24,9 @@ enum ProfileEditValidator {
             switch apiError {
             case .business(let code, let message):
                 switch code {
-                case 1006: return "昵称包含不允许的字符或已被占用"
-                case 1007: return "签名内容不符合要求"
-                case 1009: return "资料修改过于频繁，请稍后再试"
+                case 1006: return "昵称已被使用，请换一个"
+                case 1007: return "昵称长度不符合要求"
+                case 1009: return "签名长度不符合要求"
                 default: return message.isEmpty ? apiError.userMessage : message
                 }
             default:

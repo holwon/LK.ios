@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `APIClient` 新增：`signInDetail()`、`claimSignIn()`、`submitPollVote(dynamicID:optionIDs:)`、`publishRepost(_:)`、`myMedalCenter(page:pageSize:)`、`myMedals()`、`toggleMedal(medalID:act:)`、`claimMedal(taskID:)`、`exchangeMedal(goodsID:)`、`updateMyProfile(nickname:signature:)`、`uploadMyAvatar(_:)`、`bookmarks(bookID:)`、`addBookmark(_:)`、`deleteBookmark(bookmarkID:)`、`hotSearch()`。
-- [ ] 新增 DTO 与映射覆盖签到详情与七日奖励、领取结果、投票多写法、转发引用与 `unavailable`、勋章字段与分页、书签列表、热搜、个人资料错误码，以及动态项与用户项中的勋章图片字段。
-- [ ] `FakeAPIClient` 同步实现全部新方法并记录调用参数，供单元测试断言请求体。
-- [ ] DTO 映射单元测试覆盖上列兼容写法，测试通过。
+- [x] `APIClient` 新增：`signInDetail()`、`claimSignIn()`、`submitPollVote(dynamicID:optionIDs:)`、`publishRepost(_:)`、`myMedalCenter(page:pageSize:)`、`myMedals()`、`toggleMedal(medalID:act:)`、`claimMedal(taskID:)`、`exchangeMedal(goodsID:)`、`updateMyProfile(nickname:signature:)`、`uploadMyAvatar(_:)`、`bookmarks(bookID:)`、`addBookmark(_:)`、`deleteBookmark(bookmarkID:)`、`hotSearch()`。
+- [x] 新增 DTO 与映射覆盖签到详情与七日奖励、领取结果、投票多写法、转发引用与 `unavailable`、勋章字段与分页、书签列表、热搜、个人资料错误码，以及动态项与用户项中的勋章图片字段。
+- [x] `FakeAPIClient` 同步实现全部新方法并记录调用参数，供单元测试断言请求体。
+- [x] DTO 映射单元测试覆盖上列兼容写法，测试通过。
