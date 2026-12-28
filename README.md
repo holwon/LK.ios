@@ -34,6 +34,20 @@ RUN_UI_TESTS=1 ./scripts/verify.sh
 
 未签名 IPA 需使用 AltStore / SideStore / Sideloadly / 爱思助手等工具，以自己的 Apple ID 重签后安装，系统要求 iOS 26.0 或更高版本。
 
+### 真机安装（免费 7 天签名）
+
+使用免费 Apple ID 的 Personal Team 可以直接把 App 安装到已连接的真机，签名有效期为 7 天：
+
+1. 打开 Xcode，在 **Settings > Accounts** 登录自己的 Apple ID。
+2. 打开 `LKS.xcodeproj`，选择 **LKS target > Signing & Capabilities**，勾选 **Automatically manage signing**，Team 选择 **Personal Team**。
+3. 手机插线、解锁并信任此电脑后运行：
+
+```bash
+./scripts/install-device.sh
+```
+
+脚本会自动识别已连接的真机，使用自动签名构建并安装；7 天到期前重新运行即可续签，App 数据通常保留。若有多台设备，可通过 `DEVICE_ID=<UDID>` 指定；也可用 `DEVELOPMENT_TEAM=<TeamID>` 直接传入团队 ID。免费个人团队同时最多安装 3 个自签 App，且不能使用 TestFlight 或上架 App Store。
+
 ## 功能
 
 - 发现：热门 / 最近更新 / 原创 / 同人 / EPUB / 轻小说频道，周榜 / 日榜。
