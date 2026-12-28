@@ -69,7 +69,7 @@ LKS/Features        发现、搜索、详情、阅读器、书架、社区、动
 LKSTests            单元测试
 LKSUITests          UI 测试
 scripts               构建与截图脚本
-.scratch/lk-ios-client  spec、票与研究
+.scratch             各版本 spec、研究、设计补充与实施票
 ```
 
 ## 限制

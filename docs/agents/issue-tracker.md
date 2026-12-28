@@ -1,6 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`. The active effort is `.scratch/lks-v2/` (LKS 第二版 — 社区与消息), whose map is `.scratch/lks-v2/map.md`.
+Issues and specs for this repo live as markdown files in `.scratch/`. The active effort is `.scratch/lks-v3/` (LKS 第三版 — 阅读增强与站点补全), whose map is `.scratch/lks-v3/map.md`.
 
 ## Conventions
 
