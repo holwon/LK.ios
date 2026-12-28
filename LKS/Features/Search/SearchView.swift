@@ -9,7 +9,7 @@ struct SearchView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: LKSSpacing.gridColumn),
+            repeating: GridItem(.flexible(minimum: AdaptiveLayoutMetrics.minimumCoverWidth), spacing: LKSSpacing.gridColumn),
             count: dynamicTypeSize.isAccessibilitySize ? 2 : 3
         )
     }

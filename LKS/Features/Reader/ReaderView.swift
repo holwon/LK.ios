@@ -13,6 +13,7 @@ struct ReaderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ScaledMetric(relativeTo: .body) private var controlSize: CGFloat = 32
     @State private var viewModel: ReaderViewModel
     @State private var pagination = ReaderPaginationViewModel()
@@ -397,6 +398,9 @@ struct ReaderView: View {
             .onChange(of: size) { _, newValue in
                 updatePageSize(newValue)
             }
+            .onChange(of: horizontalSizeClass) { _, _ in
+                preserveAnchorAcrossSizeChange()
+            }
         }
     }
 
@@ -766,8 +770,9 @@ struct ReaderView: View {
             .scrollTargetLayout()
             .padding(.horizontal, ReaderLayoutMetrics.horizontalInset(for: viewModel.settings.contentWidth))
             .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: horizontalSizeClass == .regular ? AdaptiveLayoutMetrics.scrollReaderMaxWidth : .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity)
         .scrollPosition(id: $scrollPosition, anchor: .top)
         .id(viewModel.currentChapterID)
         .onChange(of: scrollPosition) { _, newValue in
@@ -889,11 +894,33 @@ struct ReaderView: View {
         openURL(url)
     }
 
+    private var isSpreadLayout: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    private var effectivePageSize: CGSize {
+        guard pageSize.width > 1, isSpreadLayout else {
+            return pageSize
+        }
+        return CGSize(
+            width: AdaptiveLayoutMetrics.spreadPageWidth(for: pageSize.width),
+            height: pageSize.height
+        )
+    }
+
     private func updatePageSize(_ size: CGSize) {
         guard size != pageSize else {
             return
         }
         pageSize = size
+        rebuildPagination()
+    }
+
+    private func preserveAnchorAcrossSizeChange() {
+        guard let anchor = pagination.currentPage?.anchorRange.lowerBound else {
+            return
+        }
+        pendingEntry = .restore(anchorOffset: anchor, progressPercent: 0)
         rebuildPagination()
     }
 
@@ -906,7 +933,7 @@ struct ReaderView: View {
         let pages = CoreTextPaginator(justifiesLines: true).paginate(
             document: document,
             settings: viewModel.settings,
-            size: pageSize
+            size: effectivePageSize
         )
         let entry: ReaderChapterEntry
         if pagination.chapterID == document.id {

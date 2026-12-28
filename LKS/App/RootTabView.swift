@@ -5,28 +5,16 @@ struct RootTabView: View {
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var signInToast: String?
 
     var body: some View {
-        TabView {
-            Tab("发现", systemImage: "sparkles") {
-                AppRouteStack(environment: environment) {
-                    DiscoverView()
-                }
+        Group {
+            if horizontalSizeClass == .regular {
+                tabView.tabViewStyle(.sidebarAdaptable)
+            } else {
+                tabView
             }
-
-            Tab("书架", systemImage: "books.vertical") {
-                AppRouteStack(environment: environment) {
-                    LibraryView()
-                }
-            }
-
-            Tab("我的", systemImage: "person.crop.circle") {
-                AppRouteStack(environment: environment) {
-                    AccountView()
-                }
-            }
-            .badge(myTabBadge)
         }
         .task {
             await refreshMessageUnread()
@@ -117,6 +105,29 @@ struct RootTabView: View {
         )
         try? environment.sessionStore.save(updated)
         sessionManager.apply(session: updated)
+    }
+
+    private var tabView: some View {
+        TabView {
+            Tab("发现", systemImage: "sparkles") {
+                AppRouteStack(environment: environment) {
+                    DiscoverView()
+                }
+            }
+
+            Tab("书架", systemImage: "books.vertical") {
+                AppRouteStack(environment: environment) {
+                    LibraryView()
+                }
+            }
+
+            Tab("我的", systemImage: "person.crop.circle") {
+                AppRouteStack(environment: environment) {
+                    AccountView()
+                }
+            }
+            .badge(myTabBadge)
+        }
     }
 
     private var myTabBadge: Int {
