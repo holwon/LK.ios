@@ -445,6 +445,7 @@ struct UserProfile: Hashable, Sendable {
     let nickname: String
     let avatarURL: URL?
     let coinBalance: Int?
+    var medalBadges: [MedalBadge] = []
 }
 
 struct Session: Hashable, Sendable {

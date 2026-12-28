@@ -10,8 +10,8 @@ struct MedalBadge: Hashable, Sendable {
     }
 }
 
-struct Medal: Hashable, Sendable {
-    let id: String
+struct Medal: Identifiable, Hashable, Sendable {
+    var id: String
     let name: String
     let imageURL: URL?
     let equipped: Bool
@@ -82,8 +82,8 @@ struct Medal: Hashable, Sendable {
     }
 }
 
-struct MedalGroup: Hashable, Sendable {
-    let id: String
+struct MedalGroup: Identifiable, Hashable, Sendable {
+    var id: String
     let title: String
     let description: String
     let medals: [Medal]

@@ -21,4 +21,6 @@ enum AppRoute: Hashable, Sendable {
     case readingStats
     case annotations(bookID: Int? = nil, bookTitle: String = "")
     case shareCard(content: ShareCardContent)
+    case medalCenter
+    case profileEdit
 }

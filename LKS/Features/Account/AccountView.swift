@@ -34,7 +34,10 @@ struct AccountView: View {
                     .accessibilityIdentifier("account.myProfile")
                 }
                 coinSection(profile)
+                profileActionsSection
             }
+
+            guestMedalSection
 
             readingStatsSection
 
@@ -113,6 +116,39 @@ struct AccountView: View {
                 }
             }
             .accessibilityIdentifier("account.messages")
+        }
+    }
+
+    private var guestMedalSection: some View {
+        Section {
+            NavigationLink(value: AppRoute.medalCenter) {
+                Label("勋章", systemImage: "rosette")
+                    .foregroundStyle(LKSColor.onSurface)
+            }
+            .accessibilityIdentifier("account.medalCenter")
+        }
+    }
+
+    private var profileActionsSection: some View {
+        Section {
+            NavigationLink(value: AppRoute.medalCenter) {
+                HStack(spacing: LKSSpacing.sm) {
+                    Label("勋章", systemImage: "rosette")
+                        .foregroundStyle(LKSColor.onSurface)
+                    Spacer()
+                    MedalBadgeStrip(
+                        badges: sessionManager.session?.profile.medalBadges ?? [],
+                        imageCache: environment.imageCache
+                    )
+                }
+            }
+            .accessibilityIdentifier("account.medalCenter")
+
+            NavigationLink(value: AppRoute.profileEdit) {
+                Label("编辑资料", systemImage: "square.and.pencil")
+                    .foregroundStyle(LKSColor.onSurface)
+            }
+            .accessibilityIdentifier("account.profileEdit")
         }
     }
 

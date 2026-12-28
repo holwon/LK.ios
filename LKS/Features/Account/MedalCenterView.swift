@@ -1,0 +1,312 @@
+import SwiftUI
+
+struct MedalBadgeStrip: View {
+    let badges: [MedalBadge]
+    var limit: Int = MedalCenter.defaultEquippedLimit
+    var imageCache: ImageCache? = nil
+    var size: CGFloat = 24
+
+    var body: some View {
+        let visible = Array(badges.prefix(limit))
+        if !visible.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(visible, id: \.name) { badge in
+                    if let url = badge.imageURL {
+                        CachedAsyncImage(url: url, cache: imageCache, contentMode: .fit)
+                            .frame(width: size, height: size)
+                            .accessibilityLabel("勋章 \(badge.name)")
+                    } else {
+                        Text(badge.name)
+                            .font(LKSFont.badge)
+                            .foregroundStyle(LKSColor.star)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(LKSColor.star.opacity(0.15), in: Capsule())
+                            .accessibilityLabel("勋章 \(badge.name)")
+                    }
+                }
+            }
+            .accessibilityIdentifier("medal-badge-strip")
+        }
+    }
+}
+
+struct MedalCenterView: View {
+    private enum Segment: String, CaseIterable {
+        case equip = "佩戴"
+        case tasks = "任务"
+        case shop = "兑换"
+    }
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(SessionManager.self) private var sessionManager
+    @State private var center = MedalCenter()
+    @State private var segment: Segment = .equip
+    @State private var isLoading = false
+    @State private var isLoadingMore = false
+    @State private var errorMessage: String?
+    @State private var feedback: String?
+    @State private var confirmMedal: Medal?
+    @State private var showsLogin = false
+
+    var body: some View {
+        Group {
+            if !sessionManager.isAuthenticated {
+                EmptyStateView(
+                    title: "登录后查看勋章",
+                    message: "佩戴勋章、领取任务奖励与兑换限定勋章需要登录",
+                    systemImage: "rosette"
+                )
+                .padding()
+            } else {
+                VStack(spacing: 0) {
+                    Picker("勋章分类", selection: $segment) {
+                        ForEach(Segment.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, LKSSpacing.screenMargin)
+                    .padding(.vertical, LKSSpacing.sm)
+                    content
+                }
+            }
+        }
+        .navigationTitle("勋章中心")
+        .navigationBarTitleDisplayMode(.inline)
+        .background(LKSColor.surface)
+        .sheet(isPresented: $showsLogin) {
+            LoginView()
+        }
+        .confirmationDialog(
+            "兑换勋章",
+            isPresented: Binding(
+                get: { confirmMedal != nil },
+                set: { if !$0 { confirmMedal = nil } }
+            ),
+            presenting: confirmMedal
+        ) { medal in
+            Button("确认兑换") {
+                Task { await exchange(medal) }
+            }
+            .accessibilityIdentifier("medal-exchange-confirm")
+            Button("取消", role: .cancel) {}
+        } message: { medal in
+            Text("兑换「\(medal.name)」需要 \(medal.price ?? 0) 轻币")
+        }
+        .overlay(alignment: .bottom) {
+            if let feedback {
+                LKSToast(message: feedback)
+                    .task(id: feedback) {
+                        try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled else { return }
+                        self.feedback = nil
+                    }
+            }
+        }
+        .task(id: sessionManager.isAuthenticated) {
+            guard sessionManager.isAuthenticated else { return }
+            await load()
+        }
+        .accessibilityIdentifier("medal-center-screen")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isLoading {
+            ProgressView("正在加载勋章…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: LKSSpacing.lg) {
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.error)
+                    }
+                    switch segment {
+                    case .equip: equipGrid
+                    case .tasks: taskGroups
+                    case .shop: shopGrid
+                    }
+                }
+                .padding(LKSSpacing.screenMargin)
+            }
+        }
+    }
+
+    private var equipGrid: some View {
+        VStack(alignment: .leading, spacing: LKSSpacing.md) {
+            Text("已佩戴 \(center.equippedCount) / \(center.equippedLimit)")
+                .font(LKSFont.bodyMedium)
+                .foregroundStyle(LKSColor.onSurfaceVariant)
+            if !center.canEquipMore {
+                Text("已达佩戴上限，请先卸下一枚勋章")
+                    .font(LKSFont.caption)
+                    .foregroundStyle(LKSColor.star)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
+                ForEach(center.equippedMedals) { medal in
+                    medalCell(medal, action: {
+                        Task { await toggle(medal, act: .unequip) }
+                    }, actionLabel: "卸下")
+                }
+            }
+            if center.equippedMedals.isEmpty {
+                EmptyStateView(title: "还没有佩戴勋章", message: "完成任务或兑换勋章后即可佩戴", systemImage: "rosette")
+            }
+        }
+    }
+
+    private var taskGroups: some View {
+        VStack(alignment: .leading, spacing: LKSSpacing.lg) {
+            ForEach(center.taskGroups) { group in
+                VStack(alignment: .leading, spacing: LKSSpacing.sm) {
+                    Text(group.title)
+                        .font(LKSFont.sectionTitle)
+                    if !group.description.isEmpty {
+                        Text(group.description)
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                        ForEach(group.medals) { medal in
+                            medalCell(medal, action: {
+                                Task { await claim(medal) }
+                            }, actionLabel: medal.canClaim ? "领取" : nil)
+                        }
+                    }
+                }
+            }
+            if center.taskGroups.isEmpty {
+                EmptyStateView(title: "暂无任务勋章", message: "完成站点任务可解锁勋章", systemImage: "rosette")
+            }
+        }
+    }
+
+    private var shopGrid: some View {
+        VStack(alignment: .leading, spacing: LKSSpacing.md) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                ForEach(center.shopMedals) { medal in
+                    medalCell(medal, action: {
+                        confirmMedal = medal
+                    }, actionLabel: medal.canExchange ? "\(medal.price ?? 0) 轻币" : nil)
+                }
+            }
+            if center.hasMoreShop {
+                Button(isLoadingMore ? "加载中…" : "加载更多") {
+                    Task { await loadMoreShop() }
+                }
+                .buttonStyle(.bordered)
+                .disabled(isLoadingMore)
+                .accessibilityIdentifier("medal-shop-load-more")
+            }
+            if center.shopMedals.isEmpty {
+                EmptyStateView(title: "兑换区暂无勋章", message: "稍后再来看看", systemImage: "rosette")
+            }
+        }
+    }
+
+    private func medalCell(_ medal: Medal, action: (() -> Void)?, actionLabel: String?) -> some View {
+        VStack(spacing: LKSSpacing.sm) {
+            if let url = medal.imageURL {
+                CachedAsyncImage(url: url, cache: environment.imageCache, contentMode: .fit)
+                    .frame(width: 56, height: 56)
+            } else {
+                Image(systemName: "rosette")
+                    .font(.system(size: 32))
+                    .foregroundStyle(LKSColor.star)
+                    .frame(height: 56)
+            }
+            Text(medal.name)
+                .font(LKSFont.captionMedium)
+                .foregroundStyle(LKSColor.onSurface)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            if let condition = medal.conditionText {
+                Text(condition)
+                    .font(LKSFont.badge)
+                    .foregroundStyle(LKSColor.onSurfaceVariant)
+                    .lineLimit(2)
+            }
+            if let status = medal.statusText {
+                Text(status)
+                    .font(LKSFont.badge)
+                    .foregroundStyle(LKSColor.onSurfaceVariant)
+            }
+            if let action, let actionLabel {
+                Button(actionLabel, action: action)
+                    .font(LKSFont.captionMedium)
+                    .buttonStyle(.borderedProminent)
+                    .tint(LKSColor.primary)
+                    .accessibilityIdentifier("medal-action-\\(medal.id)")
+            }
+        }
+        .padding(LKSSpacing.md)
+        .frame(maxWidth: .infinity)
+        .background(LKSColor.surfaceContainer, in: RoundedRectangle(cornerRadius: LKSRadius.card))
+    }
+
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            center = try await environment.api.myMedalCenter(page: 1, pageSize: 24)
+        } catch APIError.unauthorized {
+            showsLogin = true
+        } catch {
+            errorMessage = (error as? APIError)?.userMessage ?? "勋章加载失败，请稍后重试"
+        }
+        isLoading = false
+    }
+
+    private func loadMoreShop() async {
+        guard !isLoadingMore, center.hasMoreShop else { return }
+        isLoadingMore = true
+        do {
+            let next = try await environment.api.myMedalCenter(page: center.shopPage + 1, pageSize: center.shopPageSize)
+            center = MedalCenter(
+                equippedLimit: center.equippedLimit,
+                equippedCount: center.equippedCount,
+                equippedMedals: center.equippedMedals,
+                taskGroups: center.taskGroups,
+                shopMedals: center.shopMedals + next.shopMedals,
+                shopPage: next.shopPage,
+                shopPageSize: next.shopPageSize,
+                shopTotal: next.shopTotal
+            )
+        } catch {
+            errorMessage = (error as? APIError)?.userMessage ?? "加载更多失败"
+        }
+        isLoadingMore = false
+    }
+
+    private func toggle(_ medal: Medal, act: MedalToggleAction) async {
+        do {
+            try await environment.api.toggleMedal(medalID: medal.id, act: act)
+            await load()
+            feedback = act == .equip ? "已佩戴勋章" : "已卸下勋章"
+        } catch {
+            feedback = (error as? APIError)?.userMessage ?? "操作失败，请重试"
+        }
+    }
+
+    private func claim(_ medal: Medal) async {
+        do {
+            try await environment.api.claimMedal(taskID: medal.id)
+            await load()
+            feedback = "已领取勋章"
+        } catch {
+            feedback = (error as? APIError)?.userMessage ?? "领取失败，请重试"
+        }
+    }
+
+    private func exchange(_ medal: Medal) async {
+        guard let goodsID = medal.goodsID ?? (medal.id.isEmpty ? nil : medal.id) else { return }
+        do {
+            try await environment.api.exchangeMedal(goodsID: goodsID)
+            await load()
+            feedback = "兑换成功"
+        } catch {
+            feedback = (error as? APIError)?.userMessage ?? "兑换失败，请重试"
+        }
+    }
+}

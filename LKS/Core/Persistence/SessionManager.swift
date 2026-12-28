@@ -130,6 +130,7 @@ final class SessionManager {
     }
 
     func apply(session: Session) {
+        try? sessionStore.save(session)
         state = .authenticated(session)
     }
 

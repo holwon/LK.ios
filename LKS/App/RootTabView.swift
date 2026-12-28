@@ -197,6 +197,10 @@ extension View {
                 AnnotationsView(bookID: bookID, bookTitle: bookTitle)
             case .shareCard(let content):
                 ShareCardPreviewView(content: content, imageCache: environment.imageCache)
+            case .medalCenter:
+                MedalCenterView()
+            case .profileEdit:
+                ProfileEditView()
             }
         }
     }
