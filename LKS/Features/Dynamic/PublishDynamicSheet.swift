@@ -13,6 +13,7 @@ struct PublishDynamicSheet: View {
     @State private var viewModel = PublishDynamicViewModel()
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showsLoginSheet = false
+    @State private var showsPollConfig = false
     @FocusState private var isContentFocused: Bool
 
     var body: some View {
@@ -23,6 +24,7 @@ struct PublishDynamicSheet: View {
                     topicSection
                     imageSection
                     bookSection
+                    pollSection
                     if let errorMessage = viewModel.errorMessage {
                         errorRow(errorMessage)
                     }
@@ -63,6 +65,11 @@ struct PublishDynamicSheet: View {
         .presentationDetents([.medium, .large])
         .sheet(isPresented: $showsLoginSheet) {
             LoginView()
+        }
+        .sheet(isPresented: $showsPollConfig) {
+            DynamicPollConfigSheet(api: api) { draft in
+                viewModel.setPoll(draft)
+            }
         }
         .onChange(of: sessionManager.state) { _, state in
             if case .authenticated = state {
@@ -281,6 +288,46 @@ struct PublishDynamicSheet: View {
                     .font(LKSFont.caption)
                     .foregroundStyle(LKSColor.error)
                     .accessibilityIdentifier("publish-dynamic-attachment-hint")
+            }
+        }
+    }
+
+    private var pollSection: some View {
+        VStack(alignment: .leading, spacing: LKSSpacing.sm) {
+            Text("投票（可选）")
+                .font(LKSFont.headline)
+                .foregroundStyle(LKSColor.onSurface)
+            if let poll = viewModel.poll {
+                HStack(spacing: LKSSpacing.sm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(poll.title)
+                            .font(LKSFont.bodyMedium)
+                            .foregroundStyle(LKSColor.onSurface)
+                        Text("\(poll.options.count) 个选项 · \(poll.allowsMultiple ? "多选" : "单选")")
+                            .font(LKSFont.badge)
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                    }
+                    Spacer()
+                    Button("修改") { showsPollConfig = true }
+                        .accessibilityIdentifier("publish-dynamic-edit-poll")
+                    Button(role: .destructive) {
+                        viewModel.setPoll(nil)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("移除投票")
+                }
+                .padding(LKSSpacing.md)
+                .background(LKSColor.primaryContainer.opacity(0.4), in: RoundedRectangle(cornerRadius: LKSRadius.card))
+            } else {
+                Button {
+                    showsPollConfig = true
+                } label: {
+                    Label("添加投票", systemImage: "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: LKSSize.touchTarget)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("publish-dynamic-add-poll")
             }
         }
     }

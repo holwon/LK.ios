@@ -348,6 +348,7 @@ struct DynamicCardView: View {
     var onLike: (() -> Void)?
     var onFavorite: (() -> Void)?
     var onDelete: (() -> Void)?
+    var onOpenPoll: ((DynamicPoll) -> Void)?
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
@@ -370,6 +371,13 @@ struct DynamicCardView: View {
             }
             if let book = item.bookReference {
                 DynamicBookCard(book: book, identifierPrefix: "dynamic-book-\(item.id)")
+            }
+            if let poll = item.poll {
+                DynamicPollEntryRow(poll: poll) {
+                    if let onOpenPoll {
+                        onOpenPoll(poll)
+                    }
+                }
             }
             DynamicInteractionBar(
                 item: item,

@@ -17,6 +17,7 @@ final class PublishDynamicViewModel {
     private(set) var selectedTopics: [String] = []
     private(set) var attachments: [ComposerImageAttachment] = []
     private(set) var linkedBook: DynamicPublishBook?
+    private(set) var poll: DynamicPollDraft?
     private(set) var bookQuery = ""
     private(set) var bookResults: [Book] = []
     private(set) var isSearchingBooks = false
@@ -57,7 +58,7 @@ final class PublishDynamicViewModel {
     }
 
     var canSubmit: Bool {
-        !trimmedContent.isEmpty && !isSending && !hasBlockingAttachments
+        !trimmedContent.isEmpty && !isSending && !hasBlockingAttachments && poll?.validationError == nil
     }
 
     var remainingImageSlots: Int {
@@ -251,6 +252,11 @@ final class PublishDynamicViewModel {
         linkedBook = nil
     }
 
+    func setPoll(_ poll: DynamicPollDraft?) {
+        self.poll = poll
+        errorMessage = nil
+    }
+
     func clearError() {
         errorMessage = nil
     }
@@ -285,6 +291,7 @@ final class PublishDynamicViewModel {
             mediaJSON: mediaJSON,
             topicTags: selectedTopics,
             quoteBook: linkedBook,
+            poll: poll,
             requestID: requestIDGenerator()
         )
         do {

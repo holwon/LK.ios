@@ -20,6 +20,7 @@ struct DynamicFeedView: View {
     @State private var showsPublishSheet = false
     @State private var pendingPublishAfterLogin = false
     @State private var hasAppeared = false
+    @State private var activePoll: (item: DynamicItem, poll: DynamicPoll)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,6 +100,22 @@ struct DynamicFeedView: View {
                 break
             }
         }
+        .sheet(item: Binding(
+            get: { activePoll.map(PollSheetRoute.init(pair:)) },
+            set: { if $0 == nil { activePoll = nil } }
+        )) { route in
+            DynamicPollSheet(
+                poll: route.pair.poll,
+                authorName: route.pair.item.author.displayName,
+                isGuest: !sessionManager.isAuthenticated
+            ) { selection in
+                await submitPoll(
+                    dynamicID: route.pair.item.id,
+                    selection: selection,
+                    fallback: route.pair.poll
+                )
+            }
+        }
         .sheet(item: activeSheetBinding) { sheet in
             switch sheet {
             case .login:
@@ -140,6 +157,35 @@ struct DynamicFeedView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后该动态无法恢复。")
+        }
+    }
+
+    private struct PollSheetRoute: Identifiable {
+        let pair: (item: DynamicItem, poll: DynamicPoll)
+        var id: Int { pair.item.id }
+    }
+
+    private func submitPoll(
+        dynamicID: Int,
+        selection: Set<String>,
+        fallback: DynamicPoll
+    ) async -> Result<DynamicPoll, Error> {
+        if !sessionManager.isAuthenticated {
+            showsLoginSheet = true
+            return .failure(APIError.unauthorized)
+        }
+        let requestID = "poll-vote-\(dynamicID)-\(Int(Date().timeIntervalSince1970 * 1000))"
+        do {
+            let response = try await environment.api.submitPollVote(
+                dynamicID: dynamicID,
+                optionIDs: selection.sorted(),
+                requestID: requestID
+            )
+            let updated = response.poll ?? fallback.applyingSubmittedSelection(selection)
+            viewModel.applyPoll(updated, for: dynamicID, cache: environment.communityCache)
+            return .success(updated)
+        } catch {
+            return .failure(error)
         }
     }
 

@@ -135,6 +135,16 @@ final class DynamicDetailViewModel {
         deleteError = nil
     }
 
+    func applyPoll(_ poll: DynamicPoll, cache: CommunityCache) {
+        guard let item else {
+            return
+        }
+        self.item = item.copy(poll: poll)
+        Task {
+            await cache.storeDynamicDetail(item.copy(poll: poll))
+        }
+    }
+
     func updateCommentCount(_ count: Int) {
         guard let item, item.commentCount != count else {
             return

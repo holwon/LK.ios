@@ -29,6 +29,7 @@ struct DynamicDetailView: View {
     @State private var detailReportDraft: ReportDraftSnapshot?
     @State private var detailFeedback: String?
     @State private var showsDeleteConfirm = false
+    @State private var activePoll: DynamicPoll?
 
     init(dynamicID: Int, focusCommentID: Int? = nil) {
         self.dynamicID = dynamicID
@@ -138,6 +139,15 @@ struct DynamicDetailView: View {
                     .accessibilityLabel("动态操作")
                     .accessibilityIdentifier("dynamic-detail-menu")
                 }
+            }
+        }
+        .sheet(item: $activePoll) { poll in
+            DynamicPollSheet(
+                poll: poll,
+                authorName: itemAuthorName,
+                isGuest: isGuest
+            ) { selection in
+                await submitPoll(dynamicID: dynamicID, selection: selection, fallback: poll)
             }
         }
         .sheet(item: activeSheetBinding) { sheet in
@@ -287,6 +297,11 @@ struct DynamicDetailView: View {
             if let book = item.bookReference {
                 DynamicBookCard(book: book, identifierPrefix: "dynamic-detail-book")
             }
+            if let poll = item.poll {
+                DynamicPollEntryRow(poll: poll) {
+                    activePoll = poll
+                }
+            }
             Divider()
                 .overlay(LKSColor.outlineVariant)
             DynamicInteractionBar(
@@ -326,6 +341,34 @@ struct DynamicDetailView: View {
         .padding(.top, LKSSpacing.md)
         .padding(.bottom, 96)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var itemAuthorName: String {
+        viewModel.item?.author.displayName ?? ""
+    }
+
+    private func submitPoll(
+        dynamicID: Int,
+        selection: Set<String>,
+        fallback: DynamicPoll
+    ) async -> Result<DynamicPoll, Error> {
+        if isGuest {
+            showsDetailLoginSheet = true
+            return .failure(APIError.unauthorized)
+        }
+        let requestID = "poll-vote-\(dynamicID)-\(Int(Date().timeIntervalSince1970 * 1000))"
+        do {
+            let response = try await environment.api.submitPollVote(
+                dynamicID: dynamicID,
+                optionIDs: selection.sorted(),
+                requestID: requestID
+            )
+            let updated = response.poll ?? fallback.applyingSubmittedSelection(selection)
+            viewModel.applyPoll(updated, cache: environment.communityCache)
+            return .success(updated)
+        } catch {
+            return .failure(error)
+        }
     }
 
     private var activeSheet: ActiveSheet? {

@@ -32,8 +32,8 @@ struct DynamicPollOption: Identifiable, Hashable, Sendable {
     }
 }
 
-struct DynamicPoll: Hashable, Sendable {
-    let id: String
+struct DynamicPoll: Hashable, Sendable, Identifiable {
+    var id: String
     let title: String
     let description: String
     let deadlineAt: Date?
@@ -313,5 +313,45 @@ struct RepostResult: Hashable, Sendable {
 
     var didCreate: Bool {
         !noop && (dynamicID ?? item?.id ?? 0) > 0
+    }
+}
+
+extension DynamicPoll {
+    func applyingSubmittedSelection(_ selection: Set<String>) -> DynamicPoll {
+        let bounded = allowsMultiple ? selection : Set(selection.prefix(1))
+        let updatedOptions = options.map { option in
+            DynamicPollOption(
+                id: option.id,
+                text: option.text,
+                imageURL: option.imageURL,
+                voteCount: option.voteCount + (bounded.contains(option.id) ? 1 : 0),
+                percent: option.percent,
+                selected: bounded.contains(option.id)
+            )
+        }
+        let total = updatedOptions.reduce(0) { $0 + $1.voteCount }
+        let normalized = updatedOptions.map { option in
+            DynamicPollOption(
+                id: option.id,
+                text: option.text,
+                imageURL: option.imageURL,
+                voteCount: option.voteCount,
+                percent: total > 0 ? Double(option.voteCount) / Double(total) * 100 : option.percent,
+                selected: option.selected
+            )
+        }
+        return DynamicPoll(
+            id: id,
+            title: title,
+            description: description,
+            deadlineAt: deadlineAt,
+            participantCount: participantCount + (voted ? 0 : 1),
+            ended: ended,
+            voted: true,
+            allowsMultiple: allowsMultiple,
+            maxChoices: maxChoices,
+            selectedOptionIDs: bounded,
+            options: normalized
+        )
     }
 }

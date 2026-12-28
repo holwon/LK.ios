@@ -219,6 +219,16 @@ final class DynamicFeedViewModel {
         }
     }
 
+    func applyPoll(_ poll: DynamicPoll, for dynamicID: Int, cache: CommunityCache) {
+        guard let updatedItem = item(withID: dynamicID)?.copy(poll: poll) else {
+            return
+        }
+        replaceItem(updatedItem)
+        Task {
+            await cache.storeDynamicDetail(updatedItem)
+        }
+    }
+
     func removeDynamic(id: Int) {
         for tab in states.keys {
             guard var state = states[tab],
