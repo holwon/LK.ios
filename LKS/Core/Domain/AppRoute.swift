@@ -18,4 +18,5 @@ enum AppRoute: Hashable, Sendable {
     case reader(target: ReaderTarget, volumeCommentsVolumeID: Int?, paragraphNo: Int?)
     case coverViewer(url: URL?, title: String, transitionID: String)
     case signInWelfare
+    case readingStats
 }

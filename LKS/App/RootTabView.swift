@@ -191,6 +191,8 @@ extension View {
                 CoverViewerDestinationView(url: url, title: title, transitionID: transitionID)
             case .signInWelfare:
                 SignInWelfareView()
+            case .readingStats:
+                ReadingStatsView()
             }
         }
     }

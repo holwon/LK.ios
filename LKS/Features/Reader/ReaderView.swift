@@ -30,6 +30,8 @@ struct ReaderView: View {
     @State private var isPageZoomed = false
     @State private var paragraphCommentTarget: ParagraphCommentTarget?
     @State private var deepLinkState: ReaderDeepLinkState
+    @State private var timeTracker = ReadingTimeTracker()
+    @State private var completionCandidateChapterID: Int?
 
     init(
         target: ReaderTarget,
@@ -72,10 +74,13 @@ struct ReaderView: View {
                 isLoggedIn: environment.session != nil
             )
             applyDeepLinkIfNeeded()
+            startReadingTimeIfNeeded()
         }
-        .onChange(of: viewModel.document) { _, _ in
+        .onChange(of: viewModel.document) { _, newDocument in
+            commitPendingChapterCompletion(excluding: newDocument?.id)
             rebuildPagination()
             applyDeepLinkIfNeeded()
+            startReadingTimeIfNeeded()
         }
         .onChange(of: viewModel.previousChapterID) { _, _ in
             syncChapterNavigation()
@@ -89,23 +94,45 @@ struct ReaderView: View {
         .onChange(of: viewModel.settings) { _, _ in
             rebuildPagination()
             preserveScrollPositionAfterSettingsChange()
+            timeTracker.registerInteraction()
         }
         .onChange(of: pagination.currentPageIndex) { _, _ in
             scheduleProgressSave()
+            timeTracker.registerInteraction()
         }
         .onChange(of: pagination.layoutVersion) { _, _ in
             scheduleProgressSave()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .background else {
-                return
-            }
-            Task {
-                await environment.progressStore.flush()
+            switch newPhase {
+            case .background:
+                timeTracker.pauseTracking()
+                Task {
+                    await timeTracker.settle()
+                    await environment.progressStore.flush()
+                }
+            case .active:
+                startReadingTimeIfNeeded()
+            case .inactive:
+                break
+            @unknown default:
+                break
             }
         }
+        .onAppear {
+            timeTracker.configure(
+                bookID: viewModel.bookID,
+                bookTitle: viewModel.bookTitle,
+                coverURL: target.coverURL
+            )
+            timeTracker.attach(store: environment.readingActivityStore)
+            startReadingTimeIfNeeded()
+        }
         .onDisappear {
+            recordChapterCompletionOnLeave()
+            timeTracker.stop()
             Task {
+                await timeTracker.settle()
                 await environment.progressStore.flush()
             }
         }
@@ -582,6 +609,7 @@ struct ReaderView: View {
             }
             visibleAnchorOffset = viewModel.anchorOffset(forBlockIndex: newValue)
             scheduleProgressSave()
+            timeTracker.registerInteraction()
         }
         .task(id: viewModel.document?.id) {
             restoreScrollPositionIfNeeded()
@@ -616,6 +644,7 @@ struct ReaderView: View {
             if viewModel.canGoNext {
                 Button {
                     pendingEntry = .start
+                    markCurrentChapterAsFinished()
                     Task {
                         await viewModel.goToNext(api: environment.api)
                     }
@@ -740,6 +769,11 @@ struct ReaderView: View {
 
     private func handleBoundary(_ direction: ReaderChapterDirection) {
         pendingEntry = direction == .next ? .start : .end
+        if direction == .next,
+           pagination.pageCount > 0,
+           pagination.currentPageIndex >= pagination.pageCount - 1 {
+            markCurrentChapterAsFinished()
+        }
         Task {
             switch direction {
             case .next:
@@ -776,6 +810,58 @@ struct ReaderView: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             isChromeVisible.toggle()
         }
+        timeTracker.registerInteraction()
+    }
+
+    private func startReadingTimeIfNeeded() {
+        guard viewModel.phase == .loaded, scenePhase == .active else {
+            return
+        }
+        timeTracker.configure(
+            bookID: viewModel.bookID,
+            bookTitle: viewModel.bookTitle,
+            coverURL: target.coverURL
+        )
+        if timeTracker.isTracking {
+            return
+        }
+        if timeTracker.state == .paused {
+            timeTracker.resumeTracking()
+        } else {
+            timeTracker.startTracking()
+        }
+    }
+
+    private func recordChapterCompletionOnLeave() {
+        guard let chapterID = viewModel.currentChapterID else {
+            return
+        }
+        switch displayMode {
+        case .paged:
+            guard pagination.pageCount > 0, pagination.currentPageIndex >= pagination.pageCount - 1 else {
+                return
+            }
+        case .scroll:
+            guard let count = viewModel.document?.blocks.count, count > 0 else {
+                return
+            }
+            guard (scrollPosition ?? 0) >= count - 2 else {
+                return
+            }
+        }
+        timeTracker.markChapterCompleted(chapterID)
+    }
+
+    private func commitPendingChapterCompletion(excluding newChapterID: Int?) {
+        guard let candidate = completionCandidateChapterID, candidate != newChapterID else {
+            return
+        }
+        completionCandidateChapterID = nil
+        timeTracker.markChapterCompleted(candidate)
+    }
+
+    private func markCurrentChapterAsFinished() {
+        completionCandidateChapterID = viewModel.currentChapterID
     }
 
     private var currentLocation: ReaderLocation? {

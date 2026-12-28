@@ -4,11 +4,13 @@ struct ReadingTopBook: Hashable, Sendable {
     let bookID: Int
     let title: String
     let seconds: Int
+    let coverURL: URL?
 
-    init(bookID: Int, title: String, seconds: Int) {
+    init(bookID: Int, title: String, seconds: Int, coverURL: URL? = nil) {
         self.bookID = bookID
         self.title = title
         self.seconds = seconds
+        self.coverURL = coverURL
     }
 }
 

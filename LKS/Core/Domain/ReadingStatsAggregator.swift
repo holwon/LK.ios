@@ -94,7 +94,8 @@ enum ReadingStatsAggregator {
                 ReadingTopBook(
                     bookID: bookID,
                     title: raw.bookTitles[bookID] ?? "书籍 \(bookID)",
-                    seconds: seconds
+                    seconds: seconds,
+                    coverURL: raw.bookCovers[bookID].flatMap(URL.init(string:))
                 )
             }
     }
@@ -179,33 +180,44 @@ enum ReadingStatsAggregator {
         case .all:
             return []
         case .week, .month, .year:
-            let components: Set<Calendar.Component>
             switch range {
             case .week:
-                components = [.year, .yearForWeekOfYear, .weekOfYear]
-            case .month:
-                components = [.year, .month]
-            case .year:
-                components = [.year]
-            case .all:
-                components = [.era]
-            }
-            let start: Date
-            if let first = rawFirstDay(of: components, from: now, calendar: calendar) {
-                start = first
-            } else {
-                start = now
-            }
-            var days: [Date] = []
-            var cursor = start
-            while cursor <= now {
-                days.append(cursor)
-                guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else {
-                    break
+                // 与「本周」柱状图的 7 天窗口保持一致：以今天结尾的最近 7 天。
+                guard let start = calendar.date(byAdding: .day, value: -6, to: now) else {
+                    return [now]
                 }
-                cursor = next
+                return stride(from: 0, through: 6, by: 1).compactMap { offset in
+                    calendar.date(byAdding: .day, value: offset, to: start)
+                }
+            case .month, .year:
+                let components: Set<Calendar.Component>
+                switch range {
+                case .month:
+                    components = [.year, .month]
+                case .year:
+                    components = [.year]
+                default:
+                    components = [.era]
+                }
+                let start: Date
+                if let first = rawFirstDay(of: components, from: now, calendar: calendar) {
+                    start = first
+                } else {
+                    start = now
+                }
+                var days: [Date] = []
+                var cursor = start
+                while cursor <= now {
+                    days.append(cursor)
+                    guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else {
+                        break
+                    }
+                    cursor = next
+                }
+                return days
+            case .all:
+                return []
             }
-            return days
         }
     }
 

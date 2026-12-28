@@ -36,6 +36,8 @@ struct AccountView: View {
                 coinSection(profile)
             }
 
+            readingStatsSection
+
             if let notice = sessionManager.notice {
                 Section {
                     Text(notice)
@@ -111,6 +113,16 @@ struct AccountView: View {
                 }
             }
             .accessibilityIdentifier("account.messages")
+        }
+    }
+
+    private var readingStatsSection: some View {
+        Section {
+            NavigationLink(value: AppRoute.readingStats) {
+                Label("阅读统计", systemImage: "chart.bar")
+                    .foregroundStyle(LKSColor.onSurface)
+            }
+            .accessibilityIdentifier("account.readingStats")
         }
     }
 
