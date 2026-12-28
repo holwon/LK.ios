@@ -1,6 +1,6 @@
 import Foundation
 
-protocol APIClient: Sendable {
+protocol APIClient: SignInAPI {
     func homeFeed(channel: HomeChannel, page: Int, pageSize: Int) async throws -> BookPage
     func rankList(scene: RankScene, page: Int, pageSize: Int) async throws -> BookPage
     func search(query: String, page: Int, pageSize: Int, channelCode: String?, primaryTag: String?) async throws -> BookPage
@@ -64,8 +64,6 @@ protocol APIClient: Sendable {
     func sendDM(peerUID: Int, content: String) async throws -> DMMessage?
     func markDMRead() async throws
     func dmThreadState(peerUID: Int) async throws -> DMThreadState
-    func signInDetail() async throws -> SignInDetail
-    func claimSignIn() async throws -> SignInClaimResult
     func submitPollVote(dynamicID: Int, optionIDs: [String], requestID: String) async throws -> (item: DynamicItem?, poll: DynamicPoll?)
     func publishRepost(_ draft: RepostDraft) async throws -> RepostResult
     func myMedalCenter(page: Int, pageSize: Int) async throws -> MedalCenter

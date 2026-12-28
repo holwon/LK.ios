@@ -1,12 +1,19 @@
 import SwiftUI
 
 struct RootTabView: View {
+    private enum RootTab: Hashable {
+        case discover
+        case library
+        case account
+    }
+
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var signInToast: String?
+    @State private var selectedTab: RootTab = .discover
 
     var body: some View {
         Group {
@@ -17,11 +24,14 @@ struct RootTabView: View {
             }
         }
         .task {
+            if environment.opensSignInWelfareDirectly {
+                selectedTab = .account
+            }
             await refreshMessageUnread()
             await runDailySignInIfNeeded()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else {
+            guard phase == .active, !environment.isSignInFixtureMode else {
                 return
             }
             Task {
@@ -68,11 +78,14 @@ struct RootTabView: View {
     }
 
     private func runDailySignInIfNeeded() async {
+        guard !environment.isSignInFixtureMode else {
+            return
+        }
         guard let uid = sessionManager.session?.uid else {
             return
         }
         let outcome = await environment.dailySignInCoordinator.checkAndSignIn(
-            api: environment.api,
+            api: environment.signInAPI,
             uid: uid
         )
         if let balance = environment.dailySignInCoordinator.takeLatestCoinBalance() {
@@ -92,20 +105,20 @@ struct RootTabView: View {
     }
 
     private var tabView: some View {
-        TabView {
-            Tab("发现", systemImage: "sparkles") {
+        TabView(selection: $selectedTab) {
+            Tab("发现", systemImage: "sparkles", value: RootTab.discover) {
                 AppRouteStack(environment: environment) {
                     DiscoverView()
                 }
             }
 
-            Tab("书架", systemImage: "books.vertical") {
+            Tab("书架", systemImage: "books.vertical", value: RootTab.library) {
                 AppRouteStack(environment: environment) {
                     LibraryView()
                 }
             }
 
-            Tab("我的", systemImage: "person.crop.circle") {
+            Tab("我的", systemImage: "person.crop.circle", value: RootTab.account) {
                 AppRouteStack(environment: environment) {
                     AccountView()
                 }
@@ -122,6 +135,9 @@ struct RootTabView: View {
     }
 
     private func refreshMessageUnread() async {
+        guard !environment.isSignInFixtureMode else {
+            return
+        }
         await environment.messageStore.refresh(
             api: environment.api,
             isLoggedIn: sessionManager.isAuthenticated
@@ -132,7 +148,17 @@ struct RootTabView: View {
 struct AppRouteStack<Content: View>: View {
     let environment: AppEnvironment
     @ViewBuilder let content: () -> Content
-    @State private var router = AppRouter()
+    @State private var router: AppRouter
+
+    init(environment: AppEnvironment, @ViewBuilder content: @escaping () -> Content) {
+        self.environment = environment
+        self.content = content
+        let router = AppRouter()
+        if environment.opensSignInWelfareDirectly {
+            router.path = [.signInWelfare]
+        }
+        _router = State(initialValue: router)
+    }
 
     var body: some View {
         @Bindable var router = router

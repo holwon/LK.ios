@@ -43,10 +43,50 @@ final class AccountAuthenticatedUITests: XCTestCase {
         let progress = app.staticTexts["sign-in.progress"].label
         XCTAssertTrue(progress.hasSuffix(" / 7"))
 
+        let balance = app.staticTexts["sign-in.balance"]
+        XCTAssertTrue(balance.exists)
+        XCTAssertTrue(balance.label.hasPrefix("轻币余额"))
+
+        let day1 = app.descendants(matching: .any)["sign-in.day.1"]
+        let day7 = app.descendants(matching: .any)["sign-in.day.7"]
+        XCTAssertTrue(day1.exists)
+        XCTAssertTrue(day7.exists)
+        XCTAssertTrue(day1.label.hasPrefix("第 1 天"))
+        XCTAssertTrue(day7.label.hasPrefix("第 7 天"))
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(day7.frame.minX, window.minX - 1)
+        XCTAssertLessThanOrEqual(day7.frame.maxX, window.maxX + 1)
+        XCTAssertGreaterThanOrEqual(day7.frame.width, 60)
+
         let submit = app.buttons["sign-in.submit"]
         XCTAssertTrue(submit.exists)
         XCTAssertFalse(submit.isEnabled)
         XCTAssertEqual(submit.label, "今日已签到")
+        XCTAssertTrue(submit.isHittable)
+        XCTAssertGreaterThanOrEqual(submit.frame.height, 44)
+        let tabBar = app.tabBars.firstMatch
+        if tabBar.exists, tabBar.frame.height > 0 {
+            XCTAssertLessThanOrEqual(submit.frame.maxY, tabBar.frame.minY + 1)
+        }
+        attachScreenshotIfNeeded(name: "sign-in-welfare-authenticated")
+
+        let rulesToggle = app.buttons["sign-in.rules-toggle"]
+        XCTAssertTrue(rulesToggle.exists)
+        XCTAssertGreaterThanOrEqual(rulesToggle.frame.height, 44)
+        rulesToggle.tap()
+        XCTAssertTrue(app.staticTexts["每日可签到 1 次，领取当日轻币奖励。"].waitForExistence(timeout: 5))
+        attachScreenshotIfNeeded(name: "sign-in-welfare-authenticated-rules")
+    }
+
+    @MainActor
+    private func attachScreenshotIfNeeded(name: String) {
+        guard ProcessInfo.processInfo.environment["LKS_UI_TEST_ATTACH_SCREENSHOT"] == "1" else {
+            return
+        }
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor

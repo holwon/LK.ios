@@ -17,7 +17,10 @@ struct LKSApp: App {
             communityCache: environment.communityCache,
             messageCache: environment.messageStore.cache
         )
-        if let client = environment.api as? BFFAPIClient {
+        if let seededSession = environment.uiTestSeededSession {
+            sessionManager.apply(session: seededSession)
+        }
+        if !environment.isSignInFixtureMode, let client = environment.api as? BFFAPIClient {
             client.setUnauthorizedHandler { [weak sessionManager] in
                 await sessionManager?.handleSessionExpired()
             }
@@ -32,6 +35,9 @@ struct LKSApp: App {
                 .environment(environment)
                 .environment(sessionManager)
                 .task {
+                    guard !environment.isSignInFixtureMode else {
+                        return
+                    }
                     await sessionManager.restore()
                 }
         }

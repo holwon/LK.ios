@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class AppEnvironment {
     let api: any APIClient
+    let signInAPI: any SignInAPI
+    let signInFixture: SignInFixture?
     let sessionStore: SessionStore
     let libraryStore: LibraryStore
     let progressStore: ProgressStore
@@ -29,6 +31,35 @@ final class AppEnvironment {
         session == nil
     }
 
+    var isSignInFixtureMode: Bool {
+        signInFixture != nil
+    }
+
+    var opensSignInWelfareDirectly: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("-ui-testing") && arguments.contains("-ui-testing-open-signin")
+    }
+
+    var uiTestSeededSession: Session? {
+        guard signInFixture != nil else {
+            return nil
+        }
+        return Session(
+            uid: 1426391,
+            securityKey: "ui-test-fixture",
+            profile: UserProfile(
+                uid: 1426391,
+                nickname: "ccvon",
+                coinBalance: 413,
+                signature: "读好书，看好故事",
+                levelName: "平民",
+                level: 1,
+                exp: 140,
+                nextExp: 251
+            )
+        )
+    }
+
     init(
         api: any APIClient,
         sessionStore: SessionStore,
@@ -44,9 +75,13 @@ final class AppEnvironment {
         messageStore: MessageUnreadStore = MessageUnreadStore(),
         signInStateStore: SignInStateStore? = nil,
         readingActivityStore: ReadingActivityStore? = nil,
-        annotationStore: AnnotationStore? = nil
+        annotationStore: AnnotationStore? = nil,
+        signInAPI: (any SignInAPI)? = nil,
+        signInFixture: SignInFixture? = nil
     ) {
         self.api = api
+        self.signInAPI = signInAPI ?? (api as any SignInAPI)
+        self.signInFixture = signInFixture
         self.sessionStore = sessionStore
         self.libraryStore = libraryStore
         self.progressStore = progressStore
@@ -72,11 +107,34 @@ final class AppEnvironment {
     }
 
     static func uiTesting() -> AppEnvironment {
+        #if DEBUG
+        if let fixture = SignInFixture(arguments: ProcessInfo.processInfo.arguments) {
+            let scope = "ui-testing-fixture-\(fixture.rawValue)-\(UUID().uuidString)"
+            return make(
+                sessionStore: SessionStore(keychain: PreviewKeychainStore()),
+                scope: scope,
+                signInFixture: fixture,
+                signInAPI: SignInFixtureAPI(fixture: fixture),
+                signInStateStore: SignInStateStore(scope: scope)
+            )
+        }
+        #endif
+        let scope = "ui-testing-\(UUID().uuidString)"
         let sessionStore = SessionStore(keychain: PreviewKeychainStore())
-        return make(sessionStore: sessionStore, scope: "ui-testing-\(UUID().uuidString)")
+        return make(
+            sessionStore: sessionStore,
+            scope: scope,
+            signInStateStore: SignInStateStore(scope: scope)
+        )
     }
 
-    private static func make(sessionStore: SessionStore, scope: String) -> AppEnvironment {
+    private static func make(
+        sessionStore: SessionStore,
+        scope: String,
+        signInFixture: SignInFixture? = nil,
+        signInAPI: (any SignInAPI)? = nil,
+        signInStateStore: SignInStateStore? = nil
+    ) -> AppEnvironment {
         AppEnvironment(
             api: BFFAPIClient(sessionProvider: sessionStore),
             sessionStore: sessionStore,
@@ -90,8 +148,11 @@ final class AppEnvironment {
             communityCache: CommunityCache(),
             dynamicUnreadStore: DynamicUnreadStore(),
             messageStore: MessageUnreadStore(),
+            signInStateStore: signInStateStore,
             readingActivityStore: ReadingActivityStore(scope: scope),
-            annotationStore: AnnotationStore(scope: scope)
+            annotationStore: AnnotationStore(scope: scope),
+            signInAPI: signInAPI,
+            signInFixture: signInFixture
         )
     }
 }

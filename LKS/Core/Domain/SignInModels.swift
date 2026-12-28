@@ -76,6 +76,14 @@ struct SignInDetail: Hashable, Sendable {
         return rewards.first { $0.day == currentDay }
     }
 
+    var nextReward: SignInDay? {
+        rewards.first { $0.day == currentDay + 1 }
+    }
+
+    var isCycleComplete: Bool {
+        totalProgress > 0 && progress >= totalProgress
+    }
+
     var isSignedToday: Bool {
         if claimed || alternateSigned {
             return true

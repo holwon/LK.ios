@@ -16,6 +16,7 @@ final class SignInViewModel {
     private(set) var isSubmitting = false
     private(set) var errorMessage: String?
     private(set) var successMessage: String?
+    private(set) var loadErrorMessage: String?
 
     let uid: Int
     private let coordinator: DailySignInCoordinator
@@ -61,37 +62,58 @@ final class SignInViewModel {
         if detail.isClaimableToday {
             return "可签到"
         }
+        if !detail.enabled {
+            return "暂不可签到"
+        }
         return "未到签到时间"
     }
 
-    var progressText: String {
-        guard let detail, detail.totalProgress > 0 else {
-            return ""
-        }
-        return "\(detail.progress) / \(detail.totalProgress)"
+    var progressTotal: Int {
+        max(detail?.totalProgress ?? 0, detail?.rewards.count ?? 0)
     }
 
-    func loadIfNeeded(api: any APIClient) async {
+    var progressText: String {
+        guard let detail else {
+            return ""
+        }
+        let total = progressTotal
+        guard total > 0 else {
+            return "\(detail.progress)"
+        }
+        return "\(detail.progress) / \(total)"
+    }
+
+    func loadIfNeeded(api: any SignInAPI) async {
         guard !isLoaded else {
             return
         }
         await refresh(api: api)
     }
 
-    func refresh(api: any APIClient) async {
-        phase = .loading
+    func refresh(api: any SignInAPI) async {
+        let hasDetail = detail != nil
+        if !hasDetail {
+            phase = .loading
+        }
+        loadErrorMessage = nil
         do {
             let latest = try await api.signInDetail()
             detail = latest
             phase = .loaded
             coordinator.applyStatus(latest)
         } catch {
-            phase = .failed(errorMessage(for: error))
+            let message = errorMessage(for: error)
+            if hasDetail {
+                phase = .loaded
+                loadErrorMessage = message
+            } else {
+                phase = .failed(message)
+            }
         }
     }
 
     @discardableResult
-    func claim(api: any APIClient) async -> DailySignInCoordinator.Outcome? {
+    func claim(api: any SignInAPI) async -> DailySignInCoordinator.Outcome? {
         guard !isSubmitting else {
             return nil
         }
@@ -102,9 +124,15 @@ final class SignInViewModel {
         isSubmitting = false
         switch outcome {
         case .alreadySignedLocally, .alreadySigned:
+            if let current = detail {
+                detail = current.markingSignedToday()
+            }
             successMessage = "今日已签到"
             await refresh(api: api)
         case .claimed(let rewardAmount, _):
+            if let current = detail {
+                detail = current.markingSignedToday(rewardAmount: rewardAmount > 0 ? rewardAmount : nil)
+            }
             successMessage = rewardAmount > 0 ? "签到成功，获得 \(rewardAmount) 轻币" : "签到成功"
             await refresh(api: api)
         case .notClaimable:
@@ -112,7 +140,6 @@ final class SignInViewModel {
             await refresh(api: api)
         case .failed:
             errorMessage = "签到失败，请稍后重试"
-            await refresh(api: api)
         }
         return outcome
     }

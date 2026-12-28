@@ -20,3 +20,4 @@
 ## Comments
 
 - 2026-12-28: 按真实站点接口补齐签到状态与领取映射。`claim-welfare-sign-v1` 实际返回 `already_claimed`、`wallet{coin,balance,today_coin}` 与完整 `sign_in`，旧 DTO 只读 `reward_amount`/`balance` 导致奖励为 0、余额不更新、签到状态停留在未签。本地已签当日跳过网络时改为从本地状态发布已签到快照，不再让「我的」回退显示「今日未签到」；领取后同步更新 `todayStatus`、奖励、余额与轻币。真实账号 UI 验证覆盖「今日已签到」、签到页状态与进度。
+- 2026-12-28: 重做签到福利页布局与状态。根因是旧页面直接返回 `Section` 而没有 `List`/`ScrollView` 容器，导致 `.listStyle(.insetGrouped)` 失效、内容贴边、七日格在 375pt 被裁切、主按钮不固定。新实现采用 `ScrollView` + 今日状态卡（签到印章、今日奖励、明日提示、余额、进度条、最近签到日期）+ 4+3/7 列/2 列自适应七日奖励格 + 规则折叠区 + `safeAreaInset` 固定主按钮；补齐游客、加载骨架、加载失败重试、刷新失败保留数据、领取中/失败/重复领取反馈，并保留原有 `sign-in.*` 可访问性标识。用 3 个独立原型在 375/390/402/430pt、iPad、深色与 Dynamic Type 下实测后选定当前方案。新增 `SignInViewModelTests` 8 条、`SignInWelfareUITests` 11 条（含 375pt 布局复测）并通过；真实测试账号 `AccountAuthenticatedUITests` 端到端通过并导出截图。

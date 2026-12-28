@@ -38,7 +38,7 @@ final class DailySignInCoordinator {
     }
 
     @discardableResult
-    func checkAndSignIn(api: any APIClient, uid: Int) async -> Outcome {
+    func checkAndSignIn(api: any SignInAPI, uid: Int) async -> Outcome {
         let day = dayKey(for: now())
         guard lastAttemptedUID != uid || lastAttemptedDay != day else {
             return .alreadySignedLocally
@@ -55,7 +55,7 @@ final class DailySignInCoordinator {
     }
 
     @discardableResult
-    func claimNow(api: any APIClient, uid: Int) async -> Outcome {
+    func claimNow(api: any SignInAPI, uid: Int) async -> Outcome {
         if let inFlight {
             return await inFlight.value
         }
@@ -94,7 +94,7 @@ final class DailySignInCoordinator {
         inFlight = nil
     }
 
-    private func performCheckAndSignIn(api: any APIClient, uid: Int) async -> Outcome {
+    private func performCheckAndSignIn(api: any SignInAPI, uid: Int) async -> Outcome {
         let localDay = dayKey(for: now())
         do {
             var state = try? await stateStore.state(uid: uid)
