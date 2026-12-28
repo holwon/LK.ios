@@ -1143,6 +1143,240 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         }
     }
 
+    var signInDetailValue = SignInDetail(
+        enabled: true,
+        title: "每日签到",
+        subtitle: "",
+        status: "unsigned",
+        buttonText: "立即签到",
+        buttonAction: "claim",
+        claimable: true,
+        claimed: false,
+        progress: 1,
+        totalProgress: 7,
+        currentDay: 1,
+        campaignKey: "new_user_7day_sign_v1",
+        rewards: [],
+        alternateSigned: false
+    )
+    var signInDetailError: (any Error)?
+    private(set) var signInDetailCallCount = 0
+
+    var claimSignInResult = SignInClaimResult(rewardAmount: 10, balance: 100, streakDays: 1)
+    var claimSignInError: (any Error)?
+    private(set) var claimSignInCallCount = 0
+
+    var pollVoteResult: (item: DynamicItem?, poll: DynamicPoll?) = (nil, nil)
+    var pollVoteError: (any Error)?
+    struct PollVoteCall: Equatable {
+        let dynamicID: Int
+        let optionIDs: [String]
+        let requestID: String
+    }
+    private(set) var pollVoteCalls: [PollVoteCall] = []
+
+    var repostResult = RepostResult(dynamicID: 9001, quoteDynamicID: 8001, noop: false, item: nil)
+    var repostError: (any Error)?
+    private(set) var repostCalls: [RepostDraft] = []
+
+    var medalCenterValue = MedalCenter()
+    var medalCenterError: (any Error)?
+    struct MedalCenterCall: Equatable {
+        let page: Int
+        let pageSize: Int
+    }
+    private(set) var medalCenterCalls: [MedalCenterCall] = []
+
+    var myMedalsValue: [Medal] = []
+    var myMedalsError: (any Error)?
+    private(set) var myMedalsCallCount = 0
+
+    var toggleMedalError: (any Error)?
+    struct MedalToggleCall: Equatable {
+        let medalID: String
+        let act: MedalToggleAction
+    }
+    private(set) var medalToggleCalls: [MedalToggleCall] = []
+
+    var claimMedalError: (any Error)?
+    private(set) var claimMedalCalls: [String] = []
+
+    var exchangeMedalError: (any Error)?
+    private(set) var exchangeMedalCalls: [String] = []
+
+    var profileUpdateResult = ProfileUpdateResult()
+    var profileUpdateError: (any Error)?
+    struct ProfileUpdateCall: Equatable {
+        let nickname: String?
+        let signature: String?
+    }
+    private(set) var profileUpdateCalls: [ProfileUpdateCall] = []
+
+    var avatarUploadURL: URL? = URL(string: "https://img.example.test/avatar.jpg")
+    var avatarUploadError: (any Error)?
+    private(set) var avatarUploadRequests: [ImageUploadRequest] = []
+
+    var serverBookmarks: [Bookmark] = []
+    var serverBookmarksError: (any Error)?
+    private(set) var serverBookmarkCalls: [Int] = []
+
+    var addedBookmarkID = "bm-1"
+    var addedBookmarkError: (any Error)?
+    struct AddBookmarkCall: Equatable {
+        let bookID: Int
+        let chapterID: Int
+        let position: Int
+        let label: String
+    }
+    private(set) var addBookmarkCalls: [AddBookmarkCall] = []
+
+    var deletedBookmarkError: (any Error)?
+    private(set) var deletedBookmarkCalls: [String] = []
+
+    var hotSearchItems: [HotSearchItem] = []
+    var hotSearchError: (any Error)?
+    private(set) var hotSearchCallCount = 0
+
+    func signInDetail() async throws -> SignInDetail {
+        signInDetailCallCount += 1
+        if let signInDetailError {
+            throw signInDetailError
+        }
+        return signInDetailValue
+    }
+
+    func claimSignIn() async throws -> SignInClaimResult {
+        claimSignInCallCount += 1
+        if let claimSignInError {
+            throw claimSignInError
+        }
+        return claimSignInResult
+    }
+
+    func submitPollVote(
+        dynamicID: Int,
+        optionIDs: [String],
+        requestID: String
+    ) async throws -> (item: DynamicItem?, poll: DynamicPoll?) {
+        pollVoteCalls.append(PollVoteCall(dynamicID: dynamicID, optionIDs: optionIDs, requestID: requestID))
+        if let pollVoteError {
+            throw pollVoteError
+        }
+        return pollVoteResult
+    }
+
+    func publishRepost(_ draft: RepostDraft) async throws -> RepostResult {
+        repostCalls.append(draft)
+        if let repostError {
+            throw repostError
+        }
+        return repostResult
+    }
+
+    func myMedalCenter(page: Int, pageSize: Int) async throws -> MedalCenter {
+        medalCenterCalls.append(MedalCenterCall(page: page, pageSize: pageSize))
+        if let medalCenterError {
+            throw medalCenterError
+        }
+        return medalCenterValue
+    }
+
+    func myMedals() async throws -> [Medal] {
+        myMedalsCallCount += 1
+        if let myMedalsError {
+            throw myMedalsError
+        }
+        return myMedalsValue
+    }
+
+    func toggleMedal(medalID: String, act: MedalToggleAction) async throws {
+        medalToggleCalls.append(MedalToggleCall(medalID: medalID, act: act))
+        if let toggleMedalError {
+            throw toggleMedalError
+        }
+    }
+
+    func claimMedal(taskID: String) async throws {
+        claimMedalCalls.append(taskID)
+        if let claimMedalError {
+            throw claimMedalError
+        }
+    }
+
+    func exchangeMedal(goodsID: String) async throws {
+        exchangeMedalCalls.append(goodsID)
+        if let exchangeMedalError {
+            throw exchangeMedalError
+        }
+    }
+
+    func updateMyProfile(nickname: String?, signature: String?) async throws -> ProfileUpdateResult {
+        profileUpdateCalls.append(ProfileUpdateCall(nickname: nickname, signature: signature))
+        if let profileUpdateError {
+            throw profileUpdateError
+        }
+        return profileUpdateResult
+    }
+
+    func uploadMyAvatar(_ request: ImageUploadRequest) async throws -> URL? {
+        avatarUploadRequests.append(request)
+        if let avatarUploadError {
+            throw avatarUploadError
+        }
+        return avatarUploadURL
+    }
+
+    func bookmarks(bookID: Int) async throws -> [Bookmark] {
+        serverBookmarkCalls.append(bookID)
+        if let serverBookmarksError {
+            throw serverBookmarksError
+        }
+        return serverBookmarks.map { bookmark in
+            Bookmark(
+                id: bookmark.id,
+                bookID: bookID,
+                chapterID: bookmark.chapterID,
+                chapterTitle: bookmark.chapterTitle,
+                volumeTitle: bookmark.volumeTitle,
+                absoluteTextOffset: bookmark.absoluteTextOffset,
+                progressPercent: bookmark.progressPercent,
+                createdAt: bookmark.createdAt,
+                serverID: bookmark.serverID,
+                label: bookmark.label
+            )
+        }
+    }
+
+    func addBookmark(
+        bookID: Int,
+        chapterID: Int,
+        position: Int,
+        label: String
+    ) async throws -> String {
+        addBookmarkCalls.append(
+            AddBookmarkCall(bookID: bookID, chapterID: chapterID, position: position, label: label)
+        )
+        if let addedBookmarkError {
+            throw addedBookmarkError
+        }
+        return addedBookmarkID
+    }
+
+    func deleteBookmark(bookmarkID: String) async throws {
+        deletedBookmarkCalls.append(bookmarkID)
+        if let deletedBookmarkError {
+            throw deletedBookmarkError
+        }
+    }
+
+    func hotSearch() async throws -> [HotSearchItem] {
+        hotSearchCallCount += 1
+        if let hotSearchError {
+            throw hotSearchError
+        }
+        return hotSearchItems
+    }
+
     private func consume<T>(_ responses: inout [T]) throws -> T {
         guard !responses.isEmpty else {
             throw APIError.network("没有预设响应")

@@ -375,6 +375,219 @@ struct DynamicItemDTO: Decodable, Sendable {
     let book: DynamicTargetBriefDTO?
     let targetBook: DynamicTargetBriefDTO?
     let quoteBook: DynamicTargetBriefDTO?
+    let poll: DynamicPollDTO?
+    let vote: DynamicPollDTO?
+    let pollJson: FlexibleObject<DynamicPollDTO>?
+    let repostCount: FlexibleInt?
+    let repost_count: FlexibleInt?
+    let shareCount: FlexibleInt?
+    let share_count: FlexibleInt?
+    let quoteDynamic: QuoteDynamicDTO?
+    let quote_dynamic: QuoteDynamicDTO?
+}
+
+struct DynamicPollOptionDTO: Decodable, Sendable {
+    let optionId: FlexibleInt?
+    let option_id: FlexibleInt?
+    let id: FlexibleInt?
+    let text: FlexibleString?
+    let title: FlexibleString?
+    let content: FlexibleString?
+    let label: FlexibleString?
+    let name: FlexibleString?
+    let image: String?
+    let imageUrl: String?
+    let image_url: String?
+    let voteCount: FlexibleInt?
+    let vote_count: FlexibleInt?
+    let votes: FlexibleInt?
+    let percent: FlexibleDouble?
+    let ratio: FlexibleDouble?
+    let voted: FlexibleBool?
+    let selected: FlexibleBool?
+
+    var resolvedID: String {
+        let identifier = [optionId?.value, option_id?.value, id?.value].compactMap { $0 }
+            .first(where: { $0 > 0 })
+        if let identifier {
+            return String(identifier)
+        }
+        return resolvedText
+    }
+
+    var resolvedText: String {
+        firstNonEmpty([
+            text?.value,
+            title?.value,
+            content?.value,
+            label?.value,
+            name?.value
+        ]) ?? ""
+    }
+
+    var resolvedImageURL: String? {
+        firstNonEmpty([image, imageUrl, image_url])
+    }
+
+    var resolvedVoteCount: Int {
+        voteCount?.value ?? vote_count?.value ?? votes?.value ?? 0
+    }
+
+    var resolvedPercent: Double? {
+        percent?.value ?? ratio?.value
+    }
+
+    var isVoted: Bool {
+        voted?.value ?? selected?.value ?? false
+    }
+
+    private func firstNonEmpty(_ values: [String?]) -> String? {
+        values.compactMap { $0 }.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+}
+
+struct DynamicPollDTO: Decodable, Sendable {
+    let pollId: FlexibleInt?
+    let poll_id: FlexibleInt?
+    let id: FlexibleInt?
+    let dynamicId: FlexibleInt?
+    let title: FlexibleString?
+    let question: FlexibleString?
+    let description: FlexibleString?
+    let desc: FlexibleString?
+    let deadlineAt: FlexibleDate?
+    let deadline_at: FlexibleDate?
+    let participantCount: FlexibleInt?
+    let participant_count: FlexibleInt?
+    let voteUserCount: FlexibleInt?
+    let vote_user_count: FlexibleInt?
+    let totalVotes: FlexibleInt?
+    let total_votes: FlexibleInt?
+    let ended: FlexibleBool?
+    let isEnded: FlexibleBool?
+    let is_ended: FlexibleBool?
+    let expired: FlexibleBool?
+    let viewerVoted: FlexibleBool?
+    let viewer_voted: FlexibleBool?
+    let allowMultiple: FlexibleBool?
+    let allow_multiple: FlexibleBool?
+    let multiple: FlexibleBool?
+    let maxChoices: FlexibleInt?
+    let max_choices: FlexibleInt?
+    let viewerOptionIds: [FlexibleInt]?
+    let viewer_option_ids: [FlexibleInt]?
+    let options: [DynamicPollOptionDTO]?
+    let voteOptions: [DynamicPollOptionDTO]?
+    let vote_options: [DynamicPollOptionDTO]?
+
+    var resolvedID: String {
+        let identifier = [pollId?.value, poll_id?.value, id?.value, dynamicId?.value]
+            .compactMap { $0 }
+            .first(where: { $0 > 0 })
+        if let identifier {
+            return String(identifier)
+        }
+        return resolvedTitle
+    }
+
+    var resolvedTitle: String {
+        firstNonEmpty([title?.value, question?.value]) ?? ""
+    }
+
+    var resolvedDescription: String {
+        firstNonEmpty([description?.value, desc?.value]) ?? ""
+    }
+
+    var resolvedOptions: [DynamicPollOptionDTO] {
+        options ?? voteOptions ?? vote_options ?? []
+    }
+
+    var resolvedParticipantCount: Int {
+        participantCount?.value
+            ?? participant_count?.value
+            ?? voteUserCount?.value
+            ?? vote_user_count?.value
+            ?? totalVotes?.value
+            ?? total_votes?.value
+            ?? 0
+    }
+
+    var resolvedDeadline: Date? {
+        deadlineAt?.date ?? deadline_at?.date
+    }
+
+    var resolvedEnded: Bool {
+        ended?.value ?? isEnded?.value ?? is_ended?.value ?? expired?.value ?? false
+    }
+
+    var resolvedVoted: Bool {
+        viewerVoted?.value ?? viewer_voted?.value ?? false
+    }
+
+    var resolvedAllowsMultiple: Bool {
+        allowMultiple?.value ?? allow_multiple?.value ?? multiple?.value ?? false
+    }
+
+    var resolvedMaxChoices: Int {
+        maxChoices?.value ?? max_choices?.value ?? (resolvedAllowsMultiple ? resolvedOptions.count : 1)
+    }
+
+    var resolvedSelectedIDs: Set<String> {
+        let raw = viewerOptionIds ?? viewer_option_ids ?? []
+        return Set(raw.compactMap(\.value).filter { $0 > 0 }.map(String.init))
+    }
+
+    private func firstNonEmpty(_ values: [String?]) -> String? {
+        values.compactMap { $0 }.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+}
+
+struct QuoteDynamicDTO: Decodable, Sendable {
+    let dynamicId: FlexibleInt?
+    let dynamic_id: FlexibleInt?
+    let id: FlexibleInt?
+    let author: CommentAuthorDTO?
+    let user: UserProfileObjectDTO?
+    let nickname: FlexibleString?
+    let eventText: FlexibleString?
+    let event_text: FlexibleString?
+    let title: FlexibleString?
+    let summary: FlexibleString?
+    let content: FlexibleString?
+    let unavailable: FlexibleBool?
+
+    var resolvedID: String {
+        let identifier = [dynamicId?.value, dynamic_id?.value, id?.value].compactMap { $0 }
+            .first(where: { $0 > 0 })
+        if let identifier {
+            return String(identifier)
+        }
+        return resolvedTitle
+    }
+
+    var resolvedAuthorName: String {
+        firstNonEmpty([author?.nickname?.value, user?.nickname?.value, nickname?.value]) ?? ""
+    }
+
+    var resolvedEventText: String {
+        firstNonEmpty([eventText?.value, event_text?.value]) ?? "转发了动态"
+    }
+
+    var resolvedTitle: String {
+        firstNonEmpty([title?.value, summary?.value, content?.value]) ?? ""
+    }
+
+    var resolvedSummary: String {
+        firstNonEmpty([summary?.value, content?.value, title?.value]) ?? ""
+    }
+
+    var isUnavailable: Bool {
+        unavailable?.value ?? false
+    }
+
+    private func firstNonEmpty(_ values: [String?]) -> String? {
+        values.compactMap { $0 }.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
 }
 
 struct DynamicDetailEnvelopeDTO: Decodable, Sendable {
@@ -511,6 +724,14 @@ enum DynamicMappers {
             feedTimeText = nil
         }
 
+        let poll = Self.poll(dto.poll ?? dto.vote ?? dto.pollJson?.value)
+        let quote = (dto.quoteDynamic ?? dto.quote_dynamic).map(quoteDynamic)
+        let repostCount = dto.repostCount?.value
+            ?? dto.repost_count?.value
+            ?? dto.shareCount?.value
+            ?? dto.share_count?.value
+            ?? 0
+
         return DynamicItem(
             id: identifier,
             author: author,
@@ -543,7 +764,54 @@ enum DynamicMappers {
             read: read,
             title: title,
             summary: summary,
-            feedTimeText: feedTimeText
+            feedTimeText: feedTimeText,
+            repostCount: repostCount,
+            poll: poll,
+            quoteDynamic: quote
+        )
+    }
+
+    static func poll(_ dto: DynamicPollDTO?) -> DynamicPoll? {
+        guard let dto else {
+            return nil
+        }
+        let selected = dto.resolvedSelectedIDs
+        let options = dto.resolvedOptions.map { option in
+            DynamicPollOption(
+                id: option.resolvedID,
+                text: option.resolvedText,
+                imageURL: CommunityMappers.url(option.resolvedImageURL),
+                voteCount: option.resolvedVoteCount,
+                percent: option.resolvedPercent,
+                selected: option.isVoted || selected.contains(option.resolvedID)
+            )
+        }
+        guard !options.isEmpty else {
+            return nil
+        }
+        return DynamicPoll(
+            id: dto.resolvedID,
+            title: dto.resolvedTitle,
+            description: dto.resolvedDescription,
+            deadlineAt: dto.resolvedDeadline,
+            participantCount: dto.resolvedParticipantCount,
+            ended: dto.resolvedEnded,
+            voted: dto.resolvedVoted || !selected.isEmpty,
+            allowsMultiple: dto.resolvedAllowsMultiple,
+            maxChoices: dto.resolvedMaxChoices,
+            selectedOptionIDs: selected,
+            options: options
+        )
+    }
+
+    static func quoteDynamic(_ dto: QuoteDynamicDTO) -> QuoteDynamic {
+        QuoteDynamic(
+            id: dto.resolvedID,
+            authorName: dto.resolvedAuthorName,
+            eventText: dto.resolvedEventText,
+            title: dto.resolvedTitle,
+            summary: dto.resolvedSummary,
+            unavailable: dto.isUnavailable
         )
     }
 

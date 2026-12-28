@@ -3,6 +3,7 @@ import Foundation
 enum ImageUploadScene: String, Hashable, Sendable {
     case bookComment = "book_comment"
     case dynamic = "dynamic"
+    case userAvatar = "user_avatar"
 }
 
 struct ImageUploadRequest: Hashable, Sendable {

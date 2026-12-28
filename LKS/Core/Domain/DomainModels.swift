@@ -429,6 +429,8 @@ struct Bookmark: Identifiable, Codable, Hashable, Sendable {
     let absoluteTextOffset: Int
     let progressPercent: Double
     let createdAt: Date
+    var serverID: String? = nil
+    var label: String? = nil
 }
 
 struct UserProfile: Hashable, Sendable {

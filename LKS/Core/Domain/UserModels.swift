@@ -13,6 +13,7 @@ struct PublicUser: Hashable, Sendable {
     let level: Int?
     let signature: String
     let badges: [String]
+    let medalBadges: [MedalBadge]
     let followerCount: Int
     let followingCount: Int
     let publishArticleCount: Int
@@ -25,6 +26,7 @@ struct PublicUser: Hashable, Sendable {
         level: Int? = nil,
         signature: String = "",
         badges: [String] = [],
+        medalBadges: [MedalBadge] = [],
         followerCount: Int = 0,
         followingCount: Int = 0,
         publishArticleCount: Int = 0
@@ -36,6 +38,7 @@ struct PublicUser: Hashable, Sendable {
         self.level = level
         self.signature = signature
         self.badges = badges
+        self.medalBadges = medalBadges
         self.followerCount = followerCount
         self.followingCount = followingCount
         self.publishArticleCount = publishArticleCount

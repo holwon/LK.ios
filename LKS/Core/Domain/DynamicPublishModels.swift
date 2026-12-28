@@ -29,6 +29,7 @@ struct DynamicPublishDraft: Hashable, Sendable {
     let mediaJSON: String?
     let topicTags: [String]
     let quoteBook: DynamicPublishBook?
+    let poll: DynamicPollDraft?
     let requestID: String
 
     init(
@@ -37,6 +38,7 @@ struct DynamicPublishDraft: Hashable, Sendable {
         mediaJSON: String? = nil,
         topicTags: [String] = [],
         quoteBook: DynamicPublishBook? = nil,
+        poll: DynamicPollDraft? = nil,
         requestID: String
     ) {
         self.title = title
@@ -44,6 +46,7 @@ struct DynamicPublishDraft: Hashable, Sendable {
         self.mediaJSON = mediaJSON
         self.topicTags = topicTags
         self.quoteBook = quoteBook
+        self.poll = poll
         self.requestID = requestID
     }
 }

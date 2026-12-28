@@ -406,6 +406,7 @@ enum UserMappers {
             level: level,
             signature: (dto?.signature?.value ?? dto?.sign?.value ?? dto?.bio?.value ?? dto?.intro?.value) ?? "",
             badges: badges(rawMedals),
+            medalBadges: medalBadges(rawMedals),
             followerCount: stats?.followers?.value
                 ?? stats?.followerCount?.value
                 ?? dto?.followers?.value
@@ -669,6 +670,21 @@ enum UserMappers {
                 continue
             }
             result.append(name)
+        }
+        return result
+    }
+
+    private static func medalBadges(_ raw: [FlexibleTagDTO]?) -> [MedalBadge] {
+        var seen = Set<String>()
+        var result: [MedalBadge] = []
+        for tag in raw ?? [] {
+            guard let name = tag.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty,
+                  seen.insert(name).inserted
+            else {
+                continue
+            }
+            result.append(MedalBadge(name: name, imageURL: url(tag.image)))
         }
         return result
     }

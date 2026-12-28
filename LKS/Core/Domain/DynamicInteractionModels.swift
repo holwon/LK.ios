@@ -98,7 +98,10 @@ extension DynamicItem {
         commentCount: Int? = nil,
         favoriteCount: Int? = nil,
         liked: Bool? = nil,
-        favorited: Bool? = nil
+        favorited: Bool? = nil,
+        repostCount: Int? = nil,
+        poll: DynamicPoll? = nil,
+        quoteDynamic: QuoteDynamic? = nil
     ) -> DynamicItem {
         DynamicItem(
             id: id,
@@ -117,7 +120,10 @@ extension DynamicItem {
             read: read,
             title: title,
             summary: summary,
-            feedTimeText: feedTimeText
+            feedTimeText: feedTimeText,
+            repostCount: repostCount ?? self.repostCount,
+            poll: poll ?? self.poll,
+            quoteDynamic: quoteDynamic ?? self.quoteDynamic
         )
     }
 }

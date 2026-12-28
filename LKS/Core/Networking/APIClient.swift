@@ -64,6 +64,26 @@ protocol APIClient: Sendable {
     func sendDM(peerUID: Int, content: String) async throws -> DMMessage?
     func markDMRead() async throws
     func dmThreadState(peerUID: Int) async throws -> DMThreadState
+    func signInDetail() async throws -> SignInDetail
+    func claimSignIn() async throws -> SignInClaimResult
+    func submitPollVote(dynamicID: Int, optionIDs: [String], requestID: String) async throws -> (item: DynamicItem?, poll: DynamicPoll?)
+    func publishRepost(_ draft: RepostDraft) async throws -> RepostResult
+    func myMedalCenter(page: Int, pageSize: Int) async throws -> MedalCenter
+    func myMedals() async throws -> [Medal]
+    func toggleMedal(medalID: String, act: MedalToggleAction) async throws
+    func claimMedal(taskID: String) async throws
+    func exchangeMedal(goodsID: String) async throws
+    func updateMyProfile(nickname: String?, signature: String?) async throws -> ProfileUpdateResult
+    func uploadMyAvatar(_ request: ImageUploadRequest) async throws -> URL?
+    func bookmarks(bookID: Int) async throws -> [Bookmark]
+    func addBookmark(bookID: Int, chapterID: Int, position: Int, label: String) async throws -> String
+    func deleteBookmark(bookmarkID: String) async throws
+    func hotSearch() async throws -> [HotSearchItem]
+}
+
+enum MedalToggleAction: String, Sendable {
+    case equip
+    case unequip
 }
 
 protocol SessionProviding: Sendable {

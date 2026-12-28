@@ -81,19 +81,23 @@ struct FlexibleObject<Value: Decodable & Sendable>: Decodable, Sendable {
 
 struct FlexibleTagDTO: Decodable, Sendable {
     let name: String?
+    let image: String?
 
     private enum CodingKeys: String, CodingKey {
         case name, tagName, label, title
+        case image, img, icon, iconUrl, icon_url, imageUrl, image_url
     }
 
     init(from decoder: Decoder) throws {
         if let container = try? decoder.singleValueContainer() {
             if let value = try? container.decode(String.self) {
                 name = value
+                image = nil
                 return
             }
             if let value = try? container.decode(Int.self) {
                 name = String(value)
+                image = nil
                 return
             }
         }
@@ -102,9 +106,31 @@ struct FlexibleTagDTO: Decodable, Sendable {
                 ?? (try? container.decodeIfPresent(String.self, forKey: .tagName))
                 ?? (try? container.decodeIfPresent(String.self, forKey: .label))
                 ?? (try? container.decodeIfPresent(String.self, forKey: .title))
+            var resolvedImage: String?
+            resolvedImage = try? container.decodeIfPresent(String.self, forKey: .image)
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .img)
+            }
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .icon)
+            }
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .iconUrl)
+            }
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .icon_url)
+            }
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .imageUrl)
+            }
+            if resolvedImage == nil {
+                resolvedImage = try? container.decodeIfPresent(String.self, forKey: .image_url)
+            }
+            image = resolvedImage
             return
         }
         name = nil
+        image = nil
     }
 }
 
@@ -298,6 +324,7 @@ enum CommunityMappers {
             levelName: authorDTO?.level?.name?.value ?? dto.levelName?.value,
             level: authorDTO?.level?.level,
             medals: medals(authorDTO),
+            medalBadges: medalBadges(authorDTO),
             followed: authorDTO?.followed?.value ?? false,
             canDM: authorDTO?.canDm?.value ?? false,
             dmDisabledReason: authorDTO?.dmDisabledReason
@@ -469,6 +496,21 @@ enum CommunityMappers {
     private static func medals(_ dto: CommentAuthorDTO?) -> [String] {
         let raw = (dto?.medals ?? dto?.medalList ?? []).compactMap(\.name)
         return raw.filter { !$0.isEmpty }
+    }
+
+    static func medalBadges(_ dto: CommentAuthorDTO?) -> [MedalBadge] {
+        var seen = Set<String>()
+        var result: [MedalBadge] = []
+        for tag in dto?.medals ?? dto?.medalList ?? [] {
+            guard let name = tag.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty,
+                  seen.insert(name).inserted
+            else {
+                continue
+            }
+            result.append(MedalBadge(name: name, imageURL: url(tag.image)))
+        }
+        return result
     }
 
     private static func media(_ dto: CommentDTO) -> [CommentMedia] {

@@ -61,9 +61,34 @@ struct CommentAuthor: Hashable, Sendable {
     let levelName: String?
     let level: Int?
     let medals: [String]
+    let medalBadges: [MedalBadge]
     let followed: Bool
     let canDM: Bool
     let dmDisabledReason: String?
+
+    init(
+        uid: Int,
+        nickname: String,
+        avatarURL: URL? = nil,
+        levelName: String? = nil,
+        level: Int? = nil,
+        medals: [String] = [],
+        medalBadges: [MedalBadge] = [],
+        followed: Bool = false,
+        canDM: Bool = false,
+        dmDisabledReason: String? = nil
+    ) {
+        self.uid = uid
+        self.nickname = nickname
+        self.avatarURL = avatarURL
+        self.levelName = levelName
+        self.level = level
+        self.medals = medals
+        self.medalBadges = medalBadges
+        self.followed = followed
+        self.canDM = canDM
+        self.dmDisabledReason = dmDisabledReason
+    }
 
     var displayName: String {
         nickname.isEmpty ? "用户 \(uid)" : nickname

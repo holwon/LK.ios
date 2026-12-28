@@ -91,6 +91,9 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
     let title: String
     let summary: String
     let feedTimeText: String?
+    let repostCount: Int
+    let poll: DynamicPoll?
+    let quoteDynamic: QuoteDynamic?
 
     init(
         id: Int,
@@ -109,7 +112,10 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
         read: Bool = false,
         title: String = "",
         summary: String = "",
-        feedTimeText: String? = nil
+        feedTimeText: String? = nil,
+        repostCount: Int = 0,
+        poll: DynamicPoll? = nil,
+        quoteDynamic: QuoteDynamic? = nil
     ) {
         self.id = id
         self.author = author
@@ -128,6 +134,9 @@ struct DynamicItem: Identifiable, Hashable, Sendable {
         self.title = title
         self.summary = summary
         self.feedTimeText = feedTimeText
+        self.repostCount = repostCount
+        self.poll = poll
+        self.quoteDynamic = quoteDynamic
     }
 }
 

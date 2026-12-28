@@ -63,6 +63,9 @@ extension BFFAPIClient {
         if !draft.topicTags.isEmpty {
             body["topic_tags"] = draft.topicTags
         }
+        if let poll = draft.poll {
+            body["poll_json"] = poll.encodedJSON
+        }
         if let key = await sessionProvider.securityKey() {
             body["security_key"] = key
         }
