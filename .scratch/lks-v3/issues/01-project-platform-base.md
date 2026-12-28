@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `project.yml` 的 `TARGETED_DEVICE_FAMILY` 为 `1,2`，iPhone 声明竖屏与两个横屏方向，iPad 声明四个方向。
 - [ ] `Info.plist` 含 `UIBackgroundModes = ["audio"]`、`NSPhotoLibraryAddUsageDescription`、`CFBundleDisplayName`，并保留现有启动与场景配置所必需的键。
