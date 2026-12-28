@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 final class ReaderTextPageView: UIView, UITextViewDelegate {
-    private let textView = UITextView()
+    let textView = UITextView()
     private var page: ReaderPage?
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
@@ -12,7 +12,19 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
     private var hitFlash: ReaderHitFlash?
     private var hitHighlightUTF16Range: NSRange?
     private var speechHighlight: ReadAloudSentence?
+    private var annotationHighlights: [(range: NSRange, color: UIColor)] = []
+    private var annotationIDs: [UUID] = []
+    private var annotationTapAction: ((UUID) -> Void)?
+    var onAnnotationTap: ((UUID) -> Void)? {
+        get { annotationTapAction }
+        set {
+            annotationTapAction = newValue
+            textView.attributedText = attributedTextWithAnnotations()
+        }
+    }
     var onParagraphComment: ((Int) -> Void)?
+    var onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?
+    var onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -61,6 +73,25 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         updateBadges()
     }
 
+    func applyAnnotationHighlights(_ highlights: [(range: NSRange, color: UIColor)], ids: [UUID]) {
+        annotationHighlights = highlights
+        annotationIDs = ids
+        textView.attributedText = attributedTextWithAnnotations()
+    }
+
+    private func attributedTextWithAnnotations() -> NSAttributedString {
+        guard let page else {
+            return NSAttributedString()
+        }
+        return Self.attributedText(
+            for: page,
+            settings: settings,
+            theme: theme,
+            highlightUTF16Ranges: combinedHighlightRanges(),
+            annotationHighlights: annotationHighlights
+        )
+    }
+
     func applySpeechHighlight(_ sentence: ReadAloudSentence?) {
         guard speechHighlight != sentence else {
             return
@@ -82,20 +113,19 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         guard let page else {
             return
         }
+        textView.attributedText = attributedTextWithAnnotations()
+    }
+
+    private func combinedHighlightRanges() -> [NSRange] {
         var ranges: [NSRange] = []
         if let hitHighlightUTF16Range {
             ranges.append(hitHighlightUTF16Range)
         }
-        if let speechHighlight,
+        if let speechHighlight, let page,
            let range = Self.speechHighlightUTF16Range(for: page, sentence: speechHighlight) {
             ranges.append(range)
         }
-        textView.attributedText = Self.attributedText(
-            for: page,
-            settings: settings,
-            theme: theme,
-            highlightUTF16Ranges: ranges
-        )
+        return ranges
     }
 
     static func speechHighlightUTF16Range(for page: ReaderPage, sentence: ReadAloudSentence) -> NSRange? {
@@ -249,16 +279,58 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         editMenuForTextIn range: NSRange,
         suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        guard let paragraphNo = paragraphNumber(forSelectedRange: range) else {
+        var actions: [UIMenuElement] = []
+        if let selection = onAnnotationSelection?(range) {
+            let highlight = UIAction(title: "高亮", image: UIImage(systemName: "highlighter")) { [weak self] _ in
+                self?.onAnnotationAction?(selection, .highlight)
+            }
+            let note = UIAction(title: "写笔记", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
+                self?.onAnnotationAction?(selection, .note)
+            }
+            let dictionary = UIAction(title: "查词典", image: UIImage(systemName: "book")) { [weak self] _ in
+                self?.onAnnotationAction?(selection, .dictionary)
+            }
+            let share = UIAction(title: "分享摘录", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+                self?.onAnnotationAction?(selection, .shareExcerpt)
+            }
+            actions.append(contentsOf: [highlight, note, dictionary, share])
+        }
+        if let paragraphNo = paragraphNumber(forSelectedRange: range) {
+            let action = UIAction(
+                title: "发表段评",
+                image: UIImage(systemName: "text.bubble")
+            ) { [weak self] _ in
+                self?.onParagraphComment?(paragraphNo)
+            }
+            actions.append(action)
+        }
+        guard !actions.isEmpty else {
             return nil
         }
-        let action = UIAction(
-            title: "发表段评",
-            image: UIImage(systemName: "text.bubble")
-        ) { [weak self] _ in
-            self?.onParagraphComment?(paragraphNo)
+        return UIMenu(children: actions + suggestedActions)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        guard let touch = touches.first, annotationIDs.isEmpty == false else {
+            return
         }
-        return UIMenu(children: [action] + suggestedActions)
+        let point = touch.location(in: textView)
+        let location = textView.layoutManager.characterIndex(
+            for: point,
+            in: textView.textContainer,
+            fractionOfDistanceBetweenInsertionPoints: nil
+        )
+        guard location < textView.attributedText.length else {
+            return
+        }
+        for (offset, id) in annotationIDs.enumerated() where offset < annotationHighlights.count {
+            let range = annotationHighlights[offset].range
+            if range.contains(location) {
+                annotationTapAction?(id)
+                return
+            }
+        }
     }
 
     private func paragraphNumber(forSelectedRange range: NSRange) -> Int? {
@@ -366,7 +438,8 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         for page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        highlightUTF16Ranges: [NSRange] = []
+        highlightUTF16Ranges: [NSRange] = [],
+        annotationHighlights: [(range: NSRange, color: UIColor)] = []
     ) -> NSAttributedString {
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
@@ -412,6 +485,18 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
                         value: theme.uiHighlightColor,
                         range: local
                     )
+                }
+            }
+            if index < lineRanges.count {
+                let lineRange = lineRanges[index]
+                for highlight in annotationHighlights {
+                    let intersection = NSIntersectionRange(highlight.range, lineRange)
+                    guard intersection.length > 0 else { continue }
+                    let local = NSRange(
+                        location: intersection.location - lineRange.location,
+                        length: intersection.length
+                    )
+                    attributed.addAttribute(.backgroundColor, value: highlight.color, range: local)
                 }
             }
             if index < page.lines.count - 1 {

@@ -19,7 +19,11 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let paragraphs: [ReaderParagraphDescriptor]
     let hitFlash: ReaderHitFlash?
     let speechHighlight: ReadAloudSentence?
+    let annotationHighlights: [AnnotationHighlight]
     let onParagraphComment: (Int) -> Void
+    let onAnnotationSelection: (NSRange) -> AnnotationSelection?
+    let onAnnotationAction: (AnnotationSelection, ReaderAnnotationAction) -> Void
+    let onAnnotationTap: (UUID) -> Void
     @Binding var isZoomed: Bool
     let onPageChanged: (Int) -> Void
     let onBoundary: (ReaderChapterDirection) -> Void
@@ -88,6 +92,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var paragraphs: [ReaderParagraphDescriptor] = []
     private var hitFlash: ReaderHitFlash?
     private var speechHighlight: ReadAloudSentence?
+    private var annotationHighlights: [AnnotationHighlight] = []
     private var displayedPageIndex = 0
     private var isAnimating = false
     private var zoomScale: CGFloat = 1
@@ -114,6 +119,9 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     var onBoundary: ((ReaderChapterDirection) -> Void)?
     var onToggleChrome: (() -> Void)?
     var onParagraphComment: ((Int) -> Void)?
+    var onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?
+    var onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?
+    var onAnnotationTap: ((UUID) -> Void)?
     var onZoomChanged: ((Bool) -> Void)?
     private var zoomedState = false
     private weak var tapGesture: UITapGestureRecognizer?
@@ -172,7 +180,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash? = nil,
-        speechHighlight: ReadAloudSentence? = nil
+        speechHighlight: ReadAloudSentence? = nil,
+        annotationHighlights: [AnnotationHighlight] = []
     ) {
         let needsReload = self.chapterID != chapterID || self.layoutVersion != layoutVersion
         self.chapterID = chapterID
@@ -186,6 +195,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.paragraphs = paragraphs
         self.hitFlash = hitFlash
         self.speechHighlight = speechHighlight
+        self.annotationHighlights = annotationHighlights
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
 
@@ -224,6 +234,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 )
                 pageController.applyHitFlash(hitFlash)
                 pageController.applySpeechHighlight(speechHighlight)
+                pageController.applyAnnotationHighlights(annotationHighlights)
             }
         }
     }
@@ -386,6 +397,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 paragraphs: paragraphs,
                 hitFlash: hitFlash,
                 speechHighlight: speechHighlight,
+                annotationHighlights: annotationHighlights,
                 onParagraphComment: onParagraphComment
             )
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
@@ -526,7 +538,11 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     private var paragraphs: [ReaderParagraphDescriptor]
     private var hitFlash: ReaderHitFlash?
     private var speechHighlight: ReadAloudSentence?
+    private var annotationHighlights: [AnnotationHighlight] = []
     private var onParagraphComment: ((Int) -> Void)?
+    private var onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?
+    private var onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?
+    private var onAnnotationTap: ((UUID) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
 
@@ -538,6 +554,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash?,
         speechHighlight: ReadAloudSentence?,
+        annotationHighlights: [AnnotationHighlight],
         onParagraphComment: ((Int) -> Void)?
     ) {
         self.page = page
@@ -548,6 +565,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         self.paragraphs = paragraphs
         self.hitFlash = hitFlash
         self.speechHighlight = speechHighlight
+        self.annotationHighlights = annotationHighlights
         self.onParagraphComment = onParagraphComment
         usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
@@ -568,6 +586,13 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             textPageView.configure(page: page, settings: settings, theme: theme, paragraphs: paragraphs)
             textPageView.applyHitFlash(hitFlash)
             textPageView.applySpeechHighlight(speechHighlight)
+            textPageView.onAnnotationSelection = onAnnotationSelection
+            textPageView.onAnnotationAction = onAnnotationAction
+            textPageView.onAnnotationTap = onAnnotationTap
+            textPageView.applyAnnotationHighlights(
+                annotationHighlights.map { ($0.range, $0.color) },
+                ids: annotationHighlights.map(\.id)
+            )
             contentView = textPageView
         } else {
             pageView.frame = view.bounds
@@ -631,6 +656,20 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         speechHighlight = sentence
         textPageView.applySpeechHighlight(sentence)
         pageView.applySpeechHighlight(sentence)
+    }
+
+    func applyAnnotationHighlights(_ highlights: [AnnotationHighlight]) {
+        guard annotationHighlights != highlights else {
+            return
+        }
+        annotationHighlights = highlights
+        textPageView.onAnnotationSelection = onAnnotationSelection
+        textPageView.onAnnotationAction = onAnnotationAction
+        textPageView.onAnnotationTap = onAnnotationTap
+        textPageView.applyAnnotationHighlights(
+            highlights.map { ($0.range, $0.color) },
+            ids: highlights.map(\.id)
+        )
     }
 
 }

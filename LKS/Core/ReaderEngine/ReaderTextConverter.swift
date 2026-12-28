@@ -82,7 +82,8 @@ extension ParagraphBlock {
     func attributedDisplayText(
         settings: ReaderSettings,
         highlightUTF16Ranges: [NSRange] = [],
-        highlightColor: UIColor? = nil
+        highlightColor: UIColor? = nil,
+        annotationHighlights: [(range: NSRange, color: UIColor)] = []
     ) -> AttributedString {
         let display = ReaderDisplayText(
             source: text,
@@ -94,7 +95,8 @@ extension ParagraphBlock {
                 display: display,
                 settings: settings,
                 highlightUTF16Ranges: highlightUTF16Ranges,
-                highlightColor: highlightColor
+                highlightColor: highlightColor,
+                annotationHighlights: annotationHighlights
             )
         )
     }
@@ -115,7 +117,8 @@ extension ParagraphBlock {
         display: ReaderDisplayText,
         settings: ReaderSettings,
         highlightUTF16Ranges: [NSRange] = [],
-        highlightColor: UIColor? = nil
+        highlightColor: UIColor? = nil,
+        annotationHighlights: [(range: NSRange, color: UIColor)] = []
     ) -> NSMutableAttributedString {
         let font = UIFont.systemFont(ofSize: settings.fontSize)
         let bold = UIFont.systemFont(ofSize: settings.fontSize, weight: .semibold)
@@ -156,6 +159,26 @@ extension ParagraphBlock {
                 if highlight.location >= 0, highlight.upperBound <= result.length {
                     result.addAttribute(.backgroundColor, value: highlightColor, range: highlight)
                 }
+            }
+        }
+        for highlight in annotationHighlights where highlight.range.length > 0 {
+            let start = min(max(highlight.range.location, 0), result.length)
+            let end = min(start + highlight.range.length, result.length)
+            guard start < end else { continue }
+            let highlightRange: NSRange
+            if settings.traditionalChinese {
+                let utf16 = Array(display.display.utf16)
+                let prefix = String(decoding: utf16[..<start], as: UTF16.self)
+                let slice = String(decoding: utf16[start..<end], as: UTF16.self)
+                let reverse = StringTransform("Traditional-Simplified")
+                let convertedPrefix = prefix.applyingTransform(reverse, reverse: false) ?? prefix
+                let convertedSlice = slice.applyingTransform(reverse, reverse: false) ?? slice
+                highlightRange = NSRange(location: convertedPrefix.utf16.count, length: convertedSlice.utf16.count)
+            } else {
+                highlightRange = NSRange(location: start, length: end - start)
+            }
+            if highlightRange.location >= 0, highlightRange.upperBound <= result.length {
+                result.addAttribute(.backgroundColor, value: highlight.color, range: highlightRange)
             }
         }
         return result

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum AnnotationColor: String, CaseIterable, Codable, Hashable, Sendable {
     case yellow
@@ -31,6 +32,15 @@ enum AnnotationColor: String, CaseIterable, Codable, Hashable, Sendable {
         case .green: Color(red: 0.141, green: 0.325, blue: 0.176).opacity(0.55)
         case .blue: Color(red: 0.118, green: 0.247, blue: 0.4).opacity(0.55)
         case .pink: Color(red: 0.369, green: 0.153, blue: 0.251).opacity(0.55)
+        }
+    }
+
+    var uiBackground: UIColor {
+        switch self {
+        case .yellow: return UIColor(red: 1.0, green: 0.949, blue: 0.698, alpha: 0.6)
+        case .green: return UIColor(red: 0.843, green: 0.949, blue: 0.847, alpha: 0.6)
+        case .blue: return UIColor(red: 0.863, green: 0.922, blue: 1.0, alpha: 0.65)
+        case .pink: return UIColor(red: 1.0, green: 0.867, blue: 0.902, alpha: 0.6)
         }
     }
 
@@ -148,5 +158,38 @@ struct AnnotationDraft: Hashable, Sendable {
             return "笔记不能超过 \(Annotation.noteLimit) 字"
         }
         return nil
+    }
+}
+
+enum AnnotationMarkdownExporter {
+    static func export(_ annotations: [Annotation], bookTitle: String? = nil) -> String {
+        let sorted = annotations.sorted { lhs, rhs in
+            if lhs.bookID != rhs.bookID { return lhs.bookID < rhs.bookID }
+            if lhs.chapterID != rhs.chapterID { return lhs.chapterID < rhs.chapterID }
+            return lhs.anchorStart < rhs.anchorStart
+        }
+        var lines: [String] = []
+        var currentBookID: Int?
+        var currentChapterID: Int?
+        for annotation in sorted {
+            if annotation.bookID != currentBookID {
+                currentBookID = annotation.bookID
+                currentChapterID = nil
+                lines.append("# \(bookTitle ?? "书籍 \(annotation.bookID)")")
+                lines.append("")
+            }
+            if annotation.chapterID != currentChapterID {
+                currentChapterID = annotation.chapterID
+                lines.append("## \(annotation.chapterTitle.isEmpty ? "第 \(annotation.chapterID) 章" : annotation.chapterTitle)")
+                lines.append("")
+            }
+            lines.append("> \(annotation.quote)")
+            if annotation.hasNote {
+                lines.append("")
+                lines.append(annotation.note)
+            }
+            lines.append("")
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

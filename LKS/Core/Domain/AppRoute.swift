@@ -19,4 +19,5 @@ enum AppRoute: Hashable, Sendable {
     case coverViewer(url: URL?, title: String, transitionID: String)
     case signInWelfare
     case readingStats
+    case annotations(bookID: Int? = nil, bookTitle: String = "")
 }

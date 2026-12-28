@@ -193,6 +193,8 @@ extension View {
                 SignInWelfareView()
             case .readingStats:
                 ReadingStatsView()
+            case .annotations(let bookID, let bookTitle):
+                AnnotationsView(bookID: bookID, bookTitle: bookTitle)
             }
         }
     }

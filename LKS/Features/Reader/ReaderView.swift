@@ -29,6 +29,11 @@ struct ReaderView: View {
     @State private var readAloud = ReadAloudController()
     @State private var isReadAloudPresented = false
     @State private var readAloudSentence: ReadAloudSentence?
+    @State private var annotations: [Annotation] = []
+    @State private var annotationSelection: AnnotationSelection?
+    @State private var annotationEditor: Annotation?
+    @State private var isAnnotationsPresented = false
+    @State private var annotationFlash: UUID?
     @State private var isVolumeCommentsPresented = false
     @State private var volumeComments: VolumeCommentsCoordinator
     @State private var toastMessage: String?
@@ -80,12 +85,18 @@ struct ReaderView: View {
             )
             applyDeepLinkIfNeeded()
             startReadingTimeIfNeeded()
+            Task {
+                await reloadAnnotations()
+            }
         }
         .onChange(of: viewModel.document) { _, newDocument in
             commitPendingChapterCompletion(excluding: newDocument?.id)
             rebuildPagination()
             applyDeepLinkIfNeeded()
             startReadingTimeIfNeeded()
+            Task {
+                await reloadAnnotations()
+            }
         }
         .onChange(of: viewModel.previousChapterID) { _, _ in
             syncChapterNavigation()
@@ -164,6 +175,30 @@ struct ReaderView: View {
             ReaderContentsSheet(viewModel: viewModel) { bookmark in
                 isContentsPresented = false
                 jump(to: bookmark)
+            }
+        }
+        .sheet(item: $annotationEditor) { annotation in
+            AnnotationEditorSheet(
+                annotation: annotation,
+                onSave: { note, color in
+                    Task {
+                        await saveAnnotation(annotation.withNote(note, color: color))
+                    }
+                },
+                onDelete: {
+                    Task {
+                        await deleteAnnotation(id: annotation.id)
+                    }
+                },
+                onShare: {
+                    shareAnnotations([annotation])
+                }
+            )
+        }
+        .sheet(isPresented: $isAnnotationsPresented) {
+            AnnotationsView(bookID: viewModel.bookID, bookTitle: viewModel.bookTitle) { annotation in
+                isAnnotationsPresented = false
+                jump(to: annotation)
             }
         }
         .sheet(isPresented: $isReadAloudPresented) {
@@ -326,8 +361,18 @@ struct ReaderView: View {
                             paragraphs: viewModel.paragraphDescriptors,
                             hitFlash: hitFlash,
                             speechHighlight: readAloud.snapshot.currentSentence,
+                            annotationHighlights: annotationHighlightsForCurrentPage,
                             onParagraphComment: { paragraphNo in
                                 openParagraphComments(paragraphNo: paragraphNo)
+                            },
+                            onAnnotationSelection: { range in
+                                resolveAnnotationSelection(range: range)
+                            },
+                            onAnnotationAction: { selection, action in
+                                handleAnnotationAction(selection, action)
+                            },
+                            onAnnotationTap: { id in
+                                openAnnotation(id: id)
                             },
                             isZoomed: $isPageZoomed,
                             onPageChanged: { pagination.goToPage($0) },
@@ -526,6 +571,13 @@ struct ReaderView: View {
                 Label("听书", systemImage: "headphones")
             }
             .accessibilityIdentifier("reader-read-aloud-menu-item")
+
+            Button {
+                isAnnotationsPresented = true
+            } label: {
+                Label("笔记与书摘", systemImage: "highlighter")
+            }
+            .accessibilityIdentifier("reader-annotations-menu-item")
 
             Button {
                 isBookSearchPresented = true
@@ -737,7 +789,8 @@ struct ReaderView: View {
                     settings: viewModel.settings,
                     theme: theme,
                     commentCount: viewModel.paragraphCommentCount(for: paragraph.number),
-                    highlightRanges: readAloudHighlightRanges(for: paragraph)
+                    highlightRanges: readAloudHighlightRanges(for: paragraph),
+                    annotationHighlights: annotationHighlights(for: paragraph)
                 ) {
                     openParagraphComments(paragraphNo: paragraph.number)
                 }
@@ -1157,6 +1210,263 @@ struct ReaderView: View {
         readAloud.pause()
     }
 
+    private func reloadAnnotations() async {
+        guard let records = try? await environment.annotationStore.annotations(bookID: viewModel.bookID) else {
+            return
+        }
+        guard let document = viewModel.document else {
+            annotations = records
+            return
+        }
+        var resolved: [Annotation] = []
+        for annotation in records where annotation.chapterID == document.id {
+            let result = AnnotationAnchorResolver.resolve(annotation, in: document)
+            let updated = annotation.orphaned == result.orphaned
+                ? annotation
+                : Annotation(
+                    id: annotation.id,
+                    bookID: annotation.bookID,
+                    chapterID: annotation.chapterID,
+                    volumeID: annotation.volumeID,
+                    chapterTitle: annotation.chapterTitle,
+                    bodyVersion: annotation.bodyVersion,
+                    paragraphNo: annotation.paragraphNo,
+                    paragraphHash: annotation.paragraphHash,
+                    anchorCoordinate: annotation.anchorCoordinate,
+                    anchorStart: annotation.anchorStart,
+                    anchorEnd: annotation.anchorEnd,
+                    paragraphStartUTF16: annotation.paragraphStartUTF16,
+                    paragraphEndUTF16: annotation.paragraphEndUTF16,
+                    quote: annotation.quote,
+                    note: annotation.note,
+                    color: annotation.color,
+                    createdAt: annotation.createdAt,
+                    updatedAt: annotation.updatedAt,
+                    orphaned: result.orphaned
+                )
+            if updated.orphaned != annotation.orphaned {
+                try? await environment.annotationStore.save(updated)
+            }
+            if !result.orphaned {
+                resolved.append(updated)
+            }
+        }
+        annotations = resolved + records.filter { $0.chapterID != document.id }
+    }
+
+    private var annotationHighlightsForCurrentPage: [AnnotationHighlight] {
+        guard let document = viewModel.document, let page = pagination.currentPage else {
+            return []
+        }
+        return annotations.compactMap { annotation in
+            guard annotation.chapterID == document.id, !annotation.orphaned else {
+                return nil
+            }
+            let result = AnnotationAnchorResolver.resolve(annotation, in: document)
+            guard !result.orphaned else { return nil }
+            guard page.anchorRange.overlaps(result.start..<result.end),
+                  let range = annotationUTF16Range(
+                      for: result.start..<result.end,
+                      in: page,
+                      settings: viewModel.settings
+                  ) else {
+                return nil
+            }
+            return AnnotationHighlight(id: annotation.id, range: range, color: annotation.color.uiBackground)
+        }
+    }
+
+    private func annotationHighlights(for paragraph: ParagraphBlock) -> [(range: NSRange, color: UIColor)] {
+        guard let document = viewModel.document, let base = paragraph.anchorRange?.lowerBound else {
+            return []
+        }
+        return annotations.compactMap { annotation in
+            guard annotation.chapterID == document.id, !annotation.orphaned else {
+                return nil
+            }
+            let result = AnnotationAnchorResolver.resolve(annotation, in: document)
+            guard result.start >= base, result.end <= (paragraph.anchorRange?.upperBound ?? base),
+                  let start = paragraph.text.utf16Offset(fromCodePoint: result.start - base),
+                  let end = paragraph.text.utf16Offset(fromCodePoint: result.end - base) else {
+                return nil
+            }
+            let indent = ReaderDisplayText(
+                source: paragraph.text,
+                indentEm: paragraph.indentEm,
+                traditionalChinese: viewModel.settings.traditionalChinese
+            ).indentScalarCount * 2
+            return (NSRange(location: indent + start, length: end - start), annotation.color.uiBackground)
+        }
+    }
+
+    private func annotationUTF16Range(
+        for anchorRange: Range<Int>,
+        in page: ReaderPage,
+        settings: ReaderSettings
+    ) -> NSRange? {
+        let lineRanges = ReaderTextPageView.lineUTF16Ranges(for: page)
+        var start: Int?
+        var end: Int?
+        for (index, lineRange) in lineRanges.enumerated() {
+            let line = page.lines[index]
+            let lower = max(line.anchorRange.lowerBound, anchorRange.lowerBound)
+            let upper = min(line.anchorRange.upperBound, anchorRange.upperBound)
+            guard lower < upper else { continue }
+            let localStart = min(max(lower - line.anchorRange.lowerBound, 0), line.text.unicodeScalars.count)
+            let localEnd = min(max(upper - line.anchorRange.lowerBound, 0), line.text.unicodeScalars.count)
+            guard let utf16Start = line.text.utf16Offset(fromCodePoint: localStart),
+                  let utf16End = line.text.utf16Offset(fromCodePoint: localEnd) else { continue }
+            let absoluteStart = lineRange.location + utf16Start
+            let absoluteEnd = lineRange.location + utf16End
+            if start == nil { start = absoluteStart }
+            end = absoluteEnd
+        }
+        guard let start, let end, start < end else { return nil }
+        return NSRange(location: start, length: end - start)
+    }
+
+    private func resolveAnnotationSelection(range: NSRange) -> AnnotationSelection? {
+        guard let page = pagination.currentPage, let document = viewModel.document else {
+            return nil
+        }
+        let controller = ReaderTextPageView(frame: .zero)
+        controller.configure(
+            page: page,
+            settings: viewModel.settings,
+            theme: theme,
+            paragraphs: viewModel.paragraphDescriptors
+        )
+        return AnnotationSelectionResolver.resolve(
+            range: range,
+            in: controller.textView,
+            page: page,
+            paragraphs: viewModel.paragraphDescriptors,
+            document: document,
+            settings: viewModel.settings
+        )
+    }
+
+    private func handleAnnotationAction(_ selection: AnnotationSelection, _ action: ReaderAnnotationAction) {
+        guard let document = viewModel.document else {
+            return
+        }
+        switch action {
+        case .highlight, .note:
+            let annotation = Annotation(
+                bookID: viewModel.bookID,
+                chapterID: document.id,
+                volumeID: document.volumeID,
+                chapterTitle: document.title,
+                bodyVersion: document.bodyVersion,
+                paragraphNo: selection.paragraphNo,
+                paragraphHash: selection.paragraphHash,
+                anchorCoordinate: "reading-text-v1",
+                anchorStart: selection.anchorStart,
+                anchorEnd: selection.anchorEnd,
+                paragraphStartUTF16: selection.paragraphStartUTF16,
+                paragraphEndUTF16: selection.paragraphEndUTF16,
+                quote: selection.quote,
+                note: "",
+                color: .yellow,
+                createdAt: .now
+            )
+            if action == .highlight {
+                Task {
+                    await saveAnnotation(annotation)
+                }
+            } else {
+                annotationEditor = annotation
+            }
+        case .dictionary:
+            guard UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: selection.quote) else {
+                showToast("系统词典暂无释义")
+                return
+            }
+            let controller = UIReferenceLibraryViewController(term: selection.quote)
+            presentDictionary(controller)
+        case .shareExcerpt:
+            let temporary = Annotation(
+                bookID: viewModel.bookID,
+                chapterID: document.id,
+                volumeID: document.volumeID,
+                chapterTitle: document.title,
+                bodyVersion: document.bodyVersion,
+                paragraphNo: selection.paragraphNo,
+                paragraphHash: selection.paragraphHash,
+                anchorCoordinate: "reading-text-v1",
+                anchorStart: selection.anchorStart,
+                anchorEnd: selection.anchorEnd,
+                paragraphStartUTF16: selection.paragraphStartUTF16,
+                paragraphEndUTF16: selection.paragraphEndUTF16,
+                quote: selection.quote,
+                createdAt: .now
+            )
+            shareAnnotations([temporary])
+        }
+    }
+
+    private func presentDictionary(_ controller: UIReferenceLibraryViewController) {
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }),
+              let root = window.rootViewController else {
+            return
+        }
+        root.present(controller, animated: true)
+    }
+
+    private func saveAnnotation(_ annotation: Annotation) async {
+        do {
+            try await environment.annotationStore.save(annotation)
+            await reloadAnnotations()
+            showToast("已保存笔记")
+        } catch {
+            showToast("保存失败")
+        }
+    }
+
+    private func deleteAnnotation(id: UUID) async {
+        do {
+            try await environment.annotationStore.remove(id: id)
+            await reloadAnnotations()
+            showToast("已删除笔记")
+        } catch {
+            showToast("删除失败")
+        }
+    }
+
+    private func openAnnotation(id: UUID) {
+        guard let annotation = annotations.first(where: { $0.id == id }) else {
+            return
+        }
+        annotationEditor = annotation
+    }
+
+    private func jump(to annotation: Annotation) {
+        let flash = ReaderHitFlash(
+            chapterID: annotation.chapterID,
+            anchorRange: annotation.anchorStart..<annotation.anchorEnd
+        )
+        annotationFlash = annotation.id
+        pauseReadAloudForManualInteraction()
+        showHitFlash(flash)
+        navigateToAnchor(annotation.anchorStart, chapterID: annotation.chapterID)
+    }
+
+    private func shareAnnotations(_ items: [Annotation]) {
+        let text = AnnotationMarkdownExporter.export(items)
+        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }),
+              let root = window.rootViewController else {
+            return
+        }
+        root.present(controller, animated: true)
+    }
+
     private func showHitFlash(_ flash: ReaderHitFlash) {
         hitFlash = nil
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
@@ -1530,13 +1840,15 @@ struct ReaderScrollParagraphView: View {
     let theme: ReaderTheme
     let commentCount: Int
     var highlightRanges: [NSRange] = []
+    var annotationHighlights: [(range: NSRange, color: UIColor)] = []
     let onBadgeTap: () -> Void
 
     var body: some View {
         Text(paragraph.attributedDisplayText(
             settings: settings,
             highlightUTF16Ranges: highlightRanges,
-            highlightColor: theme.uiSpeechHighlightColor
+            highlightColor: theme.uiSpeechHighlightColor,
+            annotationHighlights: annotationHighlights
         ))
             .font(.system(size: settings.fontSize))
             .lineSpacing(max(0, (settings.lineHeight - 1) * settings.fontSize))

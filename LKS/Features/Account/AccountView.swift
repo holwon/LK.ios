@@ -123,6 +123,12 @@ struct AccountView: View {
                     .foregroundStyle(LKSColor.onSurface)
             }
             .accessibilityIdentifier("account.readingStats")
+
+            NavigationLink(value: AppRoute.annotations()) {
+                Label("笔记与书摘", systemImage: "highlighter")
+                    .foregroundStyle(LKSColor.onSurface)
+            }
+            .accessibilityIdentifier("account.annotations")
         }
     }
 
