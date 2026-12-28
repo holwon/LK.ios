@@ -77,6 +77,12 @@ struct ReaderView: View {
             rebuildPagination()
             applyDeepLinkIfNeeded()
         }
+        .onChange(of: viewModel.previousChapterID) { _, _ in
+            syncChapterNavigation()
+        }
+        .onChange(of: viewModel.nextChapterID) { _, _ in
+            syncChapterNavigation()
+        }
         .onChange(of: displayMode) { _, _ in
             isPageZoomed = false
         }
@@ -723,6 +729,13 @@ struct ReaderView: View {
             entry: entry
         )
         pendingEntry = .start
+    }
+
+    private func syncChapterNavigation() {
+        pagination.updateChapterNavigation(
+            canGoPreviousChapter: viewModel.canGoPrevious,
+            canGoNextChapter: viewModel.canGoNext
+        )
     }
 
     private func handleBoundary(_ direction: ReaderChapterDirection) {

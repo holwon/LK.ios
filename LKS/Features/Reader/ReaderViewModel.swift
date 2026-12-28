@@ -101,6 +101,7 @@ final class ReaderViewModel {
     private var bookmarkStore: BookmarkStore?
     private var libraryStore: LibraryStore?
     private var volumeTitles: [Int: String] = [:]
+    private var catalogChapterIDs: [Int]?
     private var inFlightChapters: [Int: Task<Void, Never>] = [:]
 
     init(target: ReaderTarget) {
@@ -240,6 +241,7 @@ final class ReaderViewModel {
         if let cached, !cached.isExpired {
             apply(cached: cached, restore: restore)
             await recordHistory(progressPercent: restoreEntry?.progressPercent ?? 0)
+            await resolveNavigationFromCatalogIfNeeded(chapterID: chapterID, api: api)
             prefetchNeighbors(api: api)
             return
         }
@@ -252,6 +254,7 @@ final class ReaderViewModel {
             guard detail.access.isReadable else {
                 hasLoaded = true
                 phase = .locked
+                await resolveNavigationFromCatalogIfNeeded(chapterID: chapterID, api: api)
                 return
             }
             let paragraphBookID = detail.bookID != 0 ? detail.bookID : bookID
@@ -266,6 +269,7 @@ final class ReaderViewModel {
             if let chapterCache {
                 try? await chapterCache.store(bookID: bookID, detail: detail, document: loaded)
             }
+            await resolveNavigationFromCatalogIfNeeded(chapterID: chapterID, api: api)
             prefetchNeighbors(api: api)
         } catch APIError.cancelled {
             return
@@ -345,6 +349,74 @@ final class ReaderViewModel {
                 try? await chapterCache.store(bookID: self.bookID, detail: detail, document: document)
             }
         }
+    }
+
+    private func resolveNavigationFromCatalogIfNeeded(chapterID: Int, api: any APIClient) async {
+        guard previousChapterID == nil, nextChapterID == nil else {
+            return
+        }
+        let catalog: [Int]
+        if let cachedCatalog = catalogChapterIDs {
+            catalog = cachedCatalog
+        } else if let fetchedCatalog = await fetchCatalogChapterIDs(api: api) {
+            catalogChapterIDs = fetchedCatalog
+            catalog = fetchedCatalog
+        } else {
+            return
+        }
+        guard currentChapterID == chapterID,
+              previousChapterID == nil,
+              nextChapterID == nil,
+              let index = catalog.firstIndex(of: chapterID)
+        else {
+            return
+        }
+        previousChapterID = index > 0 ? catalog[index - 1] : nil
+        nextChapterID = index + 1 < catalog.count ? catalog[index + 1] : nil
+    }
+
+    private func fetchCatalogChapterIDs(api: any APIClient) async -> [Int]? {
+        var volumeIDs: [Int] = []
+        var volumePageNumber = 1
+        while volumePageNumber <= 20 {
+            guard let page = try? await api.bookVolumes(
+                bookID: bookID,
+                page: volumePageNumber,
+                pageSize: 50
+            ) else {
+                return nil
+            }
+            for volume in page.volumes {
+                volumeTitles[volume.id] = volume.title
+                volumeIDs.append(volume.id)
+            }
+            guard page.hasNext else {
+                break
+            }
+            volumePageNumber += 1
+        }
+        guard !volumeIDs.isEmpty else {
+            return nil
+        }
+        var chapterIDs: [Int] = []
+        for volumeID in volumeIDs {
+            var chapterPageNumber = 1
+            while chapterPageNumber <= 20 {
+                guard let page = try? await api.volumeChapters(
+                    volumeID: volumeID,
+                    page: chapterPageNumber,
+                    pageSize: 50
+                ) else {
+                    return nil
+                }
+                chapterIDs.append(contentsOf: page.chapters.map(\.id))
+                guard page.hasNext else {
+                    break
+                }
+                chapterPageNumber += 1
+            }
+        }
+        return chapterIDs.isEmpty ? nil : chapterIDs
     }
 
     func loadSettings(store: ReaderSettingsStore, api: any APIClient, isLoggedIn: Bool) async {

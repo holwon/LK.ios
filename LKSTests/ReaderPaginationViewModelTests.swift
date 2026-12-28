@@ -129,6 +129,37 @@ final class ReaderPaginationViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.currentPage?.anchorRange, 50..<150)
     }
 
+    func testUpdateChapterNavigationOnlyUpdatesNavigationFlags() {
+        let viewModel = ReaderPaginationViewModel()
+        viewModel.configure(
+            pages: [page(0, anchor: 0..<100), page(1, anchor: 100..<200), page(2, anchor: 200..<300)],
+            chapterID: 1,
+            canGoPreviousChapter: false,
+            canGoNextChapter: false,
+            entry: .start
+        )
+        viewModel.goToPage(2)
+        let pagesBefore = viewModel.pages
+        let layoutVersionBefore = viewModel.layoutVersion
+
+        viewModel.updateChapterNavigation(canGoPreviousChapter: true, canGoNextChapter: true)
+
+        XCTAssertTrue(viewModel.canGoPreviousChapter)
+        XCTAssertTrue(viewModel.canGoNextChapter)
+        XCTAssertEqual(viewModel.pages, pagesBefore)
+        XCTAssertEqual(viewModel.layoutVersion, layoutVersionBefore)
+        XCTAssertEqual(viewModel.currentPageIndex, 2)
+        XCTAssertEqual(viewModel.chapterID, 1)
+
+        viewModel.updateChapterNavigation(canGoPreviousChapter: false, canGoNextChapter: true)
+
+        XCTAssertFalse(viewModel.canGoPreviousChapter)
+        XCTAssertTrue(viewModel.canGoNextChapter)
+        XCTAssertEqual(viewModel.pages, pagesBefore)
+        XCTAssertEqual(viewModel.layoutVersion, layoutVersionBefore)
+        XCTAssertEqual(viewModel.currentPageIndex, 2)
+    }
+
     private func page(_ index: Int, anchor: Range<Int>) -> ReaderPage {
         ReaderPage(
             index: index,

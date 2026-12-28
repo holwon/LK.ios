@@ -112,6 +112,11 @@ final class ReaderPaginationViewModel {
         currentPageIndex = min(max(0, index), pages.count - 1)
     }
 
+    func updateChapterNavigation(canGoPreviousChapter: Bool, canGoNextChapter: Bool) {
+        self.canGoPreviousChapter = canGoPreviousChapter
+        self.canGoNextChapter = canGoNextChapter
+    }
+
     func goToAnchor(_ offset: Int) {
         guard let index = ReadingAnchorMap(text: "", pages: pages).pageIndex(forAnchorOffset: offset) else {
             return
