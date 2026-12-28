@@ -915,8 +915,12 @@ struct ReaderView: View {
         }
         if let existing = viewModel.bookmark(in: location.anchorRange) {
             Task {
-                await viewModel.deleteBookmark(id: existing.id)
-                showToast("已取消书签")
+                let removed = await viewModel.deleteBookmark(id: existing.id, api: environment.api)
+                if removed {
+                    showToast("已取消书签")
+                } else if let error = viewModel.bookmarkSyncError {
+                    showToast(error)
+                }
             }
             return
         }
@@ -924,7 +928,8 @@ struct ReaderView: View {
             let added = await viewModel.addBookmark(
                 anchorOffset: location.anchorOffset,
                 progressPercent: location.progressPercent,
-                api: environment.api
+                api: environment.api,
+                isLoggedIn: environment.session != nil
             )
             showToast(added ? "已添加书签" : "书签保存失败")
         }

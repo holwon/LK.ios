@@ -1,7 +1,7 @@
 import Foundation
 
 enum BookmarkMappers {
-    static func bookmarks(_ dto: ServerBookmarkListDTO) -> [Bookmark] {
+    static func bookmarks(_ dto: ServerBookmarkListDTO, bookID: Int) -> [Bookmark] {
         dto.resolvedItems.compactMap { item -> Bookmark? in
             let chapterID = item.resolvedChapterID
             guard chapterID > 0 else {
@@ -9,7 +9,7 @@ enum BookmarkMappers {
             }
             return Bookmark(
                 id: UUID(),
-                bookID: 0,
+                bookID: bookID,
                 chapterID: chapterID,
                 chapterTitle: item.resolvedChapterTitle,
                 volumeTitle: "",
@@ -31,7 +31,7 @@ extension BFFAPIClient {
         let body: [String: Any] = ["security_key": key, "book_id": bookID]
         let data = try await perform(path: "/api/bff/get-bookmarks-v1", body: body, retryable: true)
         let dto = try decode(ServerBookmarkListDTO.self, from: data)
-        return BookmarkMappers.bookmarks(dto)
+        return BookmarkMappers.bookmarks(dto, bookID: bookID)
     }
 
     func addBookmark(bookID: Int, chapterID: Int, position: Int, label: String) async throws -> String {

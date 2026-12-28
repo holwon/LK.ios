@@ -95,8 +95,10 @@ final class ReaderViewModel {
     private(set) var isOfflineContent = false
     private(set) var bookmarks: [Bookmark] = []
     private(set) var paragraphComments = ParagraphCommentState()
+    private(set) var bookmarkSyncError: String?
     private var pendingRestore: ReadingProgress?
     private var hasLoaded = false
+    private var isLoggedIn = false
     private var chapterCache: ChapterCache?
     private var bookmarkStore: BookmarkStore?
     private var libraryStore: LibraryStore?
@@ -150,7 +152,9 @@ final class ReaderViewModel {
     ) async {
         configure(bookmarkStore: bookmarkStore, chapterCache: chapterCache)
         self.libraryStore = libraryStore
-        await loadBookmarks()
+        self.isLoggedIn = isLoggedIn
+        bookmarkSyncError = nil
+        await loadBookmarks(api: api, isLoggedIn: isLoggedIn)
         await loadSettings(store: settingsStore, api: api, isLoggedIn: isLoggedIn)
         guard !hasLoaded else {
             return
@@ -676,11 +680,81 @@ final class ReaderViewModel {
         )
     }
 
-    func loadBookmarks() async {
+    func loadBookmarks(api: any APIClient? = nil, isLoggedIn: Bool = false) async {
         guard let bookmarkStore else {
             return
         }
+        if isLoggedIn, let api {
+            await syncBookmarks(api: api)
+            return
+        }
         bookmarks = (try? await bookmarkStore.bookmarks(bookID: bookID)) ?? []
+    }
+
+    private func syncBookmarks(api: any APIClient) async {
+        guard let bookmarkStore else {
+            return
+        }
+        let local = (try? await bookmarkStore.bookmarks(bookID: bookID)) ?? []
+        let remote: [Bookmark]
+        do {
+            remote = try await api.bookmarks(bookID: bookID)
+        } catch {
+            bookmarks = local
+            bookmarkSyncError = "书签同步失败，已显示本机记录"
+            return
+        }
+        do {
+            if remote.isEmpty && !local.isEmpty {
+                var uploaded: [Bookmark] = []
+                for item in local {
+                    let serverID = try await api.addBookmark(
+                        bookID: bookID,
+                        chapterID: item.chapterID,
+                        position: item.absoluteTextOffset,
+                        label: item.label ?? item.chapterTitle
+                    )
+                    var copy = item
+                    copy.serverID = serverID
+                    uploaded.append(copy)
+                }
+                try await bookmarkStore.replaceBookRecords(uploaded, bookID: bookID)
+            } else if !remote.isEmpty {
+                let merged = Self.reconcile(server: remote, local: local)
+                try await bookmarkStore.replaceBookRecords(merged, bookID: bookID)
+            }
+            bookmarks = (try? await bookmarkStore.bookmarks(bookID: bookID)) ?? []
+            bookmarkSyncError = nil
+        } catch {
+            bookmarks = local
+            bookmarkSyncError = "书签同步失败，已显示本机记录"
+        }
+    }
+
+    private static func reconcile(server: [Bookmark], local: [Bookmark]) -> [Bookmark] {
+        var usedLocalIDs = Set<UUID>()
+        return server.map { remote in
+            guard let serverID = remote.serverID,
+                  let match = local.first(where: {
+                      $0.serverID == serverID && !usedLocalIDs.contains($0.id)
+                  })
+            else {
+                return remote
+            }
+            usedLocalIDs.insert(match.id)
+            return Bookmark(
+                id: match.id,
+                bookID: remote.bookID,
+                chapterID: remote.chapterID,
+                chapterTitle: remote.chapterTitle,
+                volumeTitle: remote.volumeTitle,
+                absoluteTextOffset: remote.absoluteTextOffset,
+                progressPercent: remote.progressPercent,
+                createdAt: match.createdAt,
+                serverID: remote.serverID,
+                label: remote.label
+            )
+        }
     }
 
     func bookmark(in range: Range<Int>) -> Bookmark? {
@@ -695,7 +769,8 @@ final class ReaderViewModel {
     func addBookmark(
         anchorOffset: Int,
         progressPercent: Double,
-        api: any APIClient
+        api: any APIClient,
+        isLoggedIn: Bool = false
     ) async -> Bool {
         guard let document, let bookmarkStore else {
             return false
@@ -705,7 +780,7 @@ final class ReaderViewModel {
         }) else {
             return false
         }
-        let bookmark = Bookmark(
+        var bookmark = Bookmark(
             id: UUID(),
             bookID: bookID,
             chapterID: document.id,
@@ -715,21 +790,48 @@ final class ReaderViewModel {
             progressPercent: min(max(progressPercent.isFinite ? progressPercent : 0, 0), 100),
             createdAt: .now
         )
+        if isLoggedIn {
+            do {
+                let serverID = try await api.addBookmark(
+                    bookID: bookID,
+                    chapterID: document.id,
+                    position: anchorOffset,
+                    label: document.title
+                )
+                bookmark.serverID = serverID
+                bookmark.label = document.title
+            } catch {
+                bookmarkSyncError = "书签保存到站点失败，未添加"
+                return false
+            }
+        }
         do {
             try await bookmarkStore.save(bookmark)
             await loadBookmarks()
+            bookmarkSyncError = nil
             return true
         } catch {
             return false
         }
     }
 
-    func deleteBookmark(id: UUID) async {
+    @discardableResult
+    func deleteBookmark(id: UUID, api: any APIClient? = nil) async -> Bool {
         guard let bookmarkStore else {
-            return
+            return false
+        }
+        let target = bookmarks.first { $0.id == id }
+        if let serverID = target?.serverID, let api {
+            do {
+                try await api.deleteBookmark(bookmarkID: serverID)
+            } catch {
+                bookmarkSyncError = "书签删除失败，已保留本机记录"
+                return false
+            }
         }
         try? await bookmarkStore.remove(id: id)
         await loadBookmarks()
+        return true
     }
 
     private func volumeTitle(for volumeID: Int, api: any APIClient) async -> String {

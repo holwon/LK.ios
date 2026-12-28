@@ -431,6 +431,13 @@ struct Bookmark: Identifiable, Codable, Hashable, Sendable {
     let createdAt: Date
     var serverID: String? = nil
     var label: String? = nil
+
+    var displayTitle: String {
+        guard let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return chapterTitle
+        }
+        return label
+    }
 }
 
 struct UserProfile: Hashable, Sendable {

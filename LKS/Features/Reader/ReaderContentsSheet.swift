@@ -5,6 +5,7 @@ struct ReaderContentsSheet: View {
     let onSelect: (Bookmark) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         NavigationStack {
@@ -32,7 +33,10 @@ struct ReaderContentsSheet: View {
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         Task {
-                                            await viewModel.deleteBookmark(id: bookmark.id)
+                                            await viewModel.deleteBookmark(
+                                                id: bookmark.id,
+                                                api: environment.api
+                                            )
                                         }
                                     } label: {
                                         Label("删除", systemImage: "trash")
@@ -41,7 +45,10 @@ struct ReaderContentsSheet: View {
                                 .contextMenu {
                                     Button(role: .destructive) {
                                         Task {
-                                            await viewModel.deleteBookmark(id: bookmark.id)
+                                            await viewModel.deleteBookmark(
+                                                id: bookmark.id,
+                                                api: environment.api
+                                            )
                                         }
                                     } label: {
                                         Label("删除书签", systemImage: "trash")
@@ -70,7 +77,7 @@ struct ReaderContentsSheet: View {
     }
 
     private func bookmarkAccessibilityLabel(_ bookmark: Bookmark) -> String {
-        var parts = [bookmark.chapterTitle]
+        var parts = [bookmark.displayTitle]
         if !bookmark.volumeTitle.isEmpty {
             parts.append(bookmark.volumeTitle)
         }
@@ -86,7 +93,7 @@ struct ReaderContentsSheet: View {
                 .padding(.top, 3)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(bookmark.chapterTitle)
+                Text(bookmark.displayTitle)
                     .font(.headline)
                     .lineLimit(1)
 
