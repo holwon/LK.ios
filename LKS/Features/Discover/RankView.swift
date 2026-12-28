@@ -44,8 +44,8 @@ struct RankView: View {
             switch state.phase {
             case .idle, .loading:
                 ScrollView {
-                    SkeletonGrid()
-                        .padding(LKSSpacing.screenMargin)
+                    RankListSkeleton()
+                        .padding(.bottom, 96)
                 }
                 .refreshable {
                     await viewModel.refresh(api: environment.api)
@@ -87,32 +87,35 @@ struct RankView: View {
                             .frame(height: 0.5)
                             .padding(.leading, LKSSpacing.screenMargin)
                     }
-                }
-                .padding(.bottom, 96)
 
-                if let message = state.errorMessage {
-                    VStack(spacing: LKSSpacing.sm) {
-                        Text(message)
-                            .font(LKSFont.caption)
-                            .foregroundStyle(LKSColor.onSurfaceVariant)
-                        Button("重试") {
-                            Task {
-                                await viewModel.retry(api: environment.api)
+                    if let message = state.errorMessage {
+                        VStack(spacing: LKSSpacing.sm) {
+                            Text(message)
+                                .font(LKSFont.caption)
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                            Button("重试") {
+                                Task {
+                                    await viewModel.retry(api: environment.api)
+                                }
                             }
+                            .font(LKSFont.bodyMedium)
+                            .foregroundStyle(LKSColor.primary)
                         }
-                        .font(LKSFont.bodyMedium)
-                        .foregroundStyle(LKSColor.primary)
-                    }
-                    .padding(.vertical, LKSSpacing.lg)
-                } else if state.hasNext {
-                    ProgressView()
-                        .padding(.vertical, LKSSpacing.xl)
+                        .padding(.vertical, LKSSpacing.lg)
+                    } else if state.hasNext {
+                        RankListSkeleton(
+                            rows: 2,
+                            accessibilityLabel: "正在加载更多",
+                            accessibilityIdentifier: "rank-loading-more"
+                        )
                         .onAppear {
                             Task {
                                 await viewModel.loadNextPage(api: environment.api)
                             }
                         }
+                    }
                 }
+                .padding(.bottom, 96)
             }
             .refreshable {
                 await viewModel.refresh(api: environment.api)
@@ -148,4 +151,54 @@ struct RankView: View {
         .padding(.vertical, LKSSpacing.md)
         .contentShape(Rectangle())
     }
+}
+
+private struct RankListSkeleton: View {
+    var rows: Int = 7
+    var accessibilityLabel: String = "正在加载排行榜"
+    var accessibilityIdentifier: String = "rank-loading"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<rows, id: \.self) { index in
+                HStack(spacing: LKSSpacing.md) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(LKSColor.skeleton)
+                        .frame(width: 16, height: 18)
+                        .frame(width: 28, alignment: .leading)
+
+                    RoundedRectangle(cornerRadius: LKSRadius.cover, style: .continuous)
+                        .fill(LKSColor.skeleton)
+                        .frame(
+                            width: LKSSize.listCoverWidth,
+                            height: LKSSize.listCoverWidth * 1.5
+                        )
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(LKSColor.skeleton)
+                            .frame(width: Self.titleWidths[index % Self.titleWidths.count], height: 16)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(LKSColor.skeleton)
+                            .frame(width: Self.authorWidths[index % Self.authorWidths.count], height: 12)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, LKSSpacing.screenMargin)
+                .padding(.vertical, LKSSpacing.md)
+
+                Rectangle()
+                    .fill(LKSColor.outlineVariant)
+                    .frame(height: 0.5)
+                    .padding(.leading, LKSSpacing.screenMargin)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private static let titleWidths: [CGFloat] = [176, 132, 156, 184, 120, 146, 168]
+    private static let authorWidths: [CGFloat] = [86, 70, 94, 78, 64, 90, 74]
 }
