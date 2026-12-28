@@ -40,6 +40,7 @@ final class ReaderPageView: UIView {
     private var pageTextElement: UIAccessibilityElement?
     private var hitFlash: ReaderHitFlash?
     private var hitHighlightUTF16Range: NSRange?
+    private var speechHighlight: ReadAloudSentence?
     var onParagraphComment: ((Int) -> Void)?
 
     override init(frame: CGRect) {
@@ -88,7 +89,15 @@ final class ReaderPageView: UIView {
             return
         }
         hitFlash = flash
-        hitHighlightUTF16Range = Self.highlightUTF16Range(for: page, flash: flash)
+        hitHighlightUTF16Range = page.flatMap { Self.highlightUTF16Range(for: $0, flash: flash) }
+        setNeedsDisplay()
+    }
+
+    func applySpeechHighlight(_ sentence: ReadAloudSentence?) {
+        guard speechHighlight != sentence else {
+            return
+        }
+        speechHighlight = sentence
         setNeedsDisplay()
     }
 
@@ -249,37 +258,45 @@ final class ReaderPageView: UIView {
         in context: CGContext,
         contentRect: CGRect
     ) {
-        guard let range = hitHighlightUTF16Range, range.length > 0 else {
-            return
-        }
         let lineRanges = ReaderTextPageView.lineUTF16Ranges(for: page ?? ReaderPage(
             index: 0, lines: [], images: [], anchorRange: 0..<0, text: ""
         ))
+        var ranges: [NSRange] = []
+        if let hitHighlightUTF16Range, hitHighlightUTF16Range.length > 0 {
+            ranges.append(hitHighlightUTF16Range)
+        }
+        if let speechHighlight, let page,
+           let speechRange = ReaderTextPageView.speechHighlightUTF16Range(for: page, sentence: speechHighlight),
+           speechRange.length > 0 {
+            ranges.append(speechRange)
+        }
         theme.uiHighlightColor.setFill()
         for (index, item) in layout.enumerated() {
             guard index < lineRanges.count else {
                 continue
             }
             let lineRange = lineRanges[index]
-            let intersection = NSIntersectionRange(range, lineRange)
-            guard intersection.length > 0 else {
-                continue
+            for range in ranges {
+                let intersection = NSIntersectionRange(range, lineRange)
+                guard intersection.length > 0 else {
+                    continue
+                }
+                let attributed = ReaderTypography.attributedString(
+                    page?.lines[index].text ?? "",
+                    font: ReaderTypography.font(size: CGFloat(settings.fontSize)),
+                    emphasisRanges: page?.lines[index].emphasisRanges ?? []
+                )
+                let line = CTLineCreateWithAttributedString(attributed)
+                let start = CGFloat(CTLineGetOffsetForStringIndex(line, intersection.location - lineRange.location, nil))
+                let end = CGFloat(CTLineGetOffsetForStringIndex(line, intersection.location - lineRange.location + intersection.length, nil))
+                let rect = CGRect(
+                    x: contentRect.minX + start,
+                    y: item.lineRect.minY,
+                    width: max(1, end - start),
+                    height: item.lineRect.height
+                )
+                context.fill(rect)
             }
-            let attributed = ReaderTypography.attributedString(
-                page?.lines[index].text ?? "",
-                font: ReaderTypography.font(size: CGFloat(settings.fontSize)),
-                emphasisRanges: page?.lines[index].emphasisRanges ?? []
-            )
-            let line = CTLineCreateWithAttributedString(attributed)
-            let start = CGFloat(CTLineGetOffsetForStringIndex(line, intersection.location, nil))
-            let end = CGFloat(CTLineGetOffsetForStringIndex(line, intersection.location + intersection.length, nil))
-            let rect = CGRect(
-                x: contentRect.minX + start,
-                y: item.lineRect.minY,
-                width: max(1, end - start),
-                height: item.lineRect.height
-            )
-            context.fill(rect)
         }
     }
 

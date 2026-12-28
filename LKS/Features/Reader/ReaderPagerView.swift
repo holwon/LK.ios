@@ -18,6 +18,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let imageCache: ImageCache?
     let paragraphs: [ReaderParagraphDescriptor]
     let hitFlash: ReaderHitFlash?
+    let speechHighlight: ReadAloudSentence?
     let onParagraphComment: (Int) -> Void
     @Binding var isZoomed: Bool
     let onPageChanged: (Int) -> Void
@@ -86,6 +87,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var canGoNextChapter = false
     private var paragraphs: [ReaderParagraphDescriptor] = []
     private var hitFlash: ReaderHitFlash?
+    private var speechHighlight: ReadAloudSentence?
     private var displayedPageIndex = 0
     private var isAnimating = false
     private var zoomScale: CGFloat = 1
@@ -169,7 +171,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         canGoNextChapter: Bool,
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
-        hitFlash: ReaderHitFlash? = nil
+        hitFlash: ReaderHitFlash? = nil,
+        speechHighlight: ReadAloudSentence? = nil
     ) {
         let needsReload = self.chapterID != chapterID || self.layoutVersion != layoutVersion
         self.chapterID = chapterID
@@ -182,6 +185,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.imageCache = imageCache
         self.paragraphs = paragraphs
         self.hitFlash = hitFlash
+        self.speechHighlight = speechHighlight
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
 
@@ -219,6 +223,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                     onParagraphComment: onParagraphComment
                 )
                 pageController.applyHitFlash(hitFlash)
+                pageController.applySpeechHighlight(speechHighlight)
             }
         }
     }
@@ -380,6 +385,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 imageCache: imageCache,
                 paragraphs: paragraphs,
                 hitFlash: hitFlash,
+                speechHighlight: speechHighlight,
                 onParagraphComment: onParagraphComment
             )
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
@@ -519,6 +525,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     private let usesTextView: Bool
     private var paragraphs: [ReaderParagraphDescriptor]
     private var hitFlash: ReaderHitFlash?
+    private var speechHighlight: ReadAloudSentence?
     private var onParagraphComment: ((Int) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
@@ -530,6 +537,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash?,
+        speechHighlight: ReadAloudSentence?,
         onParagraphComment: ((Int) -> Void)?
     ) {
         self.page = page
@@ -539,6 +547,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         self.imageCache = imageCache
         self.paragraphs = paragraphs
         self.hitFlash = hitFlash
+        self.speechHighlight = speechHighlight
         self.onParagraphComment = onParagraphComment
         usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
@@ -558,6 +567,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             textPageView.onParagraphComment = onParagraphComment
             textPageView.configure(page: page, settings: settings, theme: theme, paragraphs: paragraphs)
             textPageView.applyHitFlash(hitFlash)
+            textPageView.applySpeechHighlight(speechHighlight)
             contentView = textPageView
         } else {
             pageView.frame = view.bounds
@@ -571,6 +581,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
                 paragraphs: paragraphs
             )
             pageView.applyHitFlash(hitFlash)
+            pageView.applySpeechHighlight(speechHighlight)
             contentView = pageView
         }
         if !usesTextView {
@@ -611,6 +622,15 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         hitFlash = flash
         textPageView.applyHitFlash(flash)
         pageView.applyHitFlash(flash)
+    }
+
+    func applySpeechHighlight(_ sentence: ReadAloudSentence?) {
+        guard speechHighlight != sentence else {
+            return
+        }
+        speechHighlight = sentence
+        textPageView.applySpeechHighlight(sentence)
+        pageView.applySpeechHighlight(sentence)
     }
 
 }

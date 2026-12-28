@@ -11,6 +11,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
     private var lineUTF16Ranges: [NSRange] = []
     private var hitFlash: ReaderHitFlash?
     private var hitHighlightUTF16Range: NSRange?
+    private var speechHighlight: ReadAloudSentence?
     var onParagraphComment: ((Int) -> Void)?
 
     override init(frame: CGRect) {
@@ -52,16 +53,20 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         backgroundColor = theme.uiBackgroundColor
         textView.textColor = theme.uiTextColor
         if needsReload {
-            textView.attributedText = Self.attributedText(
-                for: page,
-                settings: settings,
-                theme: theme,
-                highlightUTF16Range: hitHighlightUTF16Range
-            )
-            textView.accessibilityLabel = page.text
             lineUTF16Ranges = Self.lineUTF16Ranges(for: page)
+            hitHighlightUTF16Range = Self.highlightUTF16Range(for: page, flash: hitFlash)
+            reloadAttributedText()
+            textView.accessibilityLabel = page.text
         }
         updateBadges()
+    }
+
+    func applySpeechHighlight(_ sentence: ReadAloudSentence?) {
+        guard speechHighlight != sentence else {
+            return
+        }
+        speechHighlight = sentence
+        reloadAttributedText()
     }
 
     func applyHitFlash(_ flash: ReaderHitFlash?) {
@@ -69,16 +74,58 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
             return
         }
         hitFlash = flash
+        hitHighlightUTF16Range = page.flatMap { Self.highlightUTF16Range(for: $0, flash: flash) }
+        reloadAttributedText()
+    }
+
+    private func reloadAttributedText() {
         guard let page else {
             return
         }
-        hitHighlightUTF16Range = Self.highlightUTF16Range(for: page, flash: flash)
+        var ranges: [NSRange] = []
+        if let hitHighlightUTF16Range {
+            ranges.append(hitHighlightUTF16Range)
+        }
+        if let speechHighlight,
+           let range = Self.speechHighlightUTF16Range(for: page, sentence: speechHighlight) {
+            ranges.append(range)
+        }
         textView.attributedText = Self.attributedText(
             for: page,
             settings: settings,
             theme: theme,
-            highlightUTF16Range: hitHighlightUTF16Range
+            highlightUTF16Ranges: ranges
         )
+    }
+
+    static func speechHighlightUTF16Range(for page: ReaderPage, sentence: ReadAloudSentence) -> NSRange? {
+        let ranges = lineUTF16Ranges(for: page)
+        var start: Int?
+        var end: Int?
+        for (index, lineRange) in ranges.enumerated() {
+            let line = page.lines[index]
+            let lower = max(line.anchorRange.lowerBound, sentence.anchorRange.lowerBound)
+            let upper = min(line.anchorRange.upperBound, sentence.anchorRange.upperBound)
+            guard lower < upper else {
+                continue
+            }
+            let localStart = min(max(lower - line.anchorRange.lowerBound, 0), line.text.unicodeScalars.count)
+            let localEnd = min(max(upper - line.anchorRange.lowerBound, 0), line.text.unicodeScalars.count)
+            guard let utf16Start = line.text.utf16Offset(fromCodePoint: localStart),
+                  let utf16End = line.text.utf16Offset(fromCodePoint: localEnd) else {
+                continue
+            }
+            let absoluteStart = lineRange.location + utf16Start
+            let absoluteEnd = lineRange.location + utf16End
+            if start == nil {
+                start = absoluteStart
+            }
+            end = absoluteEnd
+        }
+        guard let start, let end, start < end else {
+            return nil
+        }
+        return NSRange(location: start, length: end - start)
     }
 
     func update(paragraphs: [ReaderParagraphDescriptor]) {
@@ -319,7 +366,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         for page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        highlightUTF16Range: NSRange? = nil
+        highlightUTF16Ranges: [NSRange] = []
     ) -> NSAttributedString {
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
@@ -349,20 +396,23 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
                 ],
                 range: NSRange(location: 0, length: attributed.length)
             )
-            if let highlightUTF16Range,
-               index < lineRanges.count,
-               NSIntersectionRange(highlightUTF16Range, lineRanges[index]).length > 0 {
+            if index < lineRanges.count {
                 let lineRange = lineRanges[index]
-                let intersection = NSIntersectionRange(highlightUTF16Range, lineRange)
-                let local = NSRange(
-                    location: intersection.location - lineRange.location,
-                    length: intersection.length
-                )
-                attributed.addAttribute(
-                    .backgroundColor,
-                    value: theme.uiHighlightColor,
-                    range: local
-                )
+                for highlightUTF16Range in highlightUTF16Ranges {
+                    let intersection = NSIntersectionRange(highlightUTF16Range, lineRange)
+                    guard intersection.length > 0 else {
+                        continue
+                    }
+                    let local = NSRange(
+                        location: intersection.location - lineRange.location,
+                        length: intersection.length
+                    )
+                    attributed.addAttribute(
+                        .backgroundColor,
+                        value: theme.uiHighlightColor,
+                        range: local
+                    )
+                }
             }
             if index < page.lines.count - 1 {
                 attributed.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph]))

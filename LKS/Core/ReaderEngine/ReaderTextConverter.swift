@@ -81,7 +81,7 @@ extension ParagraphBlock {
 
     func attributedDisplayText(
         settings: ReaderSettings,
-        highlightUTF16Range: NSRange? = nil,
+        highlightUTF16Ranges: [NSRange] = [],
         highlightColor: UIColor? = nil
     ) -> AttributedString {
         let display = ReaderDisplayText(
@@ -93,16 +93,28 @@ extension ParagraphBlock {
             attributedDisplayText(
                 display: display,
                 settings: settings,
-                highlightUTF16Range: highlightUTF16Range,
+                highlightUTF16Ranges: highlightUTF16Ranges,
                 highlightColor: highlightColor
             )
         )
     }
 
     func attributedDisplayText(
+        settings: ReaderSettings,
+        highlightUTF16Range: NSRange,
+        highlightColor: UIColor? = nil
+    ) -> AttributedString {
+        attributedDisplayText(
+            settings: settings,
+            highlightUTF16Ranges: [highlightUTF16Range],
+            highlightColor: highlightColor
+        )
+    }
+
+    func attributedDisplayText(
         display: ReaderDisplayText,
         settings: ReaderSettings,
-        highlightUTF16Range: NSRange? = nil,
+        highlightUTF16Ranges: [NSRange] = [],
         highlightColor: UIColor? = nil
     ) -> NSMutableAttributedString {
         let font = UIFont.systemFont(ofSize: settings.fontSize)
@@ -119,29 +131,31 @@ extension ParagraphBlock {
             }
             result.addAttribute(.font, value: bold, range: nsRange)
         }
-        if let highlightUTF16Range, let highlightColor, highlightUTF16Range.length > 0 {
+        if let highlightColor {
             let utf16 = Array(display.display.utf16)
-            let start = min(max(highlightUTF16Range.location, 0), utf16.count)
-            let end = min(start + highlightUTF16Range.length, utf16.count)
-            guard start < end else {
-                return result
-            }
-            let highlight: NSRange
-            if settings.traditionalChinese {
-                let prefix = String(decoding: utf16[..<start], as: UTF16.self)
-                let slice = String(decoding: utf16[start..<end], as: UTF16.self)
-                let reverse = StringTransform("Traditional-Simplified")
-                let convertedPrefix = prefix.applyingTransform(reverse, reverse: false) ?? prefix
-                let convertedSlice = slice.applyingTransform(reverse, reverse: false) ?? slice
-                highlight = NSRange(
-                    location: convertedPrefix.utf16.count,
-                    length: convertedSlice.utf16.count
-                )
-            } else {
-                highlight = NSRange(location: start, length: end - start)
-            }
-            if highlight.location >= 0, highlight.upperBound <= result.length {
-                result.addAttribute(.backgroundColor, value: highlightColor, range: highlight)
+            let reverse = StringTransform("Traditional-Simplified")
+            for highlightUTF16Range in highlightUTF16Ranges where highlightUTF16Range.length > 0 {
+                let start = min(max(highlightUTF16Range.location, 0), utf16.count)
+                let end = min(start + highlightUTF16Range.length, utf16.count)
+                guard start < end else {
+                    continue
+                }
+                let highlight: NSRange
+                if settings.traditionalChinese {
+                    let prefix = String(decoding: utf16[..<start], as: UTF16.self)
+                    let slice = String(decoding: utf16[start..<end], as: UTF16.self)
+                    let convertedPrefix = prefix.applyingTransform(reverse, reverse: false) ?? prefix
+                    let convertedSlice = slice.applyingTransform(reverse, reverse: false) ?? slice
+                    highlight = NSRange(
+                        location: convertedPrefix.utf16.count,
+                        length: convertedSlice.utf16.count
+                    )
+                } else {
+                    highlight = NSRange(location: start, length: end - start)
+                }
+                if highlight.location >= 0, highlight.upperBound <= result.length {
+                    result.addAttribute(.backgroundColor, value: highlightColor, range: highlight)
+                }
             }
         }
         return result

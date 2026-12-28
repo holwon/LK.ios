@@ -26,6 +26,9 @@ struct ReaderView: View {
     @State private var isContentsPresented = false
     @State private var isBookSearchPresented = false
     @State private var hitFlash: ReaderHitFlash?
+    @State private var readAloud = ReadAloudController()
+    @State private var isReadAloudPresented = false
+    @State private var readAloudSentence: ReadAloudSentence?
     @State private var isVolumeCommentsPresented = false
     @State private var volumeComments: VolumeCommentsCoordinator
     @State private var toastMessage: String?
@@ -92,13 +95,20 @@ struct ReaderView: View {
         }
         .onChange(of: displayMode) { _, _ in
             isPageZoomed = false
+            pauseReadAloudForManualInteraction()
         }
         .onChange(of: viewModel.settings) { _, _ in
+            pauseReadAloudForManualInteraction()
             rebuildPagination()
             preserveScrollPositionAfterSettingsChange()
             timeTracker.registerInteraction()
         }
         .onChange(of: pagination.currentPageIndex) { _, _ in
+            if readAloud.snapshot.state == .playing,
+               let sentence = readAloud.snapshot.currentSentence,
+               pagination.currentPage?.anchorRange.contains(sentence.anchorRange.lowerBound) != true {
+                pauseReadAloudForManualInteraction()
+            }
             scheduleProgressSave()
             timeTracker.registerInteraction()
         }
@@ -122,6 +132,7 @@ struct ReaderView: View {
             }
         }
         .onAppear {
+            ReadAloudRemoteControlInstaller.install { [weak readAloud] in readAloud }
             timeTracker.configure(
                 bookID: viewModel.bookID,
                 bookTitle: viewModel.bookTitle,
@@ -132,6 +143,7 @@ struct ReaderView: View {
         }
         .onDisappear {
             recordChapterCompletionOnLeave()
+            readAloud.stop()
             timeTracker.stop()
             Task {
                 await timeTracker.settle()
@@ -152,6 +164,12 @@ struct ReaderView: View {
             ReaderContentsSheet(viewModel: viewModel) { bookmark in
                 isContentsPresented = false
                 jump(to: bookmark)
+            }
+        }
+        .sheet(isPresented: $isReadAloudPresented) {
+            ReadAloudSheet(controller: readAloud) {
+                readAloud.stop()
+                readAloudSentence = nil
             }
         }
         .sheet(isPresented: $isBookSearchPresented) {
@@ -241,9 +259,14 @@ struct ReaderView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
-                    bottomBar
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                VStack(spacing: 0) {
+                    if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
+                        bottomBar
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if readAloud.snapshot.isMiniBarVisible {
+                        readAloudMiniBar
+                    }
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
@@ -257,7 +280,30 @@ struct ReaderView: View {
             }
             Divider()
             content
+            if readAloud.snapshot.isMiniBarVisible {
+                readAloudMiniBar
+            }
         }
+    }
+
+    private var readAloudMiniBar: some View {
+        ReadAloudMiniBar(
+            snapshot: readAloud.snapshot,
+            onPlayPause: {
+                if readAloud.snapshot.state == .playing {
+                    readAloud.pause()
+                } else {
+                    readAloud.play()
+                }
+            },
+            onStop: {
+                readAloud.stop()
+                readAloudSentence = nil
+            },
+            onExpand: {
+                isReadAloudPresented = true
+            }
+        )
     }
 
     private var pagedContent: some View {
@@ -279,6 +325,7 @@ struct ReaderView: View {
                             imageCache: environment.imageCache,
                             paragraphs: viewModel.paragraphDescriptors,
                             hitFlash: hitFlash,
+                            speechHighlight: readAloud.snapshot.currentSentence,
                             onParagraphComment: { paragraphNo in
                                 openParagraphComments(paragraphNo: paragraphNo)
                             },
@@ -330,6 +377,7 @@ struct ReaderView: View {
                     }
                     HStack(spacing: 8) {
                         settingsButton
+                        readAloudButton
                         searchBookButton
                         volumeCommentsButton
                         Spacer(minLength: 4)
@@ -473,6 +521,13 @@ struct ReaderView: View {
     private var compactMoreMenu: some View {
         Menu {
             Button {
+                isReadAloudPresented = true
+            } label: {
+                Label("听书", systemImage: "headphones")
+            }
+            .accessibilityIdentifier("reader-read-aloud-menu-item")
+
+            Button {
                 isBookSearchPresented = true
             } label: {
                 Label("搜索本书", systemImage: "magnifyingglass")
@@ -523,6 +578,21 @@ struct ReaderView: View {
         }
         .accessibilityLabel("更多阅读操作")
         .accessibilityIdentifier("reader-more-menu")
+    }
+
+    private var readAloudButton: some View {
+        Button {
+            isReadAloudPresented = true
+        } label: {
+            Image(systemName: "headphones")
+                .font(.body.weight(.semibold))
+                .frame(
+                    width: max(barControlSize, LKSSize.touchTarget),
+                    height: max(barControlSize, LKSSize.touchTarget)
+                )
+        }
+        .accessibilityLabel("听书")
+        .accessibilityIdentifier("reader-read-aloud-button")
     }
 
     private var searchBookButton: some View {
@@ -666,7 +736,8 @@ struct ReaderView: View {
                     paragraph: paragraph,
                     settings: viewModel.settings,
                     theme: theme,
-                    commentCount: viewModel.paragraphCommentCount(for: paragraph.number)
+                    commentCount: viewModel.paragraphCommentCount(for: paragraph.number),
+                    highlightRanges: readAloudHighlightRanges(for: paragraph)
                 ) {
                     openParagraphComments(paragraphNo: paragraph.number)
                 }
@@ -991,6 +1062,99 @@ struct ReaderView: View {
         isChromeVisible = true
         showHitFlash(flash)
         navigateToAnchor(hit.anchorOffset, chapterID: hit.chapterID)
+    }
+
+    private func configureReadAloudForCurrentChapter() {
+        guard let document = viewModel.document else {
+            return
+        }
+        let sentences = ReadAloudSentenceParser.sentences(
+            in: document,
+            anchorMap: viewModel.anchorMap
+        )
+        readAloud.configure(
+            bookTitle: viewModel.bookTitle,
+            chapterTitle: document.title,
+            sentences: sentences,
+            startAt: currentLocation?.anchorOffset,
+            onChapterFinished: { [weak readAloud] in
+                Task { @MainActor in
+                    guard let readAloud else { return }
+                    if readAloud.settings.sleepTimer == .endOfChapter {
+                        readAloud.handleEndOfChapterLimit()
+                        return
+                    }
+                    await self.advanceReadAloudChapter()
+                }
+            },
+            onSentenceChanged: { [weak readAloud] sentence in
+                Task { @MainActor in
+                    guard readAloud?.snapshot.state == .playing else { return }
+                    self.followReadAloudSentence(sentence)
+                }
+            }
+        )
+        readAloudSentence = nil
+    }
+
+    private func advanceReadAloudChapter() async {
+        guard viewModel.canGoNext else {
+            readAloud.updateNotice("已是最后一章")
+            return
+        }
+        guard let nextChapterID = viewModel.nextChapterID else {
+            return
+        }
+        pendingEntry = .start
+        await viewModel.loadChapter(chapterID: nextChapterID, api: environment.api)
+        if viewModel.phase == .locked {
+            readAloud.updateNotice("下一章暂不可读，请前往网页处理")
+        }
+    }
+
+    private func followReadAloudSentence(_ sentence: ReadAloudSentence) {
+        readAloudSentence = sentence
+        switch displayMode {
+        case .paged:
+            pagination.goToAnchor(sentence.anchorRange.lowerBound)
+        case .scroll:
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                scrollPosition = sentence.blockIndex
+            }
+            visibleAnchorOffset = sentence.anchorRange.lowerBound
+        }
+    }
+
+    private func readAloudHighlightRanges(for paragraph: ParagraphBlock) -> [NSRange] {
+        guard let sentence = readAloudSentence,
+              sentence.paragraphNumber == paragraph.number,
+              paragraph.anchorRange?.contains(sentence.anchorRange.lowerBound) == true
+        else {
+            return []
+        }
+        let base = paragraph.anchorRange!.lowerBound
+        let localStart = max(0, sentence.anchorRange.lowerBound - base)
+        let localEnd = min(paragraph.text.unicodeScalars.count, sentence.anchorRange.upperBound - base)
+        guard localStart < localEnd,
+              let startUTF16 = paragraph.text.utf16Offset(fromCodePoint: localStart),
+              let endUTF16 = paragraph.text.utf16Offset(fromCodePoint: localEnd)
+        else {
+            return []
+        }
+        let display = ReaderDisplayText(
+            source: paragraph.text,
+            indentEm: paragraph.indentEm,
+            traditionalChinese: viewModel.settings.traditionalChinese
+        )
+        let leading = display.indentScalarCount * 2
+        return [NSRange(location: leading + startUTF16, length: endUTF16 - startUTF16)]
+    }
+
+    private func pauseReadAloudForManualInteraction() {
+        guard readAloud.snapshot.state == .playing else {
+            return
+        }
+        readAloud.pause()
     }
 
     private func showHitFlash(_ flash: ReaderHitFlash) {
@@ -1349,15 +1513,31 @@ private struct ReaderImageView: View {
     }
 }
 
+private extension ReaderTheme {
+    var uiSpeechHighlightColor: UIColor {
+        switch self {
+        case .dark:
+            return UIColor(red: 0.16, green: 0.27, blue: 0.46, alpha: 1)
+        default:
+            return UIColor(red: 0.91, green: 0.94, blue: 0.99, alpha: 1)
+        }
+    }
+}
+
 struct ReaderScrollParagraphView: View {
     let paragraph: ParagraphBlock
     let settings: ReaderSettings
     let theme: ReaderTheme
     let commentCount: Int
+    var highlightRanges: [NSRange] = []
     let onBadgeTap: () -> Void
 
     var body: some View {
-        Text(paragraph.attributedDisplayText(settings: settings))
+        Text(paragraph.attributedDisplayText(
+            settings: settings,
+            highlightUTF16Ranges: highlightRanges,
+            highlightColor: theme.uiSpeechHighlightColor
+        ))
             .font(.system(size: settings.fontSize))
             .lineSpacing(max(0, (settings.lineHeight - 1) * settings.fontSize))
             .foregroundStyle(theme.textColor)
