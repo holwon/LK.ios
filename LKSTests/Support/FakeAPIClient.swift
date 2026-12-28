@@ -156,6 +156,15 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var readerBootstrapResponses: [ReaderBootstrapResponse] = []
     var chapterDetailResponses: [ChapterDetailResponse] = []
     var chapterParagraphsResponses: [ChapterParagraphsResponse] = []
+    var chapterDetailByID: [Int: ChapterDetail] = [:]
+    var chapterParagraphsByID: [Int: ChapterDocument] = [:]
+    var chapterDetailErrors: [Int: any Error] = [:]
+    var chapterParagraphsErrors: [Int: any Error] = [:]
+    var chapterDetailDelayNanoseconds: UInt64 = 0
+    private let chapterLoadTracker = ChapterLoadTracker()
+    var peakConcurrentChapterLoads: Int {
+        get async { await chapterLoadTracker.peak }
+    }
     var toggleShelfResponses: [ToggleShelfResponse] = []
 
     private(set) var bookDetailCallCount = 0
@@ -288,11 +297,28 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
 
     func chapterDetail(bookID: Int, chapterID: Int) async throws -> ChapterDetail {
         chapterDetailCallCount += 1
+        await chapterLoadTracker.enter()
+        defer { Task { await chapterLoadTracker.leave() } }
+        if chapterDetailDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: chapterDetailDelayNanoseconds)
+        }
+        if let error = chapterDetailErrors[chapterID] {
+            throw error
+        }
+        if let detail = chapterDetailByID[chapterID] {
+            return detail
+        }
         return try consume(&chapterDetailResponses)
     }
 
     func chapterParagraphs(bookID: Int, chapterID: Int) async throws -> ChapterDocument {
         chapterParagraphsCallCount += 1
+        if let error = chapterParagraphsErrors[chapterID] {
+            throw error
+        }
+        if let document = chapterParagraphsByID[chapterID] {
+            return document
+        }
         return try consume(&chapterParagraphsResponses)
     }
 
@@ -1478,5 +1504,19 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         case .failure(let error):
             throw error
         }
+    }
+}
+
+actor ChapterLoadTracker {
+    private var active = 0
+    private(set) var peak = 0
+
+    func enter() {
+        active += 1
+        peak = max(peak, active)
+    }
+
+    func leave() {
+        active = max(0, active - 1)
     }
 }

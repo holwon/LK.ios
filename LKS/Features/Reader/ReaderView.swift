@@ -24,6 +24,8 @@ struct ReaderView: View {
     @State private var scrollPosition: Int?
     @State private var visibleAnchorOffset: Int?
     @State private var isContentsPresented = false
+    @State private var isBookSearchPresented = false
+    @State private var hitFlash: ReaderHitFlash?
     @State private var isVolumeCommentsPresented = false
     @State private var volumeComments: VolumeCommentsCoordinator
     @State private var toastMessage: String?
@@ -152,6 +154,21 @@ struct ReaderView: View {
                 jump(to: bookmark)
             }
         }
+        .sheet(isPresented: $isBookSearchPresented) {
+            BookSearchView(
+                bookID: viewModel.bookID,
+                api: environment.api,
+                chapterCache: environment.chapterCache,
+                catalogProvider: {
+                    async let chapterIDs = viewModel.catalogChapterIDs(api: environment.api)
+                    async let titles = viewModel.chapterTitlesByID(api: environment.api)
+                    return await (chapterIDs, titles)
+                },
+                onSelect: { hit in
+                    jump(to: hit)
+                }
+            )
+        }
         .sheet(item: $paragraphCommentTarget) { target in
             ParagraphCommentsSheet(
                 target: target,
@@ -261,6 +278,7 @@ struct ReaderView: View {
                             canGoNextChapter: pagination.canGoNextChapter,
                             imageCache: environment.imageCache,
                             paragraphs: viewModel.paragraphDescriptors,
+                            hitFlash: hitFlash,
                             onParagraphComment: { paragraphNo in
                                 openParagraphComments(paragraphNo: paragraphNo)
                             },
@@ -312,6 +330,7 @@ struct ReaderView: View {
                     }
                     HStack(spacing: 8) {
                         settingsButton
+                        searchBookButton
                         volumeCommentsButton
                         Spacer(minLength: 4)
                         modeToggleButton
@@ -454,6 +473,13 @@ struct ReaderView: View {
     private var compactMoreMenu: some View {
         Menu {
             Button {
+                isBookSearchPresented = true
+            } label: {
+                Label("搜索本书", systemImage: "magnifyingglass")
+            }
+            .accessibilityIdentifier("reader-search-book-menu-item")
+
+            Button {
                 openVolumeComments()
             } label: {
                 Label("本卷评论", systemImage: "bubble.left.and.bubble.right")
@@ -497,6 +523,21 @@ struct ReaderView: View {
         }
         .accessibilityLabel("更多阅读操作")
         .accessibilityIdentifier("reader-more-menu")
+    }
+
+    private var searchBookButton: some View {
+        Button {
+            isBookSearchPresented = true
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.body.weight(.semibold))
+                .frame(
+                    width: max(barControlSize, LKSSize.touchTarget),
+                    height: max(barControlSize, LKSSize.touchTarget)
+                )
+        }
+        .accessibilityLabel("搜索本书")
+        .accessibilityIdentifier("reader-search-book-button")
     }
 
     private var volumeCommentsButton: some View {
@@ -938,6 +979,63 @@ struct ReaderView: View {
     private func showToast(_ message: String) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             toastMessage = message
+        }
+    }
+
+    private func jump(to hit: BookSearchHit) {
+        let keywordLength = max(0, hit.matchRange.upperBound - hit.matchRange.lowerBound)
+        let flash = ReaderHitFlash(
+            chapterID: hit.chapterID,
+            anchorRange: hit.anchorOffset..<(hit.anchorOffset + keywordLength)
+        )
+        isChromeVisible = true
+        showHitFlash(flash)
+        navigateToAnchor(hit.anchorOffset, chapterID: hit.chapterID)
+    }
+
+    private func showHitFlash(_ flash: ReaderHitFlash) {
+        hitFlash = nil
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+            hitFlash = flash
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, hitFlash == flash else {
+                return
+            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                hitFlash = nil
+            }
+        }
+    }
+
+    private func navigateToAnchor(_ anchorOffset: Int, chapterID: Int) {
+        if viewModel.currentChapterID == chapterID, viewModel.document != nil {
+            switch displayMode {
+            case .paged:
+                pagination.goToAnchor(anchorOffset)
+            case .scroll:
+                if let index = viewModel.anchorMap?.blockIndex(forAnchorOffset: anchorOffset) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                        scrollPosition = index
+                    }
+                    visibleAnchorOffset = anchorOffset
+                }
+            }
+            return
+        }
+        let restore = ReaderRestoreEntry(
+            chapterID: chapterID,
+            anchorOffset: anchorOffset,
+            progressPercent: 0
+        )
+        pendingEntry = .restore(anchorOffset: anchorOffset, progressPercent: 0)
+        Task {
+            await viewModel.loadChapter(
+                chapterID: chapterID,
+                api: environment.api,
+                restore: restore
+            )
         }
     }
 

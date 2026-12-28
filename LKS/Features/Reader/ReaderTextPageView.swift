@@ -9,6 +9,8 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
     private var paragraphs: [ReaderParagraphDescriptor] = []
     private var badgeControls: [Int: ParagraphBadgeControl] = [:]
     private var lineUTF16Ranges: [NSRange] = []
+    private var hitFlash: ReaderHitFlash?
+    private var hitHighlightUTF16Range: NSRange?
     var onParagraphComment: ((Int) -> Void)?
 
     override init(frame: CGRect) {
@@ -50,11 +52,33 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         backgroundColor = theme.uiBackgroundColor
         textView.textColor = theme.uiTextColor
         if needsReload {
-            textView.attributedText = Self.attributedText(for: page, settings: settings, theme: theme)
+            textView.attributedText = Self.attributedText(
+                for: page,
+                settings: settings,
+                theme: theme,
+                highlightUTF16Range: hitHighlightUTF16Range
+            )
             textView.accessibilityLabel = page.text
             lineUTF16Ranges = Self.lineUTF16Ranges(for: page)
         }
         updateBadges()
+    }
+
+    func applyHitFlash(_ flash: ReaderHitFlash?) {
+        guard hitFlash != flash else {
+            return
+        }
+        hitFlash = flash
+        guard let page else {
+            return
+        }
+        hitHighlightUTF16Range = Self.highlightUTF16Range(for: page, flash: flash)
+        textView.attributedText = Self.attributedText(
+            for: page,
+            settings: settings,
+            theme: theme,
+            highlightUTF16Range: hitHighlightUTF16Range
+        )
     }
 
     func update(paragraphs: [ReaderParagraphDescriptor]) {
@@ -243,14 +267,64 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         return ranges
     }
 
+    static func highlightUTF16Range(for page: ReaderPage?, flash: ReaderHitFlash?) -> NSRange? {
+        guard let page, let flash, !flash.anchorRange.isEmpty else {
+            return nil
+        }
+        let ranges = lineUTF16Ranges(for: page)
+        var start: Int?
+        var end: Int?
+        for (index, lineRange) in ranges.enumerated() {
+            let line = page.lines[index]
+            let lineStart = line.anchorRange.lowerBound
+            let lineEnd = line.anchorRange.upperBound
+            guard lineEnd > flash.anchorRange.lowerBound,
+                  lineStart < flash.anchorRange.upperBound else {
+                continue
+            }
+            let lower = max(lineStart, flash.anchorRange.lowerBound)
+            let upper = min(lineEnd, flash.anchorRange.upperBound)
+            let localStart = line.text.unicodeScalars.distance(
+                from: line.text.unicodeScalars.startIndex,
+                to: line.text.unicodeScalars.index(
+                    line.text.unicodeScalars.startIndex,
+                    offsetBy: lower - lineStart
+                )
+            )
+            let localEnd = line.text.unicodeScalars.distance(
+                from: line.text.unicodeScalars.startIndex,
+                to: line.text.unicodeScalars.index(
+                    line.text.unicodeScalars.startIndex,
+                    offsetBy: upper - lineStart
+                )
+            )
+            guard let utf16Start = line.text.utf16Offset(fromCodePoint: localStart),
+                  let utf16End = line.text.utf16Offset(fromCodePoint: localEnd) else {
+                continue
+            }
+            let absoluteStart = lineRange.location + utf16Start
+            let absoluteEnd = lineRange.location + utf16End
+            if start == nil {
+                start = absoluteStart
+            }
+            end = absoluteEnd
+        }
+        guard let start, let end, start < end else {
+            return nil
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
     static func attributedText(
         for page: ReaderPage,
         settings: ReaderSettings,
-        theme: ReaderTheme
+        theme: ReaderTheme,
+        highlightUTF16Range: NSRange? = nil
     ) -> NSAttributedString {
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
         let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
         let naturalLineHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+        let lineRanges = lineUTF16Ranges(for: page)
         let result = NSMutableAttributedString()
         for (index, line) in page.lines.enumerated() {
             let lineHeight = line.lineHeight ?? baseLineHeight
@@ -275,6 +349,21 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
                 ],
                 range: NSRange(location: 0, length: attributed.length)
             )
+            if let highlightUTF16Range,
+               index < lineRanges.count,
+               NSIntersectionRange(highlightUTF16Range, lineRanges[index]).length > 0 {
+                let lineRange = lineRanges[index]
+                let intersection = NSIntersectionRange(highlightUTF16Range, lineRange)
+                let local = NSRange(
+                    location: intersection.location - lineRange.location,
+                    length: intersection.length
+                )
+                attributed.addAttribute(
+                    .backgroundColor,
+                    value: theme.uiHighlightColor,
+                    range: local
+                )
+            }
             if index < page.lines.count - 1 {
                 attributed.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph]))
             }

@@ -97,6 +97,13 @@ actor ChapterCache {
         try delete(key: Self.key(bookID: bookID, chapterID: chapterID))
     }
 
+    func cachedChapterIDs(bookID: Int) throws -> [Int] {
+        try metadataEntries()
+            .filter { $0.metadata.bookID == bookID }
+            .map { $0.metadata.chapterID }
+            .sorted()
+    }
+
     func clear(bookID: Int) throws {
         for entry in try metadataEntries() where entry.metadata.bookID == bookID {
             try? delete(key: entry.key)

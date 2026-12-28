@@ -103,6 +103,7 @@ final class ReaderViewModel {
     private var bookmarkStore: BookmarkStore?
     private var libraryStore: LibraryStore?
     private var volumeTitles: [Int: String] = [:]
+    private var chapterTitles: [Int: String] = [:]
     private var catalogChapterIDs: [Int]?
     private var inFlightChapters: [Int: Task<Void, Never>] = [:]
 
@@ -355,6 +356,24 @@ final class ReaderViewModel {
         }
     }
 
+    func catalogChapterIDs(api: any APIClient) async -> [Int] {
+        if let cached = catalogChapterIDs, !cached.isEmpty {
+            return cached
+        }
+        guard let fetched = await fetchCatalogChapterIDs(api: api), !fetched.isEmpty else {
+            return []
+        }
+        catalogChapterIDs = fetched
+        return fetched
+    }
+
+    func chapterTitlesByID(api: any APIClient) async -> [Int: String] {
+        if catalogChapterIDs == nil {
+            _ = await fetchCatalogChapterIDs(api: api)
+        }
+        return chapterTitles
+    }
+
     private func resolveNavigationFromCatalogIfNeeded(chapterID: Int, api: any APIClient) async {
         guard previousChapterID == nil, nextChapterID == nil else {
             return
@@ -413,7 +432,10 @@ final class ReaderViewModel {
                 ) else {
                     return nil
                 }
-                chapterIDs.append(contentsOf: page.chapters.map(\.id))
+                for chapter in page.chapters {
+                    chapterIDs.append(chapter.id)
+                    chapterTitles[chapter.id] = chapter.title
+                }
                 guard page.hasNext else {
                     break
                 }

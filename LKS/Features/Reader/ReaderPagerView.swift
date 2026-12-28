@@ -17,6 +17,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let canGoNextChapter: Bool
     let imageCache: ImageCache?
     let paragraphs: [ReaderParagraphDescriptor]
+    let hitFlash: ReaderHitFlash?
     let onParagraphComment: (Int) -> Void
     @Binding var isZoomed: Bool
     let onPageChanged: (Int) -> Void
@@ -40,7 +41,8 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
-            paragraphs: paragraphs
+            paragraphs: paragraphs,
+            hitFlash: hitFlash
         )
         return controller
     }
@@ -61,7 +63,8 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
-            paragraphs: paragraphs
+            paragraphs: paragraphs,
+            hitFlash: hitFlash
         )
     }
 }
@@ -82,6 +85,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var canGoPreviousChapter = false
     private var canGoNextChapter = false
     private var paragraphs: [ReaderParagraphDescriptor] = []
+    private var hitFlash: ReaderHitFlash?
     private var displayedPageIndex = 0
     private var isAnimating = false
     private var zoomScale: CGFloat = 1
@@ -164,7 +168,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         canGoPreviousChapter: Bool,
         canGoNextChapter: Bool,
         imageCache: ImageCache?,
-        paragraphs: [ReaderParagraphDescriptor]
+        paragraphs: [ReaderParagraphDescriptor],
+        hitFlash: ReaderHitFlash? = nil
     ) {
         let needsReload = self.chapterID != chapterID || self.layoutVersion != layoutVersion
         self.chapterID = chapterID
@@ -176,6 +181,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.canGoNextChapter = canGoNextChapter
         self.imageCache = imageCache
         self.paragraphs = paragraphs
+        self.hitFlash = hitFlash
         view.backgroundColor = theme.uiBackgroundColor
         view.accessibilityIdentifier = "reader-pager"
 
@@ -205,10 +211,14 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
             )
         } else {
             for controller in viewControllers ?? [] {
-                (controller as? ReaderPageViewController)?.updateParagraphs(
+                guard let pageController = controller as? ReaderPageViewController else {
+                    continue
+                }
+                pageController.updateParagraphs(
                     paragraphs,
                     onParagraphComment: onParagraphComment
                 )
+                pageController.applyHitFlash(hitFlash)
             }
         }
     }
@@ -369,6 +379,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 theme: theme,
                 imageCache: imageCache,
                 paragraphs: paragraphs,
+                hitFlash: hitFlash,
                 onParagraphComment: onParagraphComment
             )
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
@@ -507,6 +518,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     private let imageCache: ImageCache?
     private let usesTextView: Bool
     private var paragraphs: [ReaderParagraphDescriptor]
+    private var hitFlash: ReaderHitFlash?
     private var onParagraphComment: ((Int) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
@@ -517,6 +529,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         theme: ReaderTheme,
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
+        hitFlash: ReaderHitFlash?,
         onParagraphComment: ((Int) -> Void)?
     ) {
         self.page = page
@@ -525,6 +538,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         self.theme = theme
         self.imageCache = imageCache
         self.paragraphs = paragraphs
+        self.hitFlash = hitFlash
         self.onParagraphComment = onParagraphComment
         usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
@@ -543,6 +557,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             textPageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             textPageView.onParagraphComment = onParagraphComment
             textPageView.configure(page: page, settings: settings, theme: theme, paragraphs: paragraphs)
+            textPageView.applyHitFlash(hitFlash)
             contentView = textPageView
         } else {
             pageView.frame = view.bounds
@@ -555,6 +570,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
                 imageCache: imageCache,
                 paragraphs: paragraphs
             )
+            pageView.applyHitFlash(hitFlash)
             contentView = pageView
         }
         if !usesTextView {
@@ -586,6 +602,15 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         pageView.onParagraphComment = onParagraphComment
         textPageView.update(paragraphs: paragraphs)
         pageView.update(paragraphs: paragraphs)
+    }
+
+    func applyHitFlash(_ flash: ReaderHitFlash?) {
+        guard hitFlash != flash else {
+            return
+        }
+        hitFlash = flash
+        textPageView.applyHitFlash(flash)
+        pageView.applyHitFlash(flash)
     }
 
 }

@@ -79,19 +79,71 @@ extension ParagraphBlock {
         return String(repeating: "\u{3000}", count: indentEm) + body
     }
 
-    func attributedDisplayText(settings: ReaderSettings) -> AttributedString {
+    func attributedDisplayText(
+        settings: ReaderSettings,
+        highlightUTF16Range: NSRange? = nil,
+        highlightColor: UIColor? = nil
+    ) -> AttributedString {
+        let display = ReaderDisplayText(
+            source: text,
+            indentEm: indentEm,
+            traditionalChinese: settings.traditionalChinese
+        )
+        return AttributedString(
+            attributedDisplayText(
+                display: display,
+                settings: settings,
+                highlightUTF16Range: highlightUTF16Range,
+                highlightColor: highlightColor
+            )
+        )
+    }
+
+    func attributedDisplayText(
+        display: ReaderDisplayText,
+        settings: ReaderSettings,
+        highlightUTF16Range: NSRange? = nil,
+        highlightColor: UIColor? = nil
+    ) -> NSMutableAttributedString {
         let font = UIFont.systemFont(ofSize: settings.fontSize)
         let bold = UIFont.systemFont(ofSize: settings.fontSize, weight: .semibold)
-        let display = displayText(traditionalChinese: settings.traditionalChinese)
-        let result = NSMutableAttributedString(string: display, attributes: [.font: font])
-        let offset = display.hasPrefix("\u{3000}") && indentEm > 0 && !text.hasPrefix("\u{3000}") ? indentEm : 0
+        let result = NSMutableAttributedString(string: display.display, attributes: [.font: font])
+        let indentScalarCount = display.display.hasPrefix("\u{3000}") && indentEm > 0 && !text.hasPrefix("\u{3000}")
+            ? indentEm
+            : 0
+        let indentUTF16Count = indentScalarCount * 2
         for range in emphasisRanges {
-            let nsRange = NSRange(location: range.lowerBound + offset, length: range.count)
+            let nsRange = NSRange(location: range.lowerBound + indentUTF16Count, length: range.count)
             guard nsRange.location >= 0, nsRange.upperBound <= result.length else {
                 continue
             }
             result.addAttribute(.font, value: bold, range: nsRange)
         }
-        return AttributedString(result)
+        if let highlightUTF16Range, let highlightColor, highlightUTF16Range.length > 0 {
+            let utf16 = Array(display.display.utf16)
+            let start = min(max(highlightUTF16Range.location, 0), utf16.count)
+            let end = min(start + highlightUTF16Range.length, utf16.count)
+            guard start < end else {
+                return result
+            }
+            let highlight: NSRange
+            if settings.traditionalChinese {
+                let prefix = String(decoding: utf16[..<start], as: UTF16.self)
+                let slice = String(decoding: utf16[start..<end], as: UTF16.self)
+                let reverse = StringTransform("Traditional-Simplified")
+                let convertedPrefix = prefix.applyingTransform(reverse, reverse: false) ?? prefix
+                let convertedSlice = slice.applyingTransform(reverse, reverse: false) ?? slice
+                highlight = NSRange(
+                    location: convertedPrefix.utf16.count,
+                    length: convertedSlice.utf16.count
+                )
+            } else {
+                highlight = NSRange(location: start, length: end - start)
+            }
+            if highlight.location >= 0, highlight.upperBound <= result.length {
+                result.addAttribute(.backgroundColor, value: highlightColor, range: highlight)
+            }
+        }
+        return result
     }
 }
