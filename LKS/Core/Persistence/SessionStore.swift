@@ -10,6 +10,13 @@ final class SessionStore {
         let nickname: String
         let avatarURL: URL?
         let coinBalance: Int?
+        let signature: String?
+        let levelName: String?
+        let level: Int?
+        let exp: Int?
+        let nextExp: Int?
+        let isBrave: Bool?
+        let medalBadges: [MedalBadge]?
     }
 
     private static let storageKey = "auth-session-v1"
@@ -31,7 +38,14 @@ final class SessionStore {
                 uid: stored.uid,
                 nickname: stored.nickname,
                 avatarURL: stored.avatarURL,
-                coinBalance: stored.coinBalance
+                coinBalance: stored.coinBalance,
+                signature: stored.signature ?? "",
+                levelName: stored.levelName,
+                level: stored.level,
+                exp: stored.exp,
+                nextExp: stored.nextExp,
+                isBrave: stored.isBrave ?? false,
+                medalBadges: stored.medalBadges ?? []
             )
         )
     }
@@ -41,12 +55,20 @@ final class SessionStore {
     }
 
     func save(_ session: Session) throws {
+        let profile = session.profile
         let stored = StoredSession(
             uid: session.uid,
             securityKey: session.securityKey,
-            nickname: session.profile.nickname,
-            avatarURL: session.profile.avatarURL,
-            coinBalance: session.profile.coinBalance
+            nickname: profile.nickname,
+            avatarURL: profile.avatarURL,
+            coinBalance: profile.coinBalance,
+            signature: profile.signature,
+            levelName: profile.levelName,
+            level: profile.level,
+            exp: profile.exp,
+            nextExp: profile.nextExp,
+            isBrave: profile.isBrave,
+            medalBadges: profile.medalBadges
         )
         let data = try JSONEncoder().encode(stored)
         try keychain.write(data, key: Self.storageKey)
@@ -56,23 +78,6 @@ final class SessionStore {
     func clear() {
         keychain.delete(key: Self.storageKey)
         session = nil
-    }
-
-    func updateCoinBalance(_ balance: Int?, nickname: String? = nil, avatarURL: URL? = nil) throws {
-        guard let current = session else {
-            return
-        }
-        let updated = Session(
-            uid: current.uid,
-            securityKey: current.securityKey,
-            profile: UserProfile(
-                uid: current.uid,
-                nickname: nickname ?? current.profile.nickname,
-                avatarURL: avatarURL ?? current.profile.avatarURL,
-                coinBalance: balance ?? current.profile.coinBalance
-            )
-        )
-        try save(updated)
     }
 }
 

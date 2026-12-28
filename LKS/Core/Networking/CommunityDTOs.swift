@@ -82,10 +82,12 @@ struct FlexibleObject<Value: Decodable & Sendable>: Decodable, Sendable {
 struct FlexibleTagDTO: Decodable, Sendable {
     let name: String?
     let image: String?
+    let equipped: FlexibleBool?
 
     private enum CodingKeys: String, CodingKey {
         case name, tagName, label, title
         case image, img, icon, iconUrl, icon_url, imageUrl, image_url
+        case equipped, equip, isEquipped
     }
 
     init(from decoder: Decoder) throws {
@@ -93,11 +95,13 @@ struct FlexibleTagDTO: Decodable, Sendable {
             if let value = try? container.decode(String.self) {
                 name = value
                 image = nil
+                equipped = nil
                 return
             }
             if let value = try? container.decode(Int.self) {
                 name = String(value)
                 image = nil
+                equipped = nil
                 return
             }
         }
@@ -127,10 +131,14 @@ struct FlexibleTagDTO: Decodable, Sendable {
                 resolvedImage = try? container.decodeIfPresent(String.self, forKey: .image_url)
             }
             image = resolvedImage
+            equipped = (try? container.decodeIfPresent(FlexibleBool.self, forKey: .equipped))
+                ?? (try? container.decodeIfPresent(FlexibleBool.self, forKey: .equip))
+                ?? (try? container.decodeIfPresent(FlexibleBool.self, forKey: .isEquipped))
             return
         }
         name = nil
         image = nil
+        equipped = nil
     }
 }
 

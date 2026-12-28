@@ -347,11 +347,88 @@ struct AuthDTO: Decodable, Sendable {
     let loginType: String?
 }
 
+struct UserWalletDTO: Decodable, Sendable {
+    let coin: FlexibleInt?
+    let balance: FlexibleInt?
+    let todayCoin: FlexibleInt?
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer(),
+           let value = try? container.decode(Int.self) {
+            coin = FlexibleInt(value)
+            balance = nil
+            todayCoin = nil
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        coin = try? container.decodeIfPresent(FlexibleInt.self, forKey: .coin)
+        balance = try? container.decodeIfPresent(FlexibleInt.self, forKey: .balance)
+        todayCoin = try? container.decodeIfPresent(FlexibleInt.self, forKey: .todayCoin)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case coin, balance, todayCoin
+    }
+}
+
 struct UserDTO: Decodable, Sendable {
     let uid: Int?
     let nickname: String?
+    let avatar: String?
     let avatarUrl: String?
-    let coinBalance: Int?
+    let sign: String?
+    let signature: String?
+    let coinBalance: FlexibleInt?
+    let balance: UserWalletDTO?
+    let level: LevelInfoDTO?
+    let levelName: FlexibleString?
+    let exp: FlexibleInt?
+    let nextExp: FlexibleInt?
+    let medals: [FlexibleTagDTO]?
+    let followers: FlexibleInt?
+    let following: FlexibleInt?
+    let publishArticles: FlexibleInt?
+    let passer: FlexibleBool?
+    let isPasser: FlexibleBool?
+    let isBrave: FlexibleBool?
+
+    var resolvedCoinBalance: Int? {
+        coinBalance?.value ?? balance?.coin?.value ?? balance?.balance?.value
+    }
+
+    var resolvedAvatar: String? {
+        firstNonEmpty([avatar, avatarUrl])
+    }
+
+    var resolvedSignature: String? {
+        firstNonEmpty([sign, signature]) ?? ""
+    }
+
+    var resolvedLevelName: String? {
+        if let name = levelName?.value, !name.isEmpty {
+            return name
+        }
+        if let name = level?.name, !name.isEmpty {
+            return name
+        }
+        return nil
+    }
+
+    var resolvedExp: Int? {
+        exp?.value ?? level?.exp
+    }
+
+    var resolvedNextExp: Int? {
+        nextExp?.value ?? level?.nextExp
+    }
+
+    var resolvedIsBrave: Bool {
+        passer?.value ?? isPasser?.value ?? isBrave?.value ?? false
+    }
+
+    private func firstNonEmpty(_ values: [String?]) -> String? {
+        values.compactMap { $0 }.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
 }
 
 struct AuthResponseDTO: Decodable, Sendable {

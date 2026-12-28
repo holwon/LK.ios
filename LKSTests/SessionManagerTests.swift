@@ -310,6 +310,103 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(manager.notice, "登录已失效，请重新登录")
     }
 
+    func testSessionStorePersistsExtendedProfileFields() throws {
+        let keychain = InMemoryKeychainStore()
+        let store = SessionStore(keychain: keychain)
+        let badge = MedalBadge(name: "签到达人", imageURL: URL(string: "https://example.test/m.png"))
+        let session = Session(
+            uid: 1426391,
+            securityKey: "key",
+            profile: UserProfile(
+                uid: 1426391,
+                nickname: "ccvon",
+                avatarURL: URL(string: "https://example.test/a.png"),
+                coinBalance: 413,
+                signature: "TA什么都没留下",
+                levelName: "平民",
+                level: 1,
+                exp: 140,
+                nextExp: 251,
+                isBrave: true,
+                medalBadges: [badge]
+            )
+        )
+
+        try store.save(session)
+
+        let reloaded = SessionStore(keychain: keychain)
+        XCTAssertEqual(reloaded.session, session)
+    }
+
+    func testRefreshProfileUpdatesSessionFromMyProfile() async throws {
+        let api = FakeAPIClient()
+        api.loginSession = Session(
+            uid: 42,
+            securityKey: "key-42",
+            profile: UserProfile(uid: 42, nickname: "旧名", coinBalance: 100)
+        )
+        let sessionStore = SessionStore(keychain: InMemoryKeychainStore())
+        let manager = SessionManager(api: api, sessionStore: sessionStore, libraryStore: makeLibraryStore())
+        await manager.login(username: "alice", password: "secret")
+
+        api.myProfileResponses = [.success(PublicUser(
+            uid: 42,
+            nickname: "新名",
+            avatarURL: URL(string: "https://example.test/a.png"),
+            levelName: "骑士",
+            level: 2,
+            signature: "签名",
+            medalBadges: [MedalBadge(name: "签到达人", imageURL: nil)],
+            coinBalance: 413,
+            exp: 260,
+            nextExp: 1001
+        ))]
+
+        await manager.refreshProfile(api: api)
+
+        let profile = try XCTUnwrap(manager.session?.profile)
+        XCTAssertEqual(profile.nickname, "新名")
+        XCTAssertEqual(profile.avatarURL?.absoluteString, "https://example.test/a.png")
+        XCTAssertEqual(profile.coinBalance, 413)
+        XCTAssertEqual(profile.signature, "签名")
+        XCTAssertEqual(profile.levelName, "骑士")
+        XCTAssertEqual(profile.level, 2)
+        XCTAssertEqual(profile.exp, 260)
+        XCTAssertEqual(profile.nextExp, 1001)
+        XCTAssertEqual(profile.medalBadges.map(\.name), ["签到达人"])
+        XCTAssertEqual(sessionStore.session?.profile.coinBalance, 413)
+    }
+
+    func testUpdateCoinBalancePreservesExtendedProfileFields() async throws {
+        let api = FakeAPIClient()
+        api.loginSession = Session(
+            uid: 42,
+            securityKey: "key-42",
+            profile: UserProfile(
+                uid: 42,
+                nickname: "小浮",
+                coinBalance: 100,
+                signature: "签名",
+                levelName: "平民",
+                exp: 140,
+                nextExp: 251,
+                medalBadges: [MedalBadge(name: "签到达人", imageURL: nil)]
+            )
+        )
+        let manager = makeManager(api: api)
+        await manager.login(username: "alice", password: "secret")
+
+        manager.updateCoinBalance(413)
+
+        let profile = try XCTUnwrap(manager.session?.profile)
+        XCTAssertEqual(profile.coinBalance, 413)
+        XCTAssertEqual(profile.signature, "签名")
+        XCTAssertEqual(profile.levelName, "平民")
+        XCTAssertEqual(profile.exp, 140)
+        XCTAssertEqual(profile.nextExp, 251)
+        XCTAssertEqual(profile.medalBadges.map(\.name), ["签到达人"])
+    }
+
     private func makeManager(
         api: FakeAPIClient,
         keychain: InMemoryKeychainStore = InMemoryKeychainStore(),

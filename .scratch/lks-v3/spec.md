@@ -242,7 +242,7 @@ Status: ready-for-agent
 - 热门搜索：`/api/dynamic/hot-search-v1`，请求 `{}`，响应兼容 `list`、`items` 或数组，条目取 `title`/`keyword`/`word`/`name`、可选 `badge`/`tag`/`label`、`url`/`link`；不需要登录。
 - 签到福利：
   - 签到状态：`/api/bff/welfare-sign-detail-v1`，请求 `{security_key}`（登录用户必须带）；响应包含 `enabled`、`title`、`sub_title`、`status`、`button_text`、`button_action`、`claimable`、`claimed`、`progress`、`total_progress`、`current_day`、`campaign_key`、`campaign_mode`、`popup`、`rewards[{day, reward_amount, claimed, claimable}]`、`last_success_date`、`request_id`、`server_time`；兼容 `signed`/`is_signed`/`signed_today`/`today_claimed`/`today_signed` 等状态写法。
-  - 领取今日签到：`/api/bff/claim-welfare-sign-v1`，请求 `{security_key}`；响应包含 `reward_amount`、`balance`、`streak_days`，字段缺失时按 0/空处理并在领取后重新拉取签到状态。
+  - 领取今日签到：`/api/bff/claim-welfare-sign-v1`，请求 `{security_key}`；站点实际响应包含 `already_claimed`、`wallet{coin,balance,today_coin}` 与完整 `sign_in`，兼容 `reward_amount`、`balance`、`streak_days` 写法，字段缺失时按 0/空处理并在领取后重新拉取签到状态。
   - 判定已签到：`claimed == 1`、`status` 为 `signed`/`claimed`/`completed`、`button_action` 为 `claimed`/`signed`，或当前天奖励 `claimed == 1`；已签到时禁止调用领取接口。
   - 判定可签到：`enabled == 1`、未签到且 `claimable == 1`（或 `button_action` 明确为 `claim`/`sign_in`）；不满足时不自动调用领取接口。
   - 第三版不调用 `welfare-home-v1` 的浏览赚轻币、睡觉赚轻币、宝箱与普通任务模块。

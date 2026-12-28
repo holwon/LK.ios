@@ -351,14 +351,22 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         else {
             throw APIError.decoding("登录响应缺少会话信息")
         }
+        let user = dto.user
         return Session(
             uid: uid,
             securityKey: securityKey,
             profile: UserProfile(
-                uid: dto.user?.uid ?? uid,
-                nickname: dto.user?.nickname ?? "",
-                avatarURL: BFFMappers.url(dto.user?.avatarUrl),
-                coinBalance: dto.user?.coinBalance
+                uid: user?.uid ?? uid,
+                nickname: user?.nickname ?? "",
+                avatarURL: BFFMappers.url(user?.resolvedAvatar),
+                coinBalance: user?.resolvedCoinBalance,
+                signature: user?.resolvedSignature ?? "",
+                levelName: user?.resolvedLevelName,
+                level: user?.level?.level,
+                exp: user?.resolvedExp,
+                nextExp: user?.resolvedNextExp,
+                isBrave: user?.resolvedIsBrave ?? false,
+                medalBadges: UserMappers.medalBadges(from: user?.medals)
             )
         )
     }

@@ -53,6 +53,20 @@ final class ImageCompressorTests: XCTestCase {
         XCTAssertEqual(decoded.height, 800)
     }
 
+    func testAvatarPNGDataOutputs512SquarePNG() throws {
+        let image = makeImage(width: 400, height: 200)
+
+        let data = try XCTUnwrap(ImageCompressor.avatarPNGData(from: image, zoom: 1, offset: .zero))
+
+        XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let decoded = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        XCTAssertEqual(decoded.width, 512)
+        XCTAssertEqual(decoded.height, 512)
+
+        let zoomed = try XCTUnwrap(ImageCompressor.avatarPNGData(from: image, zoom: 2, offset: .zero))
+        XCTAssertNotEqual(data, zoomed)
+    }
+
     private func makeImage(width: Int, height: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

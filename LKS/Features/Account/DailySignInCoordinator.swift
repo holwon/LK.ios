@@ -14,6 +14,7 @@ final class DailySignInCoordinator {
 
     private(set) var todayStatus: SignInStatusSnapshot?
     private(set) var lastError: String?
+    private(set) var latestCoinBalance: Int?
 
     private let stateStore: SignInStateStore
     private let calendar: Calendar
@@ -75,12 +76,20 @@ final class DailySignInCoordinator {
         todayStatus = SignInStatusSnapshot(detail: detail)
     }
 
+    func takeLatestCoinBalance() -> Int? {
+        defer { latestCoinBalance = nil }
+        return latestCoinBalance
+    }
+
     func prepareForAccount(uid: Int) {
         guard lastAttemptedUID != uid else {
             return
         }
         lastAttemptedUID = nil
         lastAttemptedDay = nil
+        todayStatus = nil
+        lastError = nil
+        latestCoinBalance = nil
         inFlight?.cancel()
         inFlight = nil
     }
@@ -90,6 +99,11 @@ final class DailySignInCoordinator {
         do {
             var state = try? await stateStore.state(uid: uid)
             if state?.lastSignedDate == localDay {
+                todayStatus = SignInStatusSnapshot(enabled: true, signed: true, claimable: false)
+                if let balance = state?.lastBalance {
+                    latestCoinBalance = balance
+                }
+                markChecked(uid: uid)
                 return .alreadySignedLocally
             }
 
@@ -137,6 +151,7 @@ final class DailySignInCoordinator {
                     lastBalance: state?.lastBalance
                 )
                 try? await stateStore.update(updated, uid: uid)
+                todayStatus = SignInStatusSnapshot(detail: detail.markingSignedToday())
                 markChecked(uid: uid)
                 return .alreadySigned
             } catch APIError.unauthorized {
@@ -146,14 +161,24 @@ final class DailySignInCoordinator {
                 return .failed
             }
 
+            let finalDetail = result.detail ?? detail.markingSignedToday(rewardAmount: result.rewardAmount)
+            todayStatus = SignInStatusSnapshot(detail: finalDetail)
+            if let balance = result.balance {
+                latestCoinBalance = balance
+            }
+
             var updated = state ?? SignInWelfareState()
             updated.lastSignedDate = effectiveDay
             updated.lastCheckedDate = effectiveDay
             updated.lastServerDate = detail.serverTime.map { Formatting.dateKey($0) }
             updated.lastRewardAmount = result.rewardAmount
-            updated.lastBalance = result.balance
+            updated.lastBalance = result.balance ?? state?.lastBalance
             try? await stateStore.update(updated, uid: uid)
             markChecked(uid: uid)
+
+            if result.alreadyClaimed {
+                return .alreadySigned
+            }
             return .claimed(rewardAmount: result.rewardAmount, balance: result.balance)
         } catch {
             lastError = userMessage(for: error)
@@ -192,6 +217,19 @@ struct SignInStatusSnapshot: Equatable, Sendable {
     let totalProgress: Int
     let currentDay: Int
     let rewards: [SignInDay]
+
+    init(enabled: Bool, signed: Bool, claimable: Bool) {
+        self.enabled = enabled
+        self.signed = signed
+        self.claimable = claimable
+        title = ""
+        subtitle = ""
+        buttonText = ""
+        progress = 0
+        totalProgress = 0
+        currentDay = 0
+        rewards = []
+    }
 
     init(detail: SignInDetail) {
         enabled = detail.enabled

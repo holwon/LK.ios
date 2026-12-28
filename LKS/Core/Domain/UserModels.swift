@@ -17,6 +17,10 @@ struct PublicUser: Hashable, Sendable {
     let followerCount: Int
     let followingCount: Int
     let publishArticleCount: Int
+    let coinBalance: Int?
+    let exp: Int?
+    let nextExp: Int?
+    let isBrave: Bool
 
     init(
         uid: Int,
@@ -29,7 +33,11 @@ struct PublicUser: Hashable, Sendable {
         medalBadges: [MedalBadge] = [],
         followerCount: Int = 0,
         followingCount: Int = 0,
-        publishArticleCount: Int = 0
+        publishArticleCount: Int = 0,
+        coinBalance: Int? = nil,
+        exp: Int? = nil,
+        nextExp: Int? = nil,
+        isBrave: Bool = false
     ) {
         self.uid = uid
         self.nickname = nickname
@@ -42,6 +50,10 @@ struct PublicUser: Hashable, Sendable {
         self.followerCount = followerCount
         self.followingCount = followingCount
         self.publishArticleCount = publishArticleCount
+        self.coinBalance = coinBalance
+        self.exp = exp
+        self.nextExp = nextExp
+        self.isBrave = isBrave
     }
 
     var displayName: String {
@@ -56,6 +68,78 @@ struct PublicUser: Hashable, Sendable {
             return "Lv.\(level)"
         }
         return nil
+    }
+}
+
+struct AccountLevel: Equatable, Sendable {
+    static let names = ["平民", "骑士", "勋爵", "子爵", "伯爵", "侯爵", "公爵", "王爵", "皇帝"]
+    static let thresholds = [0, 251, 1001, 2001, 4501, 8001, 12501, 18001, 50001]
+
+    let exp: Int
+    let nextExp: Int?
+    let name: String?
+
+    init?(exp: Int?, nextExp: Int? = nil, name: String? = nil) {
+        guard let exp else {
+            return nil
+        }
+        self.exp = max(0, exp)
+        self.nextExp = nextExp
+        self.name = name
+    }
+
+    var index: Int {
+        var current = 0
+        while current < Self.thresholds.count - 1, exp >= Self.thresholds[current + 1] {
+            current += 1
+        }
+        return current
+    }
+
+    var currentName: String {
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return name
+        }
+        return Self.names[index]
+    }
+
+    var nextLevelName: String? {
+        let nextIndex = index + 1
+        guard nextIndex < Self.names.count else {
+            return nil
+        }
+        return Self.names[nextIndex]
+    }
+
+    var nextThreshold: Int? {
+        let nextIndex = index + 1
+        guard nextIndex < Self.thresholds.count else {
+            return nil
+        }
+        return nextExp ?? Self.thresholds[nextIndex]
+    }
+
+    var pointsToNextLevel: Int? {
+        nextThreshold.map { max(0, $0 - exp) }
+    }
+
+    var nextLevelHint: String? {
+        guard let nextLevelName, let pointsToNextLevel else {
+            return nil
+        }
+        return "距\(nextLevelName)还差 \(pointsToNextLevel) 积分"
+    }
+
+    var progressFraction: Double {
+        let lastIndex = Self.thresholds.count - 1
+        guard index < lastIndex else {
+            return 1
+        }
+        let lower = Self.thresholds[index]
+        let upper = Self.thresholds[index + 1]
+        let within = upper > lower ? Double(exp - lower) / Double(upper - lower) : 1
+        let clamped = min(max(within, 0), 1)
+        return (Double(index) + clamped) / Double(lastIndex)
     }
 }
 
@@ -238,4 +322,38 @@ struct PublicUserPage: Hashable, Sendable {
 struct UserFollowResult: Hashable, Sendable {
     let followed: Bool
     let followerCount: Int?
+}
+
+extension UserProfile {
+    func merging(_ user: PublicUser) -> UserProfile {
+        var profile = self
+        let nickname = user.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !nickname.isEmpty {
+            profile.nickname = nickname
+        }
+        if let avatarURL = user.avatarURL {
+            profile.avatarURL = avatarURL
+        }
+        if let coinBalance = user.coinBalance {
+            profile.coinBalance = coinBalance
+        }
+        if !user.signature.isEmpty {
+            profile.signature = user.signature
+        }
+        if let levelName = user.levelName, !levelName.isEmpty {
+            profile.levelName = levelName
+        }
+        if let level = user.level {
+            profile.level = level
+        }
+        if let exp = user.exp {
+            profile.exp = exp
+        }
+        if let nextExp = user.nextExp {
+            profile.nextExp = nextExp
+        }
+        profile.isBrave = user.isBrave
+        profile.medalBadges = user.medalBadges
+        return profile
+    }
 }

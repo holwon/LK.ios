@@ -320,6 +320,249 @@ final class V3ContractMappingTests: XCTestCase {
         XCTAssertEqual(result.nickname, "新昵称")
     }
 
+    func testUpdateProfileMapsSiteProfileResponseWithSignField() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "profile": {
+                  "uid": 1426391,
+                  "nickname": "ccvon",
+                  "avatar": "https://api.lightnovel.fun/static/my_avatar_default_logged.png",
+                  "sign": "TA什么都没留下",
+                  "exp": 140,
+                  "level": 1,
+                  "level_name": "平民",
+                  "next_exp": 251,
+                  "coin": 413,
+                  "medals": []
+                },
+                "updated_fields": ["nickname", "sign"]
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "profile-key")
+
+        let result = try await client.updateMyProfile(nickname: "ccvon", signature: "TA什么都没留下")
+
+        XCTAssertEqual(result.nickname, "ccvon")
+        XCTAssertEqual(result.signature, "TA什么都没留下")
+        XCTAssertEqual(
+            result.avatarURL?.absoluteString,
+            "https://api.lightnovel.fun/static/my_avatar_default_logged.png"
+        )
+    }
+
+    func testAuthSessionMapsAvatarBalanceLevelAndEquippedMedals() async throws {
+        var requests: [CapturedRequest] = []
+        MockURLProtocol.handler = { request in
+            requests.append(try Self.capture(request))
+            return Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "logged_in": 1,
+                "auth": {"uid": 1426391, "security_key": "session-key", "login_type": "session"},
+                "user": {
+                  "uid": 1426391,
+                  "nickname": "ccvon",
+                  "avatar": "https://api.lightnovel.fun/static/my_avatar_default_logged.png",
+                  "sign": "TA什么都没留下",
+                  "gender": 0,
+                  "level": {"level": 1, "name": "平民", "exp": 140, "next_exp": 251},
+                  "medals": [
+                    {"name": "签到达人", "image": "//img.example.test/m.png", "equipped": 1},
+                    {"name": "未佩戴", "image": "//img.example.test/n.png", "equipped": 0}
+                  ],
+                  "balance": {"coin": 413, "balance": 0},
+                  "followers": 0,
+                  "following": 0
+                },
+                "server_time": "2026-12-28 22:11:02"
+              }
+            }
+            """)
+        }
+        let client = makeClient()
+
+        let session = try await client.restoreSession(securityKey: "session-key")
+
+        let unwrapped = try XCTUnwrap(session)
+        XCTAssertEqual(requests.first?.path, "/api/pc-proxy/api/bff/auth-session-v1")
+        XCTAssertEqual(unwrapped.uid, 1426391)
+        XCTAssertEqual(unwrapped.profile.nickname, "ccvon")
+        XCTAssertEqual(
+            unwrapped.profile.avatarURL?.absoluteString,
+            "https://api.lightnovel.fun/static/my_avatar_default_logged.png"
+        )
+        XCTAssertEqual(unwrapped.profile.coinBalance, 413)
+        XCTAssertEqual(unwrapped.profile.signature, "TA什么都没留下")
+        XCTAssertEqual(unwrapped.profile.levelName, "平民")
+        XCTAssertEqual(unwrapped.profile.level, 1)
+        XCTAssertEqual(unwrapped.profile.exp, 140)
+        XCTAssertEqual(unwrapped.profile.nextExp, 251)
+        XCTAssertEqual(unwrapped.profile.medalBadges.map(\.name), ["签到达人"])
+        XCTAssertEqual(
+            unwrapped.profile.medalBadges.first?.imageURL?.absoluteString,
+            "https://img.example.test/m.png"
+        )
+    }
+
+    func testClaimSignInMapsWalletAlreadyClaimedAndSignInDetail() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "already_claimed": 0,
+                "wallet": {"coin": 551, "balance": 0, "today_coin": 138},
+                "sign_in": {
+                  "enabled": 1,
+                  "title": "7日签到",
+                  "sub_title": "7日签到循环，连续签到领轻币",
+                  "status": "claimed",
+                  "button_text": "今日已领",
+                  "button_action": "none",
+                  "claimable": 0,
+                  "claimed": 1,
+                  "progress": 1,
+                  "total_progress": 7,
+                  "current_day": 1,
+                  "rewards": [{"day": 1, "reward_amount": 138, "claimed": 1, "claimable": 0}],
+                  "last_success_date": "2026-12-28",
+                  "server_time": "2026-12-28 22:11:06"
+                }
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "sign-key")
+
+        let result = try await client.claimSignIn()
+
+        XCTAssertEqual(result.rewardAmount, 138)
+        XCTAssertEqual(result.balance, 551)
+        XCTAssertFalse(result.alreadyClaimed)
+        XCTAssertEqual(result.detail?.isSignedToday, true)
+        XCTAssertEqual(result.detail?.buttonText, "今日已领")
+        XCTAssertEqual(result.detail?.progress, 1)
+        XCTAssertEqual(result.detail?.totalProgress, 7)
+    }
+
+    func testClaimSignInMapsAlreadyClaimedFlag() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "already_claimed": 1,
+                "wallet": {"coin": 413, "balance": 0, "today_coin": 138},
+                "sign_in": {
+                  "enabled": 1,
+                  "status": "claimed",
+                  "claimed": 1,
+                  "claimable": 0,
+                  "rewards": []
+                }
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "sign-key")
+
+        let result = try await client.claimSignIn()
+
+        XCTAssertTrue(result.alreadyClaimed)
+        XCTAssertEqual(result.rewardAmount, 138)
+        XCTAssertEqual(result.balance, 413)
+        XCTAssertEqual(result.detail?.isSignedToday, true)
+    }
+
+    func testMyMedalCenterDecodesSiteObjectPayloadAndWallet() async throws {
+        var requests: [CapturedRequest] = []
+        MockURLProtocol.handler = { request in
+            requests.append(try Self.capture(request))
+            return Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "equipped_limit": 10,
+                "equipped_count": 1,
+                "equipped_items": [
+                  {"medal_id": 10000, "name": "见习法师", "image": "https://img.example.test/m.png", "equipped": 1}
+                ],
+                "task_medals": [
+                  {
+                    "group_id": 1,
+                    "title": "发帖量",
+                    "description": "发帖量",
+                    "items": [
+                      {
+                        "task_id": 5,
+                        "medal_id": 10000,
+                        "name": "见习法师",
+                        "description": "发帖量 >= 20",
+                        "image": "https://img.example.test/m.png",
+                        "status": 0,
+                        "status_text": "未达成",
+                        "equipped": 0,
+                        "can_claim": 0,
+                        "can_equip": 0
+                      }
+                    ]
+                  }
+                ],
+                "exchange_medals": {
+                  "list": [
+                    {
+                      "goods_id": 509,
+                      "medal_id": 10564,
+                      "name": "限定勋章",
+                      "image": "https://img.example.test/g.png",
+                      "price": 5000,
+                      "can_exchange": 1,
+                      "owned": 0
+                    }
+                  ],
+                  "page_info": {"count": 402, "size": 24, "cur": 1, "next": 2, "has_next": 1}
+                },
+                "my_medals": {
+                  "task_medals": [],
+                  "exchange_medals": {
+                    "list": [
+                      {"goods_id": 700, "medal_id": 10570, "name": "我的勋章", "image": "https://img.example.test/o.png", "equipped": 1}
+                    ],
+                    "page_info": {"count": 1, "size": 24, "cur": 1}
+                  }
+                },
+                "shop_medals": {
+                  "task_medals": [],
+                  "exchange_medals": {"list": [], "page_info": {"count": 0, "size": 1, "cur": 1}}
+                },
+                "wallet": {"coin": 413, "balance": 0}
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "medal-key")
+
+        let center = try await client.myMedalCenter(page: 1, pageSize: 24)
+
+        XCTAssertEqual(requests.first?.path, "/api/pc-proxy/api/bff/my-medal-center-v1")
+        XCTAssertEqual(center.equippedLimit, 10)
+        XCTAssertEqual(center.equippedCount, 1)
+        XCTAssertEqual(center.equippedMedals.first?.name, "见习法师")
+        XCTAssertTrue(center.equippedMedals.first?.equipped ?? false)
+        XCTAssertEqual(center.taskGroups.first?.medals.first?.conditionText, "发帖量 >= 20")
+        XCTAssertEqual(center.shopMedals.first?.name, "限定勋章")
+        XCTAssertEqual(center.shopMedals.first?.goodsID, "509")
+        XCTAssertEqual(center.shopTotal, 402)
+        XCTAssertEqual(center.ownedMedals.map(\.name), ["我的勋章"])
+        XCTAssertEqual(center.coinBalance, 413)
+    }
+
     private func makeClient(securityKey: String? = nil) -> BFFAPIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]

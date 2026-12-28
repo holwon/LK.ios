@@ -23,12 +23,16 @@ extension FlexibleString {
 struct LevelInfoDTO: Decodable, Sendable {
     let name: String?
     let level: Int?
+    let exp: Int?
+    let nextExp: Int?
 
     init(from decoder: Decoder) throws {
         if let container = try? decoder.singleValueContainer() {
             if let int = try? container.decode(Int.self) {
                 name = nil
                 level = int
+                exp = nil
+                nextExp = nil
                 return
             }
             if let string = try? container.decode(String.self) {
@@ -39,16 +43,20 @@ struct LevelInfoDTO: Decodable, Sendable {
                     name = string
                     level = nil
                 }
+                exp = nil
+                nextExp = nil
                 return
             }
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = (try? container.decodeIfPresent(FlexibleString.self, forKey: .name))?.value
         level = (try? container.decodeIfPresent(FlexibleInt.self, forKey: .level))?.value
+        exp = (try? container.decodeIfPresent(FlexibleInt.self, forKey: .exp))?.value
+        nextExp = (try? container.decodeIfPresent(FlexibleInt.self, forKey: .nextExp))?.value
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, level
+        case name, level, exp, nextExp
     }
 }
 
@@ -76,6 +84,12 @@ struct UserProfileObjectDTO: Decodable, Sendable {
     let followed: FlexibleBool?
     let canDm: FlexibleBool?
     let dmDisabledReason: String?
+    let coin: FlexibleInt?
+    let exp: FlexibleInt?
+    let nextExp: FlexibleInt?
+    let passer: FlexibleBool?
+    let isPasser: FlexibleBool?
+    let isBrave: FlexibleBool?
 
     init(
         uid: FlexibleInt? = nil,
@@ -100,7 +114,13 @@ struct UserProfileObjectDTO: Decodable, Sendable {
         postCount: FlexibleInt? = nil,
         followed: FlexibleBool? = nil,
         canDm: FlexibleBool? = nil,
-        dmDisabledReason: String? = nil
+        dmDisabledReason: String? = nil,
+        coin: FlexibleInt? = nil,
+        exp: FlexibleInt? = nil,
+        nextExp: FlexibleInt? = nil,
+        passer: FlexibleBool? = nil,
+        isPasser: FlexibleBool? = nil,
+        isBrave: FlexibleBool? = nil
     ) {
         self.uid = uid
         self.nickname = nickname
@@ -125,6 +145,12 @@ struct UserProfileObjectDTO: Decodable, Sendable {
         self.followed = followed
         self.canDm = canDm
         self.dmDisabledReason = dmDisabledReason
+        self.coin = coin
+        self.exp = exp
+        self.nextExp = nextExp
+        self.passer = passer
+        self.isPasser = isPasser
+        self.isBrave = isBrave
     }
 }
 
@@ -397,7 +423,7 @@ enum UserMappers {
             ?? dto?.levelName?.value
         let level = dto?.level?.level
             ?? dto?.levelInfo?.level
-        let rawMedals = (dto?.badges ?? dto?.medals ?? []) + (dto?.identityLabels ?? [])
+        let rawMedals = (dto?.medals ?? dto?.badges ?? []) + (dto?.identityLabels ?? [])
         return PublicUser(
             uid: dto?.uid?.value ?? fallbackUID,
             nickname: dto?.nickname?.value ?? "",
@@ -421,7 +447,11 @@ enum UserMappers {
                 ?? stats?.publishCount?.value
                 ?? dto?.publishArticles?.value
                 ?? dto?.postCount?.value
-                ?? 0
+                ?? 0,
+            coinBalance: dto?.coin?.value,
+            exp: dto?.exp?.value ?? dto?.level?.exp ?? dto?.levelInfo?.exp,
+            nextExp: dto?.nextExp?.value ?? dto?.level?.nextExp ?? dto?.levelInfo?.nextExp,
+            isBrave: dto?.passer?.value ?? dto?.isPasser?.value ?? dto?.isBrave?.value ?? false
         )
     }
 
@@ -663,9 +693,12 @@ enum UserMappers {
     }
 
     private static func badges(_ raw: [FlexibleTagDTO]?) -> [String] {
+        let tags = raw ?? []
+        let hasEquippedFlags = tags.contains { $0.equipped != nil }
+        let visible = hasEquippedFlags ? tags.filter { $0.equipped?.value == true } : tags
         var seen = Set<String>()
         var result: [String] = []
-        for tag in raw ?? [] {
+        for tag in visible {
             guard let name = tag.name, !name.isEmpty, seen.insert(name).inserted else {
                 continue
             }
@@ -674,10 +707,17 @@ enum UserMappers {
         return result
     }
 
+    static func medalBadges(from raw: [FlexibleTagDTO]?) -> [MedalBadge] {
+        medalBadges(raw)
+    }
+
     private static func medalBadges(_ raw: [FlexibleTagDTO]?) -> [MedalBadge] {
+        let tags = raw ?? []
+        let hasEquippedFlags = tags.contains { $0.equipped != nil }
+        let visible = hasEquippedFlags ? tags.filter { $0.equipped?.value == true } : tags
         var seen = Set<String>()
         var result: [MedalBadge] = []
-        for tag in raw ?? [] {
+        for tag in visible {
             guard let name = tag.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !name.isEmpty,
                   seen.insert(name).inserted

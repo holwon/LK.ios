@@ -442,10 +442,42 @@ struct Bookmark: Identifiable, Codable, Hashable, Sendable {
 
 struct UserProfile: Hashable, Sendable {
     let uid: Int
-    let nickname: String
-    let avatarURL: URL?
-    let coinBalance: Int?
-    var medalBadges: [MedalBadge] = []
+    var nickname: String
+    var avatarURL: URL?
+    var coinBalance: Int?
+    var signature: String
+    var levelName: String?
+    var level: Int?
+    var exp: Int?
+    var nextExp: Int?
+    var isBrave: Bool
+    var medalBadges: [MedalBadge]
+
+    init(
+        uid: Int,
+        nickname: String,
+        avatarURL: URL? = nil,
+        coinBalance: Int? = nil,
+        signature: String = "",
+        levelName: String? = nil,
+        level: Int? = nil,
+        exp: Int? = nil,
+        nextExp: Int? = nil,
+        isBrave: Bool = false,
+        medalBadges: [MedalBadge] = []
+    ) {
+        self.uid = uid
+        self.nickname = nickname
+        self.avatarURL = avatarURL
+        self.coinBalance = coinBalance
+        self.signature = signature
+        self.levelName = levelName
+        self.level = level
+        self.exp = exp
+        self.nextExp = nextExp
+        self.isBrave = isBrave
+        self.medalBadges = medalBadges
+    }
 }
 
 struct Session: Hashable, Sendable {

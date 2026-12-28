@@ -9,6 +9,26 @@ final class AccountViewModel {
         let uid: Int
         let avatarURL: URL?
         let coinBalance: Int?
+        var levelName: String? = nil
+        var level: Int? = nil
+        var exp: Int? = nil
+        var nextExp: Int? = nil
+        var isBrave: Bool = false
+
+        var accountLevel: AccountLevel? {
+            AccountLevel(exp: exp, nextExp: nextExp, name: levelName)
+        }
+
+        var userGroupText: String? {
+            if let levelName, !levelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return levelName
+            }
+            return accountLevel?.currentName
+        }
+
+        var uidText: String {
+            "UID \(uid)"
+        }
     }
 
     enum State: Equatable {
@@ -39,7 +59,7 @@ final class AccountViewModel {
     }
 
     var uidText: String {
-        profile.map { "UID \($0.uid)" } ?? ""
+        profile?.uidText ?? ""
     }
 
     var coinText: String {
@@ -54,12 +74,18 @@ final class AccountViewModel {
             self.state = .restoring
         case .authenticated(let session):
             let nickname = session.profile.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+            let profile = session.profile
             self.state = .authenticated(
                 Profile(
                     nickname: nickname.isEmpty ? "读者" : nickname,
                     uid: session.uid,
-                    avatarURL: session.profile.avatarURL,
-                    coinBalance: session.profile.coinBalance
+                    avatarURL: profile.avatarURL,
+                    coinBalance: profile.coinBalance,
+                    levelName: profile.levelName,
+                    level: profile.level,
+                    exp: profile.exp,
+                    nextExp: profile.nextExp,
+                    isBrave: profile.isBrave
                 )
             )
         }

@@ -134,6 +134,46 @@ final class SessionManager {
         state = .authenticated(session)
     }
 
+    func updateProfile(_ profile: UserProfile) {
+        guard case .authenticated(let current) = state else {
+            return
+        }
+        apply(session: Session(uid: current.uid, securityKey: current.securityKey, profile: profile))
+    }
+
+    func updateCoinBalance(_ balance: Int?) {
+        guard case .authenticated(let current) = state, let balance else {
+            return
+        }
+        var profile = current.profile
+        profile.coinBalance = balance
+        updateProfile(profile)
+    }
+
+    func updateMedalBadges(_ badges: [MedalBadge]) {
+        guard case .authenticated(let current) = state else {
+            return
+        }
+        var profile = current.profile
+        profile.medalBadges = badges
+        updateProfile(profile)
+    }
+
+    func refreshProfile(api: any APIClient) async {
+        guard case .authenticated = state else {
+            return
+        }
+        do {
+            let user = try await api.myProfile()
+            guard case .authenticated(let latest) = state else {
+                return
+            }
+            updateProfile(latest.profile.merging(user))
+        } catch {
+            // 保留现有会话资料，下次进入或刷新时重试
+        }
+    }
+
     static func loginMessage(for error: Error) -> String {
         guard let apiError = error as? APIError else {
             return "登录失败，请稍后重试"

@@ -28,7 +28,7 @@ extension BFFAPIClient {
         )
         let envelope = try? decode(MedalListEnvelopeDTO.self, from: data)
         let items = envelope?.resolvedItems ?? (try? decode([MedalItemDTO].self, from: data)) ?? []
-        return items.compactMap(MedalMappers.medal)
+        return items.compactMap { MedalMappers.medal($0) }
     }
 
     func toggleMedal(medalID: String, act: MedalToggleAction) async throws {

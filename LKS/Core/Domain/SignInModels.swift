@@ -105,17 +105,58 @@ struct SignInDetail: Hashable, Sendable {
     var displayTitle: String {
         title.isEmpty ? "每日签到" : title
     }
+
+    func markingSignedToday(rewardAmount: Int? = nil) -> SignInDetail {
+        SignInDetail(
+            enabled: enabled,
+            title: title,
+            subtitle: subtitle,
+            status: "claimed",
+            buttonText: "今日已领",
+            buttonAction: "none",
+            claimable: false,
+            claimed: true,
+            progress: progress,
+            totalProgress: totalProgress,
+            currentDay: currentDay,
+            campaignKey: campaignKey,
+            rewards: rewards.map { day in
+                guard day.day == currentDay else {
+                    return day
+                }
+                return SignInDay(
+                    day: day.day,
+                    rewardAmount: rewardAmount ?? day.rewardAmount,
+                    claimed: true,
+                    claimable: false
+                )
+            },
+            lastSuccessDate: lastSuccessDate,
+            serverTime: serverTime,
+            alternateSigned: true
+        )
+    }
 }
 
 struct SignInClaimResult: Hashable, Sendable {
     let rewardAmount: Int
     let balance: Int?
     let streakDays: Int?
+    let alreadyClaimed: Bool
+    let detail: SignInDetail?
 
-    init(rewardAmount: Int = 0, balance: Int? = nil, streakDays: Int? = nil) {
+    init(
+        rewardAmount: Int = 0,
+        balance: Int? = nil,
+        streakDays: Int? = nil,
+        alreadyClaimed: Bool = false,
+        detail: SignInDetail? = nil
+    ) {
         self.rewardAmount = rewardAmount
         self.balance = balance
         self.streakDays = streakDays
+        self.alreadyClaimed = alreadyClaimed
+        self.detail = detail
     }
 }
 

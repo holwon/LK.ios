@@ -164,6 +164,51 @@ final class UploadAPIMappingTests: XCTestCase {
         }
     }
 
+    func testUploadMyAvatarSendsUserAvatarSceneAndFallsBackToProfile() async throws {
+        var requests: [URLRequest] = []
+        var responseIndex = 0
+        MockURLProtocol.handler = { request in
+            requests.append(request)
+            responseIndex += 1
+            if responseIndex == 1 {
+                return Self.response(json: #"{"code": 0, "data": {}}"#)
+            }
+            return Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "profile": {
+                  "uid": 42,
+                  "nickname": "ccvon",
+                  "avatar": "https://api.lightnovel.fun/avatar.png"
+                }
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "avatar-key")
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+
+        let url = try await client.uploadMyAvatar(
+            ImageUploadRequest(data: png, filename: "avatar.png", contentType: "image/png", scene: .userAvatar)
+        )
+
+        XCTAssertEqual(url?.absoluteString, "https://api.lightnovel.fun/avatar.png")
+        XCTAssertEqual(requests.first?.url?.path, "/api/pc-proxy/api/bff/upload-my-avatar-v1")
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.last?.url?.path, "/api/pc-proxy/api/bff/my-profile-v1")
+        let request = try XCTUnwrap(requests.first)
+        let contentType = try XCTUnwrap(request.value(forHTTPHeaderField: "Content-Type"))
+        let boundary = String(contentType.dropFirst("multipart/form-data; boundary=".count))
+        let body = try Self.requestBody(request)
+        let parts = Self.multipartParts(body: body, boundary: boundary)
+        XCTAssertEqual(parts.first { $0.name == "file" }?.filename, "avatar.png")
+        XCTAssertEqual(parts.first { $0.name == "file" }?.contentType, "image/png")
+        XCTAssertEqual(parts.first { $0.name == "file" }?.data, png)
+        XCTAssertEqual(parts.first { $0.name == "security_key" }?.text, "avatar-key")
+        XCTAssertEqual(parts.first { $0.name == "scene" }?.text, "user_avatar")
+    }
+
     private func makeClient(securityKey: String? = nil) -> BFFAPIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]

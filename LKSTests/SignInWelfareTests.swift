@@ -175,6 +175,69 @@ final class SignInWelfareTests: XCTestCase {
         XCTAssertEqual(claimCalls, 0)
     }
 
+    func testLocalSignedTodayPublishesSignedStatusWithoutNetwork() async throws {
+        let store = SignInStateStore(directory: directory)
+        try await store.update(
+            SignInWelfareState(lastSignedDate: "2026-12-28", lastCheckedDate: "2026-12-28", lastBalance: 413),
+            uid: 7
+        )
+        let api = FakeAPIClient()
+        let coordinator = DailySignInCoordinator(stateStore: store, now: { self.fixedDate("2026-12-28") })
+
+        let outcome = await coordinator.checkAndSignIn(api: api, uid: 7)
+
+        XCTAssertEqual(outcome, .alreadySignedLocally)
+        XCTAssertEqual(coordinator.todayStatus?.signed, true)
+        XCTAssertEqual(coordinator.latestCoinBalance, 413)
+        let detailCalls = await api.signInDetailCallCount
+        XCTAssertEqual(detailCalls, 0)
+    }
+
+    func testClaimUpdatesTodayStatusRewardAndBalanceFromSiteWallet() async throws {
+        let store = SignInStateStore(directory: directory)
+        let api = FakeAPIClient()
+        api.signInDetailValue = claimableDetail(serverTime: fixedDate("2026-12-28"))
+        api.claimSignInResult = SignInClaimResult(
+            rewardAmount: 138,
+            balance: 551,
+            alreadyClaimed: false,
+            detail: signedDetail(day: "2026-12-28")
+        )
+        let coordinator = DailySignInCoordinator(stateStore: store, now: { self.fixedDate("2026-12-28") })
+
+        let outcome = await coordinator.checkAndSignIn(api: api, uid: 7)
+
+        XCTAssertEqual(outcome, .claimed(rewardAmount: 138, balance: 551))
+        XCTAssertEqual(coordinator.todayStatus?.signed, true)
+        XCTAssertEqual(coordinator.latestCoinBalance, 551)
+        let state = try await store.state(uid: 7)
+        XCTAssertEqual(state.lastRewardAmount, 138)
+        XCTAssertEqual(state.lastBalance, 551)
+        XCTAssertEqual(state.lastSignedDate, "2026-12-28")
+    }
+
+    func testAlreadyClaimedResponseIsTreatedAsSigned() async throws {
+        let store = SignInStateStore(directory: directory)
+        let api = FakeAPIClient()
+        api.signInDetailValue = claimableDetail(serverTime: fixedDate("2026-12-28"))
+        api.claimSignInResult = SignInClaimResult(
+            rewardAmount: 138,
+            balance: 413,
+            alreadyClaimed: true,
+            detail: signedDetail(day: "2026-12-28")
+        )
+        let coordinator = DailySignInCoordinator(stateStore: store, now: { self.fixedDate("2026-12-28") })
+
+        let outcome = await coordinator.checkAndSignIn(api: api, uid: 7)
+
+        XCTAssertEqual(outcome, .alreadySigned)
+        XCTAssertEqual(coordinator.todayStatus?.signed, true)
+        XCTAssertEqual(coordinator.latestCoinBalance, 413)
+        let state = try await store.state(uid: 7)
+        XCTAssertEqual(state.lastSignedDate, "2026-12-28")
+        XCTAssertEqual(state.lastBalance, 413)
+    }
+
     private func claimableDetail(serverTime: Date) -> SignInDetail {
         SignInDetail(
             enabled: true,

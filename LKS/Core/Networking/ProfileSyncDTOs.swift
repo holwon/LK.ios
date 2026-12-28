@@ -4,7 +4,6 @@ struct UpdateMyProfileDTO: Decodable, Sendable {
     let nickname: FlexibleString?
     let signature: FlexibleString?
     let avatarUrl: String?
-    let avatar_url: String?
     let user: UserProfileObjectDTO?
     let profile: UserProfileObjectDTO?
 
@@ -13,13 +12,18 @@ struct UpdateMyProfileDTO: Decodable, Sendable {
     }
 
     var resolvedSignature: String? {
-        firstNonEmpty([signature?.value, user?.signature?.value, profile?.signature?.value])
+        firstNonEmpty([
+            signature?.value,
+            user?.signature?.value,
+            user?.sign?.value,
+            profile?.signature?.value,
+            profile?.sign?.value
+        ])
     }
 
     var resolvedAvatarURL: String? {
         firstNonEmpty([
             avatarUrl,
-            avatar_url,
             user?.avatar,
             user?.avatarUrl,
             profile?.avatar,
@@ -36,18 +40,24 @@ struct UploadAvatarResponseDTO: Decodable, Sendable {
     let url: FlexibleString?
     let resUrl: FlexibleString?
     let avatarUrl: FlexibleString?
-    let avatar_url: FlexibleString?
     let storedUrl: FlexibleString?
     let sourceUrl: FlexibleString?
+    let avatar: String?
+    let user: UserProfileObjectDTO?
+    let profile: UserProfileObjectDTO?
 
     var resolvedURL: String? {
         firstNonEmpty([
             url?.value,
             resUrl?.value,
             avatarUrl?.value,
-            avatar_url?.value,
             storedUrl?.value,
-            sourceUrl?.value
+            sourceUrl?.value,
+            avatar,
+            user?.avatar,
+            user?.avatarUrl,
+            profile?.avatar,
+            profile?.avatarUrl
         ])
     }
 

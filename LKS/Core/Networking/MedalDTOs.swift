@@ -123,7 +123,7 @@ struct MedalItemDTO: Decodable, Sendable {
     }
 
     var resolvedConditionText: String? {
-        firstNonEmpty([conditionText?.value, condition?.value, requirement?.value])
+        firstNonEmpty([conditionText?.value, condition?.value, requirement?.value, description?.value])
     }
 
     var resolvedDescription: String? {
@@ -139,7 +139,10 @@ struct MedalItemDTO: Decodable, Sendable {
     }
 
     var isOwned: Bool {
-        owned?.value ?? hasOwned?.value ?? obtained?.value ?? false
+        if let explicit = owned?.value ?? hasOwned?.value ?? obtained?.value {
+            return explicit
+        }
+        return resolvedStatusText == "已获得"
     }
 
     var isCanClaim: Bool {
@@ -230,42 +233,56 @@ struct MedalShopDTO: Decodable, Sendable {
     }
 }
 
+struct MedalOwnedDTO: Decodable, Sendable {
+    let items: [MedalItemDTO]
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer(),
+           let array = try? container.decode([MedalItemDTO].self) {
+            items = array
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let taskGroups = (try? container.decodeIfPresent([MedalGroupDTO].self, forKey: .taskMedals)) ?? []
+        let exchange = try? container.decodeIfPresent(MedalShopDTO.self, forKey: .exchangeMedals)
+        items = taskGroups.flatMap(\.resolvedItems) + (exchange?.resolvedItems ?? [])
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case taskMedals, exchangeMedals
+    }
+}
+
 struct MedalCenterDTO: Decodable, Sendable {
     let equippedLimit: FlexibleInt?
-    let equipped_limit: FlexibleInt?
     let equippedCount: FlexibleInt?
-    let equipped_count: FlexibleInt?
     let equippedItems: [MedalItemDTO]?
-    let equipped_items: [MedalItemDTO]?
     let equippedMedals: [MedalItemDTO]?
-    let equipped_medals: [MedalItemDTO]?
-    let myMedals: [MedalItemDTO]?
-    let my_medals: [MedalItemDTO]?
+    let myMedals: MedalOwnedDTO?
     let taskMedals: [MedalGroupDTO]?
-    let task_medals: [MedalGroupDTO]?
     let exchangeMedals: MedalShopDTO?
-    let exchange_medals: MedalShopDTO?
     let shop: MedalShopDTO?
     let goods: [MedalItemDTO]?
+    let wallet: UserWalletDTO?
 
     var resolvedEquippedLimit: Int {
-        equippedLimit?.value ?? equipped_limit?.value ?? MedalCenter.defaultEquippedLimit
+        equippedLimit?.value ?? MedalCenter.defaultEquippedLimit
     }
 
     var resolvedEquippedItems: [MedalItemDTO] {
-        equippedItems ?? equipped_items ?? equippedMedals ?? equipped_medals ?? []
+        equippedItems ?? equippedMedals ?? []
     }
 
     var resolvedMyMedals: [MedalItemDTO] {
-        myMedals ?? my_medals ?? resolvedEquippedItems
+        myMedals?.items ?? resolvedEquippedItems
     }
 
     var resolvedTaskGroups: [MedalGroupDTO] {
-        taskMedals ?? task_medals ?? []
+        taskMedals ?? []
     }
 
     var resolvedShop: MedalShopDTO? {
-        exchangeMedals ?? exchange_medals ?? shop
+        exchangeMedals ?? shop
     }
 }
 
@@ -274,17 +291,18 @@ enum MedalMappers {
         CommunityMappers.url(string)
     }
 
-    static func medal(_ dto: MedalItemDTO) -> Medal? {
+    static func medal(_ dto: MedalItemDTO, forceEquipped: Bool = false) -> Medal? {
         guard let id = dto.resolvedID else {
             return nil
         }
+        let equipped = forceEquipped || dto.resolvedEquipped
         return Medal(
             id: id,
             name: dto.resolvedName ?? "",
             imageURL: url(dto.resolvedImageURL),
-            equipped: dto.resolvedEquipped,
+            equipped: equipped,
             canEquip: dto.isCanEquip,
-            owned: dto.isOwned || dto.resolvedEquipped,
+            owned: dto.isOwned || equipped,
             canClaim: dto.isCanClaim,
             canExchange: dto.isCanExchange,
             statusText: dto.resolvedStatusText,
@@ -298,28 +316,31 @@ enum MedalMappers {
     }
 
     static func center(_ dto: MedalCenterDTO, requestedPage: Int) -> MedalCenter {
-        let equipped = dto.resolvedEquippedItems.compactMap(medal)
+        let equipped = dto.resolvedEquippedItems.compactMap { medal($0, forceEquipped: true) }
         let groups = dto.resolvedTaskGroups.map { group in
             MedalGroup(
                 id: group.resolvedID,
                 title: group.resolvedTitle,
                 description: group.resolvedDescription,
-                medals: group.resolvedItems.compactMap(medal)
+                medals: group.resolvedItems.compactMap { medal($0) }
             )
         }
         let shop = dto.resolvedShop
-        let shopItems = (shop?.resolvedItems ?? dto.goods ?? []).compactMap(medal)
+        let shopItems = (shop?.resolvedItems ?? dto.goods ?? []).compactMap { medal($0) }
         let pageSize = max(shop?.pageInfo?.size ?? shop?.pagination?.pageSize ?? 24, 1)
         let total = shop?.pageInfo?.count ?? shop?.pagination?.total
+        let owned = (dto.myMedals?.items ?? []).compactMap { medal($0) }
         return MedalCenter(
             equippedLimit: dto.resolvedEquippedLimit,
-            equippedCount: dto.resolvedEquippedItems.filter(\.resolvedEquipped).count,
+            equippedCount: dto.equippedCount?.value ?? equipped.count,
             equippedMedals: equipped,
             taskGroups: groups,
             shopMedals: shopItems,
             shopPage: max(shop?.pageInfo?.cur ?? shop?.pagination?.page ?? requestedPage, 1),
             shopPageSize: pageSize,
-            shopTotal: total
+            shopTotal: total,
+            ownedMedals: owned,
+            coinBalance: dto.wallet?.coin?.value
         )
     }
 
@@ -327,7 +348,7 @@ enum MedalMappers {
         let pageSize = max(dto.pageInfo?.size ?? dto.pagination?.pageSize ?? fallback.shopPageSize, 1)
         let total = dto.pageInfo?.count ?? dto.pagination?.total ?? fallback.shopTotal
         let page = max(dto.pageInfo?.cur ?? dto.pagination?.page ?? fallback.shopPage + 1, 1)
-        let items = dto.resolvedItems.compactMap(medal)
+        let items = dto.resolvedItems.compactMap { medal($0) }
         return MedalCenter(
             equippedLimit: fallback.equippedLimit,
             equippedCount: fallback.equippedCount,
@@ -336,7 +357,9 @@ enum MedalMappers {
             shopMedals: items.isEmpty ? fallback.shopMedals : items,
             shopPage: page,
             shopPageSize: pageSize,
-            shopTotal: total
+            shopTotal: total,
+            ownedMedals: fallback.ownedMedals,
+            coinBalance: fallback.coinBalance
         )
     }
 }

@@ -75,9 +75,11 @@ struct RootTabView: View {
             api: environment.api,
             uid: uid
         )
+        if let balance = environment.dailySignInCoordinator.takeLatestCoinBalance() {
+            sessionManager.updateCoinBalance(balance)
+        }
         switch outcome {
-        case .claimed(let rewardAmount, let balance):
-            updateCoinBalance(balance)
+        case .claimed(let rewardAmount, _):
             let message = rewardAmount > 0
                 ? "签到成功，获得 \(rewardAmount) 轻币"
                 : "签到成功"
@@ -87,24 +89,6 @@ struct RootTabView: View {
         case .alreadySigned, .alreadySignedLocally, .notClaimable, .failed:
             break
         }
-    }
-
-    private func updateCoinBalance(_ balance: Int?) {
-        guard let balance, let current = environment.sessionStore.session else {
-            return
-        }
-        let updated = Session(
-            uid: current.uid,
-            securityKey: current.securityKey,
-            profile: UserProfile(
-                uid: current.uid,
-                nickname: current.profile.nickname,
-                avatarURL: current.profile.avatarURL,
-                coinBalance: balance
-            )
-        )
-        try? environment.sessionStore.save(updated)
-        sessionManager.apply(session: updated)
     }
 
     private var tabView: some View {

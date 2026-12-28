@@ -35,7 +35,7 @@ final class SignInViewModel {
         guard let detail, !isSubmitting else {
             return false
         }
-        return detail.enabled && !detail.isSignedToday
+        return detail.enabled && !detail.isSignedToday && detail.isClaimableToday
     }
 
     var buttonTitle: String {
@@ -90,9 +90,10 @@ final class SignInViewModel {
         }
     }
 
-    func claim(api: any APIClient) async {
+    @discardableResult
+    func claim(api: any APIClient) async -> DailySignInCoordinator.Outcome? {
         guard !isSubmitting else {
-            return
+            return nil
         }
         isSubmitting = true
         errorMessage = nil
@@ -113,6 +114,7 @@ final class SignInViewModel {
             errorMessage = "签到失败，请稍后重试"
             await refresh(api: api)
         }
+        return outcome
     }
 
     private var isLoaded: Bool {

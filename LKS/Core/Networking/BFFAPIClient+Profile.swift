@@ -13,11 +13,16 @@ extension BFFAPIClient {
             body["signature"] = signature
         }
         let data = try await perform(path: "/api/bff/update-my-profile-v1", body: body, retryable: false)
-        let dto = try decode(UpdateMyProfileDTO.self, from: data)
+        guard let dto = try? decode(UpdateMyProfileDTO.self, from: data) else {
+            return ProfileUpdateResult()
+        }
         return ProfileMappers.updateResult(dto)
     }
 
     func uploadMyAvatar(_ request: ImageUploadRequest) async throws -> URL? {
+        guard let key = await sessionProvider.securityKey(), !key.isEmpty else {
+            throw APIError.unauthorized
+        }
         guard let url = URL(string: baseURL.absoluteString + "/api/bff/upload-my-avatar-v1") else {
             throw APIError.network("无效的请求地址")
         }
@@ -31,9 +36,7 @@ extension BFFAPIClient {
             contentType: request.contentType,
             data: request.data
         )
-        if let key = await sessionProvider.securityKey(), !key.isEmpty {
-            appendField(to: &body, boundary: boundary, name: "security_key", value: key)
-        }
+        appendField(to: &body, boundary: boundary, name: "security_key", value: key)
         appendField(to: &body, boundary: boundary, name: "scene", value: ImageUploadScene.userAvatar.rawValue)
         body.append(contentsOf: "--\(boundary)--\r\n".utf8)
 
@@ -48,8 +51,14 @@ extension BFFAPIClient {
         urlRequest.httpBody = body
 
         let data = try await execute(urlRequest)
-        let dto = try decode(UploadAvatarResponseDTO.self, from: data)
-        return CommunityMappers.url(dto.resolvedURL)
+        if let dto = try? decode(UploadAvatarResponseDTO.self, from: data),
+           let avatarURL = CommunityMappers.url(dto.resolvedURL) {
+            return avatarURL
+        }
+        if let profile = try? await myProfile() {
+            return profile.avatarURL
+        }
+        return nil
     }
 
     private func appendField(to body: inout Data, boundary: String, name: String, value: String) {

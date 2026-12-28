@@ -383,6 +383,59 @@ final class UserProfileAPIMappingTests: XCTestCase {
         XCTAssertEqual(direct.signature, "直接签名")
     }
 
+    func testMyProfileMapsCoinLevelAndEquippedMedalsFromSiteShape() async throws {
+        MockURLProtocol.handler = { _ in
+            Self.response(json: """
+            {
+              "code": 0,
+              "data": {
+                "profile": {
+                  "uid": 1426391,
+                  "nickname": "ccvon",
+                  "avatar": "https://api.lightnovel.fun/static/my_avatar_default_logged.png",
+                  "sign": "TA什么都没留下",
+                  "passer": 0,
+                  "exp": 140,
+                  "level": 1,
+                  "level_name": "平民",
+                  "next_exp": 251,
+                  "coin": 413,
+                  "balance": 0,
+                  "medals": [
+                    {"medal_id": 1, "name": "签到达人", "image": "//img.example.test/m.png", "equipped": 1},
+                    {"medal_id": 2, "name": "未佩戴", "image": "//img.example.test/n.png", "equipped": 0}
+                  ],
+                  "followers": 2,
+                  "following": 3,
+                  "publish_articles": 4
+                },
+                "stats": {"following": 3, "followers": 2, "publish_articles": 4}
+              }
+            }
+            """)
+        }
+        let client = makeClient(securityKey: "secret")
+
+        let user = try await client.myProfile()
+
+        XCTAssertEqual(user.uid, 1426391)
+        XCTAssertEqual(user.nickname, "ccvon")
+        XCTAssertEqual(
+            user.avatarURL?.absoluteString,
+            "https://api.lightnovel.fun/static/my_avatar_default_logged.png"
+        )
+        XCTAssertEqual(user.signature, "TA什么都没留下")
+        XCTAssertEqual(user.levelName, "平民")
+        XCTAssertEqual(user.level, 1)
+        XCTAssertEqual(user.exp, 140)
+        XCTAssertEqual(user.nextExp, 251)
+        XCTAssertEqual(user.coinBalance, 413)
+        XCTAssertFalse(user.isBrave)
+        XCTAssertEqual(user.medalBadges.map(\.name), ["签到达人"])
+        XCTAssertEqual(user.medalBadges.first?.imageURL?.absoluteString, "https://img.example.test/m.png")
+        XCTAssertEqual(user.badges, ["签到达人"])
+    }
+
     func testUserFeedSendsCursorAndMapsDynamicItems() async throws {
         var requests: [CapturedRequest] = []
         MockURLProtocol.handler = { request in

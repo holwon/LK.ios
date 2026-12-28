@@ -149,7 +149,10 @@ struct SignInWelfareView: View {
             Section {
                 Button {
                     Task {
-                        await model.claim(api: environment.api)
+                        _ = await model.claim(api: environment.api)
+                        if let balance = environment.dailySignInCoordinator.takeLatestCoinBalance() {
+                            sessionManager.updateCoinBalance(balance)
+                        }
                     }
                 } label: {
                     HStack {

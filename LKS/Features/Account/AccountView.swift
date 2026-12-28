@@ -6,6 +6,7 @@ struct AccountView: View {
     @State private var model = AccountViewModel()
     @State private var showsLogin = false
     @State private var showsLogoutConfirmation = false
+    @State private var showsLevelRules = false
 
     var body: some View {
         List {
@@ -27,14 +28,13 @@ struct AccountView: View {
             case .authenticated(let profile):
                 profileSection(profile)
                 messageSection
-                signInSection(profile: profile)
+                signInSection
                 Section {
                     NavigationLink(value: AppRoute.userProfile(uid: profile.uid)) {
                         Text("我的主页")
                     }
                     .accessibilityIdentifier("account.myProfile")
                 }
-                coinSection(profile)
                 profileActionsSection
             }
 
@@ -74,6 +74,9 @@ struct AccountView: View {
         .sheet(isPresented: $showsLogin) {
             LoginView()
         }
+        .sheet(isPresented: $showsLevelRules) {
+            LevelRulesView()
+        }
         .alert("退出登录", isPresented: $showsLogoutConfirmation) {
             Button("取消", role: .cancel) {}
             Button("退出", role: .destructive) {
@@ -83,6 +86,19 @@ struct AccountView: View {
             }
         } message: {
             Text("退出后将清除本机登录状态与私有缓存。")
+        }
+        .task(id: sessionManager.isAuthenticated) {
+            guard sessionManager.isAuthenticated else {
+                return
+            }
+            await sessionManager.refreshProfile(api: environment.api)
+        }
+        .refreshable {
+            await refreshMessageUnread()
+            guard sessionManager.isAuthenticated else {
+                return
+            }
+            await sessionManager.refreshProfile(api: environment.api)
         }
         .onAppear {
             Task {
@@ -194,10 +210,13 @@ struct AccountView: View {
         if status.signed {
             return "今日已签到"
         }
-        return status.claimable ? "可签到" : "今日未签到"
+        if status.claimable {
+            return "可签到"
+        }
+        return status.enabled ? "今日未签到" : "未开启"
     }
 
-    private func signInSection(profile: AccountViewModel.Profile) -> some View {
+    private var signInSection: some View {
         let status = environment.dailySignInCoordinator.todayStatus
         let statusText = signInStatusText
         return Section {
@@ -206,18 +225,11 @@ struct AccountView: View {
                     Label("签到福利", systemImage: "calendar")
                         .foregroundStyle(LKSColor.onSurface)
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(statusText)
-                            .font(LKSFont.caption)
-                            .foregroundStyle(
-                                (status?.signed ?? false) ? LKSColor.primary : LKSColor.onSurfaceVariant
-                            )
-                        if let balance = profile.coinBalance {
-                            Text("轻币 \(balance)")
-                                .font(LKSFont.badge)
-                                .foregroundStyle(LKSColor.star)
-                        }
-                    }
+                    Text(statusText)
+                        .font(LKSFont.caption)
+                        .foregroundStyle(
+                            (status?.signed ?? false) ? LKSColor.primary : LKSColor.onSurfaceVariant
+                        )
                 }
             }
             .accessibilityIdentifier("account.signIn")
@@ -287,47 +299,186 @@ struct AccountView: View {
 
     private func profileSection(_ profile: AccountViewModel.Profile) -> some View {
         Section {
-            HStack(spacing: 16) {
-                avatar(url: profile.avatarURL)
+            VStack(alignment: .leading, spacing: LKSSpacing.md) {
+                HStack(alignment: .center, spacing: LKSSpacing.md) {
+                    avatar(url: profile.avatarURL)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.nickname)
-                        .font(.title3.bold())
-                    Text("UID \(profile.uid)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(profile.nickname)
+                            .font(.title3.bold())
+                            .foregroundStyle(LKSColor.onSurface)
+                        HStack(spacing: LKSSpacing.sm) {
+                            Text(profile.uidText)
+                                .font(LKSFont.caption)
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                                .monospacedDigit()
+                            if profile.isBrave {
+                                Text("勇者")
+                                    .font(LKSFont.badge)
+                                    .foregroundStyle(LKSColor.star)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(LKSColor.star.opacity(0.16), in: Capsule())
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                if let level = profile.accountLevel {
+                    levelTrack(level)
+                }
+
+                HStack(spacing: LKSSpacing.lg) {
+                    if let userGroup = profile.userGroupText {
+                        HStack(spacing: 4) {
+                            Text("用户组")
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                            Text(userGroup)
+                                .foregroundStyle(LKSColor.onSurface)
+                                .accessibilityIdentifier("account.levelName")
+                        }
+                        .font(LKSFont.caption)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("account.userGroup")
+                    }
+                    HStack(spacing: 4) {
+                        Image(systemName: "c.circle.fill")
+                            .foregroundStyle(LKSColor.star)
+                            .accessibilityHidden(true)
+                        Text("轻币")
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                        Text(profile.coinBalance.map(String.init) ?? "—")
+                            .foregroundStyle(LKSColor.onSurface)
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("account.coinBalance")
+                    }
+                    .font(LKSFont.caption)
+                    Spacer(minLength: 0)
                 }
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func coinSection(_ profile: AccountViewModel.Profile) -> some View {
-        Section("轻币") {
-            HStack {
-                Text("轻币余额")
-                Spacer()
-                Text(profile.coinBalance.map(String.init) ?? "—")
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("account.coinBalance")
+    private func levelTrack(_ level: AccountLevel) -> some View {
+        VStack(alignment: .leading, spacing: LKSSpacing.xs) {
+            HStack(alignment: .center, spacing: LKSSpacing.sm) {
+                HStack(spacing: 4) {
+                    Text("积分")
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                    Text("\(level.exp)")
+                        .foregroundStyle(LKSColor.onSurface)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .accessibilityIdentifier("account.exp")
+                }
+                .font(LKSFont.caption)
+
+                if let hint = level.nextLevelHint {
+                    Text(hint)
+                        .font(LKSFont.badge)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    showsLevelRules = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看等级积分规则")
+                .accessibilityIdentifier("account.levelRules")
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(LKSColor.surfaceContainer)
+                    Capsule()
+                        .fill(LKSColor.primary)
+                        .frame(width: max(4, geometry.size.width * level.progressFraction))
+                }
+            }
+            .frame(height: 5)
+            .accessibilityElement()
+            .accessibilityLabel("等级积分进度")
+            .accessibilityValue("\(level.exp) 积分 · \(level.currentName)")
+            .accessibilityIdentifier("account.levelProgress")
+
+            HStack(spacing: 0) {
+                ForEach(Array(AccountLevel.names.enumerated()), id: \.offset) { index, name in
+                    Text(name)
+                        .font(.system(size: 10, weight: index == level.index ? .semibold : .regular))
+                        .foregroundStyle(
+                            index == level.index ? LKSColor.primary : LKSColor.onSurfaceVariant
+                        )
+                        .frame(maxWidth: .infinity)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
             }
         }
     }
 
     private func avatar(url: URL?) -> some View {
-        AsyncImage(url: url) { phase in
-            if case .success(let image) = phase {
-                image
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .foregroundStyle(.secondary)
+        ZStack {
+            Circle()
+                .fill(LKSColor.surfaceContainer)
+            Image(systemName: "person.crop.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(LKSColor.onSurfaceVariant.opacity(0.6))
+            if url != nil {
+                CachedAsyncImage(url: url, cache: environment.imageCache, contentMode: .fill)
             }
         }
         .frame(width: 64, height: 64)
         .clipShape(Circle())
         .accessibilityLabel("头像")
+    }
+}
+
+private struct LevelRulesView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("等级积分规则") {
+                    ForEach(Array(AccountLevel.names.enumerated()), id: \.offset) { index, name in
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            Text("\(AccountLevel.thresholds[index]) 积分起")
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                Section {
+                    Text("获取积分（暂未开放）")
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                }
+            }
+            .navigationTitle("等级积分规则")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("level-rules-done")
+                }
+            }
+        }
+        .accessibilityIdentifier("level-rules-screen")
     }
 }

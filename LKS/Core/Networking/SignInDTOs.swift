@@ -55,13 +55,20 @@ struct SignInDetailDTO: Decodable, Sendable {
     let today_signed: FlexibleBool?
 }
 
+struct SignInWalletDTO: Decodable, Sendable {
+    let coin: FlexibleInt?
+    let balance: FlexibleInt?
+    let todayCoin: FlexibleInt?
+}
+
 struct SignInClaimDTO: Decodable, Sendable {
     let rewardAmount: FlexibleInt?
-    let reward_amount: FlexibleInt?
     let balance: FlexibleInt?
     let coinBalance: FlexibleInt?
     let streakDays: FlexibleInt?
-    let streak_days: FlexibleInt?
+    let alreadyClaimed: FlexibleBool?
+    let wallet: SignInWalletDTO?
+    let signIn: SignInDetailDTO?
 }
 
 enum SignInMappers {
@@ -110,10 +117,13 @@ enum SignInMappers {
     }
 
     static func claimResult(_ dto: SignInClaimDTO) -> SignInClaimResult {
-        SignInClaimResult(
-            rewardAmount: dto.rewardAmount?.value ?? dto.reward_amount?.value ?? 0,
-            balance: dto.balance?.value ?? dto.coinBalance?.value,
-            streakDays: dto.streakDays?.value ?? dto.streak_days?.value
+        let wallet = dto.wallet
+        return SignInClaimResult(
+            rewardAmount: dto.rewardAmount?.value ?? wallet?.todayCoin?.value ?? 0,
+            balance: dto.balance?.value ?? dto.coinBalance?.value ?? wallet?.coin?.value ?? wallet?.balance?.value,
+            streakDays: dto.streakDays?.value,
+            alreadyClaimed: dto.alreadyClaimed?.value ?? false,
+            detail: dto.signIn.map(detail)
         )
     }
 

@@ -134,7 +134,8 @@ struct MedalCenterView: View {
     }
 
     private var equipGrid: some View {
-        VStack(alignment: .leading, spacing: LKSSpacing.md) {
+        let wearable = center.ownedMedals.isEmpty ? center.equippedMedals : center.ownedMedals
+        return VStack(alignment: .leading, spacing: LKSSpacing.md) {
             Text("已佩戴 \(center.equippedCount) / \(center.equippedLimit)")
                 .font(LKSFont.bodyMedium)
                 .foregroundStyle(LKSColor.onSurfaceVariant)
@@ -144,40 +145,20 @@ struct MedalCenterView: View {
                     .foregroundStyle(LKSColor.star)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
-                ForEach(center.equippedMedals) { medal in
-                    medalCell(medal, action: {
-                        Task { await toggle(medal, act: .unequip) }
-                    }, actionLabel: "卸下")
+                ForEach(wearable) { medal in
+                    let isEquipped = medal.equipped
+                    let canEquip = isEquipped || center.canEquipMore
+                    medalCell(
+                        medal,
+                        action: canEquip ? {
+                            Task { await toggle(medal, act: isEquipped ? .unequip : .equip) }
+                        } : nil,
+                        actionLabel: isEquipped ? "卸下" : (center.canEquipMore ? "佩戴" : nil)
+                    )
                 }
             }
-            if center.equippedMedals.isEmpty {
-                EmptyStateView(title: "还没有佩戴勋章", message: "完成任务或兑换勋章后即可佩戴", systemImage: "rosette")
-            }
-        }
-    }
-
-    private var taskGroups: some View {
-        VStack(alignment: .leading, spacing: LKSSpacing.lg) {
-            ForEach(center.taskGroups) { group in
-                VStack(alignment: .leading, spacing: LKSSpacing.sm) {
-                    Text(group.title)
-                        .font(LKSFont.sectionTitle)
-                    if !group.description.isEmpty {
-                        Text(group.description)
-                            .font(LKSFont.caption)
-                            .foregroundStyle(LKSColor.onSurfaceVariant)
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                        ForEach(group.medals) { medal in
-                            medalCell(medal, action: {
-                                Task { await claim(medal) }
-                            }, actionLabel: medal.canClaim ? "领取" : nil)
-                        }
-                    }
-                }
-            }
-            if center.taskGroups.isEmpty {
-                EmptyStateView(title: "暂无任务勋章", message: "完成站点任务可解锁勋章", systemImage: "rosette")
+            if wearable.isEmpty {
+                EmptyStateView(title: "还没有可佩戴的勋章", message: "完成任务或兑换勋章后即可佩戴", systemImage: "rosette")
             }
         }
     }
@@ -185,18 +166,31 @@ struct MedalCenterView: View {
     private var shopGrid: some View {
         VStack(alignment: .leading, spacing: LKSSpacing.lg) {
             if !center.taskGroups.isEmpty {
-                VStack(alignment: .leading, spacing: LKSSpacing.sm) {
-                    Text("任务勋章")
-                        .font(LKSFont.sectionTitle)
-                    Text("完成站内任务后领取")
-                        .font(LKSFont.caption)
-                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                VStack(alignment: .leading, spacing: LKSSpacing.md) {
+                    VStack(alignment: .leading, spacing: LKSSpacing.xs) {
+                        Text("任务勋章")
+                            .font(LKSFont.sectionTitle)
+                        Text("完成站内任务后领取")
+                            .font(LKSFont.caption)
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                    }
                     ForEach(center.taskGroups) { group in
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                            ForEach(group.medals) { medal in
-                                medalCell(medal, action: medal.canClaim ? {
-                                    Task { await claim(medal) }
-                                } : nil, actionLabel: medal.canClaim ? "领取" : medal.statusText)
+                        VStack(alignment: .leading, spacing: LKSSpacing.sm) {
+                            if !group.title.isEmpty {
+                                Text(group.title)
+                                    .font(LKSFont.bodyMedium)
+                                    .foregroundStyle(LKSColor.onSurface)
+                            }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
+                                ForEach(group.medals) { medal in
+                                    medalCell(
+                                        medal,
+                                        action: medal.canClaim ? {
+                                            Task { await claim(medal) }
+                                        } : nil,
+                                        actionLabel: medal.canClaim ? "领取" : medal.statusText
+                                    )
+                                }
                             }
                         }
                     }
@@ -275,7 +269,7 @@ struct MedalCenterView: View {
                     .font(LKSFont.captionMedium)
                     .buttonStyle(.borderedProminent)
                     .tint(LKSColor.primary)
-                    .accessibilityIdentifier("medal-action-\\(medal.id)")
+                    .accessibilityIdentifier("medal-action-\(medal.id)")
             }
         }
         .padding(LKSSpacing.md)
@@ -288,7 +282,13 @@ struct MedalCenterView: View {
         errorMessage = nil
         do {
             let loaded = try await environment.api.myMedalCenter(page: 1, pageSize: 24)
-            apply(loaded)
+            let owned: [Medal]
+            do {
+                owned = try await environment.api.myMedals()
+            } catch {
+                owned = loaded.ownedMedals
+            }
+            apply(loaded.withOwnedMedals(owned))
         } catch APIError.unauthorized {
             showsLogin = true
         } catch {
@@ -303,7 +303,7 @@ struct MedalCenterView: View {
         errorMessage = nil
         do {
             let loaded = try await environment.api.myMedalCenter(page: page, pageSize: 24)
-            apply(loaded)
+            apply(loaded.withOwnedMedals(center.ownedMedals))
         } catch {
             errorMessage = (error as? APIError)?.userMessage ?? "勋章加载失败"
         }
@@ -316,6 +316,12 @@ struct MedalCenterView: View {
         let size = max(loaded.shopPageSize, 1)
         let total = loaded.shopTotal ?? loaded.shopMedals.count
         pageCount = max(1, Int(ceil(Double(total) / Double(size))))
+        if let coin = loaded.coinBalance {
+            sessionManager.updateCoinBalance(coin)
+        }
+        sessionManager.updateMedalBadges(
+            loaded.equippedMedals.map { MedalBadge(name: $0.name, imageURL: $0.imageURL) }
+        )
     }
 
     private func toggle(_ medal: Medal, act: MedalToggleAction) async {

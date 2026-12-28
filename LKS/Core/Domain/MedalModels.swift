@@ -1,6 +1,6 @@
 import Foundation
 
-struct MedalBadge: Hashable, Sendable {
+struct MedalBadge: Hashable, Sendable, Codable {
     let name: String
     let imageURL: URL?
 
@@ -107,6 +107,8 @@ struct MedalCenter: Hashable, Sendable {
     let shopPage: Int
     let shopPageSize: Int
     let shopTotal: Int?
+    let ownedMedals: [Medal]
+    let coinBalance: Int?
 
     init(
         equippedLimit: Int = MedalCenter.defaultEquippedLimit,
@@ -116,7 +118,9 @@ struct MedalCenter: Hashable, Sendable {
         shopMedals: [Medal] = [],
         shopPage: Int = 1,
         shopPageSize: Int = 24,
-        shopTotal: Int? = nil
+        shopTotal: Int? = nil,
+        ownedMedals: [Medal] = [],
+        coinBalance: Int? = nil
     ) {
         self.equippedLimit = equippedLimit
         self.equippedCount = equippedCount
@@ -126,6 +130,8 @@ struct MedalCenter: Hashable, Sendable {
         self.shopPage = shopPage
         self.shopPageSize = shopPageSize
         self.shopTotal = shopTotal
+        self.ownedMedals = ownedMedals
+        self.coinBalance = coinBalance
     }
 
     var canEquipMore: Bool {
@@ -141,6 +147,21 @@ struct MedalCenter: Hashable, Sendable {
 
     var allTaskMedals: [Medal] {
         taskGroups.flatMap(\.medals)
+    }
+
+    func withOwnedMedals(_ medals: [Medal]) -> MedalCenter {
+        MedalCenter(
+            equippedLimit: equippedLimit,
+            equippedCount: equippedCount,
+            equippedMedals: equippedMedals,
+            taskGroups: taskGroups,
+            shopMedals: shopMedals,
+            shopPage: shopPage,
+            shopPageSize: shopPageSize,
+            shopTotal: shopTotal,
+            ownedMedals: medals,
+            coinBalance: coinBalance
+        )
     }
 }
 
