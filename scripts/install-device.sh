@@ -24,6 +24,11 @@ if [[ -z "${DEVELOPMENT_TEAM:-}" ]]; then
 fi
 
 if [[ -z "${DEVELOPMENT_TEAM:-}" ]]; then
+  DEVELOPMENT_TEAM="$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null \
+    | awk -F ' = ' '/teamID = / {gsub(/[;[:space:]]/, "", $2); print $2; exit}')"
+fi
+
+if [[ -z "${DEVELOPMENT_TEAM:-}" ]]; then
   cat >&2 <<'EOF'
 缺少 Apple 开发团队签名。
 
@@ -59,5 +64,6 @@ xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH"
 xcrun devicectl device process launch --device "$DEVICE_ID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 
 echo
-echo "已安装到设备 $DEVICE_ID。"
-echo "免费 Personal Team 签名 7 天后过期；到期前重新运行 ./scripts/install-device.sh 即可续签。"
+echo "已安装到设备 ${DEVICE_ID}。"
+echo "首次安装需在 iPhone 上信任开发者证书：设置 > 通用 > VPN 与设备管理 > 开发者 App，选择 Apple Development 并点信任。"
+echo "信任后打开 LKS；免费 Personal Team 签名 7 天后过期，到期前重新运行 ./scripts/install-device.sh 即可续签。"
