@@ -32,6 +32,7 @@ struct SearchView: View {
         .task {
             await viewModel.loadHistory()
             await viewModel.loadTaxonomy(api: environment.api)
+            await viewModel.loadHotSearchIfNeeded(api: environment.api)
         }
     }
 
@@ -172,7 +173,7 @@ struct SearchView: View {
         } else if !viewModel.books.isEmpty {
             resultGrid
         } else {
-            historyView
+            idleContent
         }
     }
 
@@ -257,76 +258,150 @@ struct SearchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var historyView: some View {
+    private var idleContent: some View {
         ScrollView {
-            if viewModel.history.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if viewModel.hasHotSearches {
+                    hotSearchSection
+                }
+                historySection
+            }
+        }
+        .refreshable {
+            await viewModel.refreshHotSearch(api: environment.api)
+        }
+    }
+
+    private var hotSearchSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("热搜榜")
+                    .font(LKSFont.headline)
+                    .foregroundStyle(LKSColor.onSurface)
+                Spacer()
+            }
+            .padding(.horizontal, LKSSpacing.screenMargin)
+            .padding(.top, LKSSpacing.md)
+            .padding(.bottom, LKSSpacing.sm)
+
+            ForEach(Array(viewModel.hotSearches.enumerated()), id: \.offset) { index, item in
+                Button {
+                    Task {
+                        await viewModel.selectHistory(item.title, api: environment.api)
+                    }
+                } label: {
+                    HStack(spacing: LKSSpacing.md) {
+                        Text("\(index + 1)")
+                            .font(LKSFont.captionMedium)
+                            .monospacedDigit()
+                            .foregroundStyle(index < 3 ? LKSColor.error : LKSColor.onSurfaceVariant)
+                            .frame(width: 20, alignment: .leading)
+                        Text(item.title)
+                            .font(LKSFont.body)
+                            .foregroundStyle(LKSColor.onSurface)
+                            .lineLimit(1)
+                        if let badge = item.badge, !badge.isEmpty {
+                            Text(badge)
+                                .font(LKSFont.badge)
+                                .foregroundStyle(LKSColor.primary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(LKSColor.primaryContainer, in: Capsule())
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.left")
+                            .font(.system(size: 13))
+                            .foregroundStyle(LKSColor.onSurfaceVariant)
+                    }
+                    .padding(.leading, LKSSpacing.screenMargin)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("热搜 \(item.title)")
+                .accessibilityHint("用该关键词搜索")
+                .accessibilityIdentifier("hot-search-\(index)")
+
+                Rectangle()
+                    .fill(LKSColor.outlineVariant)
+                    .frame(height: 0.5)
+                    .padding(.leading, LKSSpacing.screenMargin)
+            }
+            .padding(.bottom, LKSSpacing.md)
+        }
+    }
+
+    @ViewBuilder
+    private var historySection: some View {
+        if viewModel.history.isEmpty {
+            if !viewModel.hasHotSearches {
                 EmptyStateView(
                     title: "搜索",
                     message: "输入书名、作者或标签开始搜索",
                     systemImage: "magnifyingglass"
                 )
                 .frame(minHeight: 360)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("搜索历史")
-                            .font(LKSFont.headline)
-                            .foregroundStyle(LKSColor.onSurface)
-                        Spacer()
-                        Button("清空") {
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("搜索历史")
+                        .font(LKSFont.headline)
+                        .foregroundStyle(LKSColor.onSurface)
+                    Spacer()
+                    Button("清空") {
+                        Task {
+                            await viewModel.clearHistory()
+                        }
+                    }
+                    .font(LKSFont.bodyMedium)
+                    .foregroundStyle(LKSColor.primary)
+                }
+                .padding(.horizontal, LKSSpacing.screenMargin)
+                .padding(.vertical, LKSSpacing.md)
+
+                ForEach(viewModel.history, id: \.self) { term in
+                    HStack(spacing: LKSSpacing.md) {
+                        Button {
                             Task {
-                                await viewModel.clearHistory()
+                                await viewModel.selectHistory(term, api: environment.api)
                             }
-                        }
-                        .font(LKSFont.bodyMedium)
-                        .foregroundStyle(LKSColor.primary)
-                    }
-                    .padding(.horizontal, LKSSpacing.screenMargin)
-                    .padding(.vertical, LKSSpacing.md)
-
-                    ForEach(viewModel.history, id: \.self) { term in
-                        HStack(spacing: LKSSpacing.md) {
-                            Button {
-                                Task {
-                                    await viewModel.selectHistory(term, api: environment.api)
-                                }
-                            } label: {
-                                HStack(spacing: LKSSpacing.md) {
-                                    Image(systemName: "clock.arrow.circlepath")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(LKSColor.onSurfaceVariant)
-                                    Text(term)
-                                        .font(LKSFont.body)
-                                        .foregroundStyle(LKSColor.onSurface)
-                                    Spacer()
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("搜索 \(term)")
-                            .accessibilityHint("重新搜索该关键词")
-
-                            Button {
-                                Task {
-                                    await viewModel.deleteHistory(term)
-                                }
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 13, weight: .semibold))
+                        } label: {
+                            HStack(spacing: LKSSpacing.md) {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .font(.system(size: 16))
                                     .foregroundStyle(LKSColor.onSurfaceVariant)
-                                    .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                                Text(term)
+                                    .font(LKSFont.body)
+                                    .foregroundStyle(LKSColor.onSurface)
+                                Spacer()
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("删除 \(term)")
+                            .contentShape(Rectangle())
                         }
-                        .padding(.leading, LKSSpacing.screenMargin)
-                        .frame(minHeight: 48)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("搜索 \(term)")
+                        .accessibilityHint("重新搜索该关键词")
 
-                        Rectangle()
-                            .fill(LKSColor.outlineVariant)
-                            .frame(height: 0.5)
-                            .padding(.leading, LKSSpacing.screenMargin)
+                        Button {
+                            Task {
+                                await viewModel.deleteHistory(term)
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(LKSColor.onSurfaceVariant)
+                                .frame(width: LKSSize.touchTarget, height: LKSSize.touchTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("删除 \(term)")
                     }
+                    .padding(.leading, LKSSpacing.screenMargin)
+                    .frame(minHeight: 48)
+
+                    Rectangle()
+                        .fill(LKSColor.outlineVariant)
+                        .frame(height: 0.5)
+                        .padding(.leading, LKSSpacing.screenMargin)
                 }
             }
         }

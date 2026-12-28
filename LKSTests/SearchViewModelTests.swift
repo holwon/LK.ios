@@ -154,6 +154,48 @@ final class SearchViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.taxonomy?.tags.map(\.name), ["冒险"])
     }
 
+    func testHotSearchLoadsOnceWithinTTL() async {
+        let api = FakeAPIClient()
+        api.hotSearchItems = [
+            HotSearchItem(id: "1", title: "药火煅刀", badge: "热"),
+            HotSearchItem(id: "2", title: "流转")
+        ]
+        let viewModel = SearchViewModel(historyStore: makeHistoryStore())
+
+        await viewModel.loadHotSearchIfNeeded(api: api)
+        XCTAssertEqual(viewModel.hotSearches.map(\.title), ["药火煅刀", "流转"])
+        let firstCount = api.hotSearchCallCount
+
+        await viewModel.loadHotSearchIfNeeded(api: api)
+        XCTAssertEqual(api.hotSearchCallCount, firstCount, "10 分钟内不应重复请求")
+    }
+
+    func testHotSearchFailureHidesSection() async {
+        let api = FakeAPIClient()
+        api.hotSearchError = APIError.network("断网")
+        let viewModel = SearchViewModel(historyStore: makeHistoryStore())
+
+        await viewModel.loadHotSearchIfNeeded(api: api)
+
+        XCTAssertFalse(viewModel.hasHotSearches)
+        XCTAssertFalse(viewModel.isHotSearchFresh)
+    }
+
+    func testRefreshHotSearchReloadsAfterFailure() async {
+        let api = FakeAPIClient()
+        api.hotSearchError = APIError.network("断网")
+        let viewModel = SearchViewModel(historyStore: makeHistoryStore())
+        await viewModel.refreshHotSearch(api: api)
+        XCTAssertFalse(viewModel.hasHotSearches)
+
+        api.hotSearchError = nil
+        api.hotSearchItems = [HotSearchItem(id: "1", title: "流转")]
+        await viewModel.refreshHotSearch(api: api)
+
+        XCTAssertEqual(viewModel.hotSearches.map(\.title), ["流转"])
+        XCTAssertTrue(viewModel.isHotSearchFresh)
+    }
+
     private func makeHistoryStore() -> SearchHistoryStore {
         SearchHistoryStore(directory: makeHistoryDirectory())
     }

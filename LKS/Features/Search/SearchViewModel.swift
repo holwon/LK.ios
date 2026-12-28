@@ -10,8 +10,10 @@ final class SearchViewModel {
     private(set) var selectedChannel: TaxonomyItem?
     private(set) var selectedTag: TaxonomyItem?
     private(set) var history: [String] = []
+    private(set) var hotSearches: [HotSearchItem] = []
     private(set) var state = BookListState()
     private(set) var activeQuery = ""
+    private var hotSearchLoadedAt: Date?
 
     private let historyStore: SearchHistoryStore
     private let pageSize: Int
@@ -53,11 +55,40 @@ final class SearchViewModel {
         state.phase == .loaded && state.books.isEmpty && !activeQuery.isEmpty
     }
 
+    var hasHotSearches: Bool {
+        !hotSearches.isEmpty
+    }
+
+    var isHotSearchFresh: Bool {
+        guard !hotSearches.isEmpty, let loadedAt = hotSearchLoadedAt else {
+            return false
+        }
+        return Date().timeIntervalSince(loadedAt) < Self.hotSearchTTL
+    }
+
     func loadTaxonomy(api: any APIClient) async {
         guard taxonomy == nil else {
             return
         }
         taxonomy = try? await api.searchTaxonomy()
+    }
+
+    func loadHotSearchIfNeeded(api: any APIClient) async {
+        guard !isHotSearchFresh else {
+            return
+        }
+        await refreshHotSearch(api: api)
+    }
+
+    func refreshHotSearch(api: any APIClient) async {
+        do {
+            let items = try await api.hotSearch()
+            hotSearches = items
+            hotSearchLoadedAt = items.isEmpty ? nil : Date()
+        } catch {
+            hotSearches = []
+            hotSearchLoadedAt = nil
+        }
     }
 
     func loadHistory() async {
@@ -192,6 +223,8 @@ final class SearchViewModel {
         try? await historyStore.clear()
         history = []
     }
+
+    private static let hotSearchTTL: TimeInterval = 10 * 60
 
     private func refilter(api: any APIClient) async {
         guard !activeQuery.isEmpty else {
