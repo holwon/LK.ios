@@ -253,6 +253,8 @@ struct DynamicInteractionBar: View {
     var onFavorite: (() -> Void)?
     var commentLink: AppRoute?
     var onComment: (() -> Void)?
+    var repostCount: Int? = nil
+    var onRepost: (() -> Void)?
 
     var body: some View {
         HStack(spacing: LKSSpacing.lg) {
@@ -271,6 +273,15 @@ struct DynamicInteractionBar: View {
                 identifier: "\(identifierPrefix)-favorite",
                 action: onFavorite
             )
+            if let onRepost {
+                actionView(
+                    systemImage: "arrow.2.squarepath",
+                    count: repostCount ?? item.repostCount,
+                    label: "转发",
+                    identifier: "\(identifierPrefix)-repost",
+                    action: onRepost
+                )
+            }
             Spacer(minLength: 0)
         }
         .foregroundStyle(LKSColor.onSurfaceVariant)
@@ -349,6 +360,7 @@ struct DynamicCardView: View {
     var onFavorite: (() -> Void)?
     var onDelete: (() -> Void)?
     var onOpenPoll: ((DynamicPoll) -> Void)?
+    var onRepost: (() -> Void)?
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
@@ -379,12 +391,18 @@ struct DynamicCardView: View {
                     }
                 }
             }
+            if let quote = item.quoteDynamic {
+                DynamicQuoteCard(quote: quote) {
+                    guard !quote.unavailable else { return }
+                }
+            }
             DynamicInteractionBar(
                 item: item,
                 identifierPrefix: "dynamic-\(item.id)",
                 onLike: onLike,
                 onFavorite: onFavorite,
-                commentLink: AppRoute.dynamicDetail(dynamicID: item.id)
+                commentLink: AppRoute.dynamicDetail(dynamicID: item.id),
+                onRepost: onRepost
             )
         }
         .padding(LKSSpacing.lg)

@@ -21,6 +21,7 @@ struct DynamicFeedView: View {
     @State private var pendingPublishAfterLogin = false
     @State private var hasAppeared = false
     @State private var activePoll: (item: DynamicItem, poll: DynamicPoll)?
+    @State private var repostTarget: DynamicItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -115,6 +116,18 @@ struct DynamicFeedView: View {
                     fallback: route.pair.poll
                 )
             }
+        }
+        .sheet(item: $repostTarget) { item in
+            DynamicRepostSheet(
+                item: item,
+                api: environment.api,
+                onSubmitted: { result in
+                    await viewModel.applyRepostResult(result, cache: environment.communityCache)
+                },
+                onRequiresLogin: {
+                    showsLoginSheet = true
+                }
+            )
         }
         .sheet(item: activeSheetBinding) { sheet in
             switch sheet {

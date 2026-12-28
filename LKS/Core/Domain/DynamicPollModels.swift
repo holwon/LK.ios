@@ -296,6 +296,13 @@ struct RepostDraft: Hashable, Sendable {
         self.topicTags = topicTags
         self.requestID = requestID
     }
+
+    var validationError: String? {
+        if content.count > Self.contentLimit {
+            return "附言不能超过 \(Self.contentLimit) 字"
+        }
+        return nil
+    }
 }
 
 struct RepostResult: Hashable, Sendable {

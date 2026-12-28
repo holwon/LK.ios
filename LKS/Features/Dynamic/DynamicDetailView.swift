@@ -30,6 +30,7 @@ struct DynamicDetailView: View {
     @State private var detailFeedback: String?
     @State private var showsDeleteConfirm = false
     @State private var activePoll: DynamicPoll?
+    @State private var repostTarget: DynamicItem?
 
     init(dynamicID: Int, focusCommentID: Int? = nil) {
         self.dynamicID = dynamicID
@@ -140,6 +141,20 @@ struct DynamicDetailView: View {
                     .accessibilityIdentifier("dynamic-detail-menu")
                 }
             }
+        }
+        .sheet(item: $repostTarget) { item in
+            DynamicRepostSheet(
+                item: item,
+                api: environment.api,
+                onSubmitted: { result in
+                    guard !result.noop else { return }
+                    viewModel.applyRepostCount(result.quoteDynamicID ?? result.item?.quoteDynamic.flatMap { Int($0.id) } ?? item.id)
+                    await environment.communityCache.invalidateDynamic(dynamicID: item.id)
+                },
+                onRequiresLogin: {
+                    showsDetailLoginSheet = true
+                }
+            )
         }
         .sheet(item: $activePoll) { poll in
             DynamicPollSheet(
@@ -302,6 +317,11 @@ struct DynamicDetailView: View {
                     activePoll = poll
                 }
             }
+            if let quote = item.quoteDynamic {
+                DynamicQuoteCard(quote: quote) {
+                    guard !quote.unavailable else { return }
+                }
+            }
             Divider()
                 .overlay(LKSColor.outlineVariant)
             DynamicInteractionBar(
@@ -327,6 +347,14 @@ struct DynamicDetailView: View {
                 },
                 onComment: {
                     commentsViewModel.openComposer(isGuest: isGuest)
+                },
+                repostCount: item.repostCount,
+                onRepost: item.isOwned(by: sessionManager.session?.uid) ? nil : {
+                    if isGuest {
+                        showsDetailLoginSheet = true
+                    } else {
+                        repostTarget = item
+                    }
                 }
             )
             DynamicCommentsSectionView(

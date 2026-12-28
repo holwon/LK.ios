@@ -135,6 +135,13 @@ final class DynamicDetailViewModel {
         deleteError = nil
     }
 
+    func applyRepostCount(_ dynamicID: Int? = nil) {
+        guard let item, item.id == dynamicID || dynamicID == nil else {
+            return
+        }
+        self.item = item.copy(repostCount: item.repostCount + 1)
+    }
+
     func applyPoll(_ poll: DynamicPoll, cache: CommunityCache) {
         guard let item else {
             return

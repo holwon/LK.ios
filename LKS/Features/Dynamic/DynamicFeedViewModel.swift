@@ -219,6 +219,27 @@ final class DynamicFeedViewModel {
         }
     }
 
+    func seedForTesting(items: [DynamicItem], tab: DynamicFeedTab) {
+        states[tab] = FeedState(items: items, currentPage: 1)
+        selectedTab = tab
+    }
+
+    func applyRepostResult(_ result: RepostResult, cache: CommunityCache) {
+        guard !result.noop else {
+            return
+        }
+        let quoteID = result.quoteDynamicID
+            ?? result.item?.quoteDynamic.flatMap { Int($0.id) }
+        if let quoteID, let quoted = item(withID: quoteID) {
+            replaceItem(quoted.copy(repostCount: quoted.repostCount + 1))
+        }
+        if let created = result.item {
+            Task {
+                await prependPublishedItem(created, tab: selectedTab, cache: cache)
+            }
+        }
+    }
+
     func applyPoll(_ poll: DynamicPoll, for dynamicID: Int, cache: CommunityCache) {
         guard let updatedItem = item(withID: dynamicID)?.copy(poll: poll) else {
             return
