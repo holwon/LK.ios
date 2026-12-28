@@ -129,6 +129,10 @@ final class SessionManager {
         loginError = nil
     }
 
+    func apply(session: Session) {
+        state = .authenticated(session)
+    }
+
     static func loginMessage(for error: Error) -> String {
         guard let apiError = error as? APIError else {
             return "登录失败，请稍后重试"

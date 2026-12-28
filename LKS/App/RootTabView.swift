@@ -4,6 +4,8 @@ struct RootTabView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var signInToast: String?
 
     var body: some View {
         TabView {
@@ -28,6 +30,7 @@ struct RootTabView: View {
         }
         .task {
             await refreshMessageUnread()
+            await runDailySignInIfNeeded()
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else {
@@ -35,16 +38,19 @@ struct RootTabView: View {
             }
             Task {
                 await refreshMessageUnread()
+                await runDailySignInIfNeeded()
             }
         }
         .onChange(of: sessionManager.state) { _, state in
             switch state {
-            case .authenticated:
+            case .authenticated(let session):
+                environment.dailySignInCoordinator.prepareForAccount(uid: session.uid)
                 Task {
                     await environment.messageStore.refresh(
                         api: environment.api,
                         isLoggedIn: true
                     )
+                    await runDailySignInIfNeeded()
                 }
             case .guest:
                 Task {
@@ -55,6 +61,62 @@ struct RootTabView: View {
                 break
             }
         }
+        .overlay(alignment: .bottom) {
+            if let signInToast {
+                LKSToast(message: signInToast)
+                    .accessibilityIdentifier("sign-in-auto-toast")
+                    .task(id: signInToast) {
+                        try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled else {
+                            return
+                        }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            self.signInToast = nil
+                        }
+                    }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: signInToast)
+    }
+
+    private func runDailySignInIfNeeded() async {
+        guard let uid = sessionManager.session?.uid else {
+            return
+        }
+        let outcome = await environment.dailySignInCoordinator.checkAndSignIn(
+            api: environment.api,
+            uid: uid
+        )
+        switch outcome {
+        case .claimed(let rewardAmount, let balance):
+            updateCoinBalance(balance)
+            let message = rewardAmount > 0
+                ? "签到成功，获得 \(rewardAmount) 轻币"
+                : "签到成功"
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                signInToast = message
+            }
+        case .alreadySigned, .alreadySignedLocally, .notClaimable, .failed:
+            break
+        }
+    }
+
+    private func updateCoinBalance(_ balance: Int?) {
+        guard let balance, let current = environment.sessionStore.session else {
+            return
+        }
+        let updated = Session(
+            uid: current.uid,
+            securityKey: current.securityKey,
+            profile: UserProfile(
+                uid: current.uid,
+                nickname: current.profile.nickname,
+                avatarURL: current.profile.avatarURL,
+                coinBalance: balance
+            )
+        )
+        try? environment.sessionStore.save(updated)
+        sessionManager.apply(session: updated)
     }
 
     private var myTabBadge: Int {
@@ -127,6 +189,8 @@ extension View {
                 )
             case .coverViewer(let url, let title, let transitionID):
                 CoverViewerDestinationView(url: url, title: title, transitionID: transitionID)
+            case .signInWelfare:
+                SignInWelfareView()
             }
         }
     }

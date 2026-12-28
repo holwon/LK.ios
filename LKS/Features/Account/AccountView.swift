@@ -12,6 +12,7 @@ struct AccountView: View {
             switch model.state {
             case .guest:
                 guestSection
+                guestSignInSection
                 guestMessageSection
             case .restoring:
                 Section {
@@ -25,6 +26,7 @@ struct AccountView: View {
             case .authenticated(let profile):
                 profileSection(profile)
                 messageSection
+                signInSection(profile: profile)
                 Section {
                     NavigationLink(value: AppRoute.userProfile(uid: profile.uid)) {
                         Text("我的主页")
@@ -109,6 +111,65 @@ struct AccountView: View {
                 }
             }
             .accessibilityIdentifier("account.messages")
+        }
+    }
+
+    private var guestSignInSection: some View {
+        Section {
+            Button {
+                showsLogin = true
+            } label: {
+                HStack(spacing: LKSSpacing.sm) {
+                    Label("签到福利", systemImage: "calendar")
+                        .foregroundStyle(LKSColor.onSurface)
+                    Spacer()
+                    Text("登录后签到")
+                        .font(LKSFont.caption)
+                        .foregroundStyle(LKSColor.onSurfaceVariant)
+                }
+                .frame(minHeight: LKSSize.touchTarget)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("account.signInLoginPrompt")
+        }
+    }
+
+    private var signInStatusText: String {
+        guard let status = environment.dailySignInCoordinator.todayStatus else {
+            return "今日未签到"
+        }
+        if status.signed {
+            return "今日已签到"
+        }
+        return status.claimable ? "可签到" : "今日未签到"
+    }
+
+    private func signInSection(profile: AccountViewModel.Profile) -> some View {
+        let status = environment.dailySignInCoordinator.todayStatus
+        let statusText = signInStatusText
+        return Section {
+            NavigationLink(value: AppRoute.signInWelfare) {
+                HStack(spacing: LKSSpacing.sm) {
+                    Label("签到福利", systemImage: "calendar")
+                        .foregroundStyle(LKSColor.onSurface)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(statusText)
+                            .font(LKSFont.caption)
+                            .foregroundStyle(
+                                (status?.signed ?? false) ? LKSColor.primary : LKSColor.onSurfaceVariant
+                            )
+                        if let balance = profile.coinBalance {
+                            Text("轻币 \(balance)")
+                                .font(LKSFont.badge)
+                                .foregroundStyle(LKSColor.star)
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("account.signIn")
+            .accessibilityLabel("签到福利")
+            .accessibilityValue(statusText)
         }
     }
 

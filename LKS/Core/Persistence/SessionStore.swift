@@ -57,6 +57,23 @@ final class SessionStore {
         keychain.delete(key: Self.storageKey)
         session = nil
     }
+
+    func updateCoinBalance(_ balance: Int?, nickname: String? = nil, avatarURL: URL? = nil) throws {
+        guard let current = session else {
+            return
+        }
+        let updated = Session(
+            uid: current.uid,
+            securityKey: current.securityKey,
+            profile: UserProfile(
+                uid: current.uid,
+                nickname: nickname ?? current.profile.nickname,
+                avatarURL: avatarURL ?? current.profile.avatarURL,
+                coinBalance: balance ?? current.profile.coinBalance
+            )
+        )
+        try save(updated)
+    }
 }
 
 extension SessionStore: SessionProviding {

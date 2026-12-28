@@ -16,6 +16,8 @@ final class AppEnvironment {
     let communityCache: CommunityCache
     let dynamicUnreadStore: DynamicUnreadStore
     let messageStore: MessageUnreadStore
+    let signInStateStore: SignInStateStore
+    let dailySignInCoordinator: DailySignInCoordinator
 
     var session: Session? {
         sessionStore.session
@@ -37,7 +39,8 @@ final class AppEnvironment {
         imageCache: ImageCache,
         communityCache: CommunityCache,
         dynamicUnreadStore: DynamicUnreadStore,
-        messageStore: MessageUnreadStore = MessageUnreadStore()
+        messageStore: MessageUnreadStore = MessageUnreadStore(),
+        signInStateStore: SignInStateStore? = nil
     ) {
         self.api = api
         self.sessionStore = sessionStore
@@ -51,6 +54,9 @@ final class AppEnvironment {
         self.communityCache = communityCache
         self.dynamicUnreadStore = dynamicUnreadStore
         self.messageStore = messageStore
+        let resolvedSignInStore = signInStateStore ?? SignInStateStore(scope: "shared")
+        self.signInStateStore = resolvedSignInStore
+        self.dailySignInCoordinator = DailySignInCoordinator(stateStore: resolvedSignInStore)
     }
 
     static func live() -> AppEnvironment {
