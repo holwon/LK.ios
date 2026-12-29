@@ -108,6 +108,47 @@ final class LibraryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
+    func testCancelledSyncLeavesLocalDataWithoutError() async throws {
+        let store = makeStore()
+        try await store.saveShelf([Self.shelfRecord(bookID: 5)])
+        let api = FakeAPIClient()
+        api.bookshelfError = APIError.cancelled
+        let viewModel = LibraryViewModel()
+
+        await viewModel.load(store: store, api: api, isLoggedIn: true)
+
+        XCTAssertEqual(viewModel.shelf.map(\.bookID), [5])
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    func testCancelledRemoveFromShelfKeepsShelfWithoutError() async throws {
+        let store = makeStore()
+        try await store.saveShelf([Self.shelfRecord(bookID: 9)])
+        let api = FakeAPIClient()
+        api.toggleShelfError = APIError.cancelled
+        let viewModel = LibraryViewModel()
+        await viewModel.load(store: store, api: api, isLoggedIn: false)
+
+        await viewModel.removeFromShelf(bookID: 9, store: store, api: api, isLoggedIn: true)
+
+        XCTAssertEqual(viewModel.shelf.map(\.bookID), [9])
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    func testCancelledDeleteHistoryKeepsHistoryWithoutError() async throws {
+        let store = makeStore()
+        try await store.saveHistory([Self.historyRecord(bookID: 5)])
+        let api = FakeAPIClient()
+        api.deleteHistoryError = APIError.cancelled
+        let viewModel = LibraryViewModel()
+        await viewModel.load(store: store, api: api, isLoggedIn: false)
+
+        await viewModel.deleteHistory(bookID: 5, store: store, api: api, isLoggedIn: true)
+
+        XCTAssertEqual(viewModel.history.map(\.bookID), [5])
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
     func testGuestRemoveFromShelfUpdatesLocalStore() async throws {
         let store = makeStore()
         try await store.saveShelf([Self.shelfRecord(bookID: 9)])

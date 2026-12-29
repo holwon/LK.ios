@@ -153,6 +153,8 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var bookDetailResponses: [BookDetailResponse] = []
     var bookVolumesResponses: [BookVolumesResponse] = []
     var volumeChaptersResponses: [VolumeChaptersResponse] = []
+    var volumeChaptersByVolume: [Int: [VolumeChaptersResponse]] = [:]
+    private let volumeChaptersLock = NSLock()
     var readerBootstrapResponses: [ReaderBootstrapResponse] = []
     var chapterDetailResponses: [ChapterDetailResponse] = []
     var chapterParagraphsResponses: [ChapterParagraphsResponse] = []
@@ -280,19 +282,42 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     var bookVolumesDelayNanoseconds: UInt64 = 0
+    var bookVolumesError: (any Error)?
 
     func bookVolumes(bookID: Int, page: Int, pageSize: Int) async throws -> VolumePage {
         bookVolumesCallCount += 1
         if bookVolumesDelayNanoseconds > 0 {
             try? await Task.sleep(nanoseconds: bookVolumesDelayNanoseconds)
         }
+        if let bookVolumesError {
+            throw bookVolumesError
+        }
         return try consume(&bookVolumesResponses)
     }
 
     func volumeChapters(volumeID: Int, page: Int, pageSize: Int) async throws -> ChapterPage {
-        volumeChaptersCallCount += 1
-        volumeChapterRequests.append((volumeID: volumeID, page: page))
-        return try consume(&volumeChaptersResponses)
+        let response: VolumeChaptersResponse? = volumeChaptersLock.withLock {
+            volumeChaptersCallCount += 1
+            volumeChapterRequests.append((volumeID: volumeID, page: page))
+            if var responses = volumeChaptersByVolume[volumeID], !responses.isEmpty {
+                let response = responses.removeFirst()
+                volumeChaptersByVolume[volumeID] = responses
+                return response
+            }
+            if !volumeChaptersResponses.isEmpty {
+                return volumeChaptersResponses.removeFirst()
+            }
+            return nil
+        }
+        guard let response else {
+            throw APIError.network("没有预设响应")
+        }
+        switch response {
+        case .success(let page):
+            return page
+        case .failure(let error):
+            throw error
+        }
     }
 
     func chapterDetail(bookID: Int, chapterID: Int) async throws -> ChapterDetail {

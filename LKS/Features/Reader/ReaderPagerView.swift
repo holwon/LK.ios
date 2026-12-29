@@ -48,7 +48,10 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
             paragraphs: paragraphs,
-            hitFlash: hitFlash
+            hitFlash: hitFlash,
+            speechHighlight: speechHighlight,
+            annotationHighlights: annotationHighlights,
+            isSpread: isSpread
         )
         return controller
     }
@@ -70,7 +73,10 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
             paragraphs: paragraphs,
-            hitFlash: hitFlash
+            hitFlash: hitFlash,
+            speechHighlight: speechHighlight,
+            annotationHighlights: annotationHighlights,
+            isSpread: isSpread
         )
     }
 }
@@ -241,6 +247,12 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 pageController.applyHitFlash(hitFlash)
                 pageController.applySpeechHighlight(speechHighlight)
                 pageController.applyAnnotationHighlights(annotationHighlights)
+                pageController.updateCanGoNextChapter(canGoNextChapter)
+            }
+            for controller in viewControllers ?? [] {
+                if let spread = controller as? ReaderSpreadPageViewController {
+                    spread.updateCanGoNextChapter(canGoNextChapter)
+                }
             }
         }
     }
@@ -409,6 +421,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                     hitFlash: hitFlash,
                     speechHighlight: speechHighlight,
                     annotationHighlights: annotationHighlights,
+                    canGoNextChapter: canGoNextChapter,
                     onParagraphComment: onParagraphComment,
                     onAnnotationSelection: onAnnotationSelection,
                     onAnnotationAction: onAnnotationAction,
@@ -431,6 +444,8 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 hitFlash: hitFlash,
                 speechHighlight: speechHighlight,
                 annotationHighlights: annotationHighlights,
+                isLastPage: index == pages.count - 1,
+                canGoNextChapter: canGoNextChapter,
                 onParagraphComment: onParagraphComment
             )
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
@@ -468,7 +483,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         }
         var view = touch.view
         while let current = view {
-            if current is ParagraphBadgeControl {
+            if current is ParagraphBadgeControl || current is UIButton {
                 return false
             }
             view = current.superview
@@ -582,6 +597,9 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     fileprivate var onAnnotationTap: ((UUID) -> Void)?
     private let pageView = ReaderPageView()
     private let textPageView = ReaderTextPageView()
+    private let isLastPage: Bool
+    private var canGoNextChapter: Bool
+    private var nextChapterButton: UIButton?
 
     init(
         page: ReaderPage,
@@ -592,6 +610,8 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         hitFlash: ReaderHitFlash?,
         speechHighlight: ReadAloudSentence?,
         annotationHighlights: [AnnotationHighlight],
+        isLastPage: Bool,
+        canGoNextChapter: Bool,
         onParagraphComment: ((Int) -> Void)?
     ) {
         self.page = page
@@ -603,6 +623,8 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         self.hitFlash = hitFlash
         self.speechHighlight = speechHighlight
         self.annotationHighlights = annotationHighlights
+        self.isLastPage = isLastPage
+        self.canGoNextChapter = canGoNextChapter
         self.onParagraphComment = onParagraphComment
         usesTextView = page.images.isEmpty && !page.lines.isEmpty
         super.init(nibName: nil, bundle: nil)
@@ -663,6 +685,67 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             ]
         }
         view.addSubview(contentView)
+        updateNextChapterEntry()
+    }
+
+    func updateCanGoNextChapter(_ canGoNextChapter: Bool) {
+        guard self.canGoNextChapter != canGoNextChapter else {
+            return
+        }
+        self.canGoNextChapter = canGoNextChapter
+        updateNextChapterEntry()
+    }
+
+    private func updateNextChapterEntry() {
+        if isLastPage, canGoNextChapter {
+            guard nextChapterButton == nil else {
+                return
+            }
+            let button = UIButton(type: .system)
+            var config = UIButton.Configuration.filled()
+            config.title = "下一章"
+            config.image = UIImage(systemName: "chevron.right")
+            config.imagePlacement = .trailing
+            config.imagePadding = 4
+            config.baseBackgroundColor = theme.uiTextColor.withAlphaComponent(0.08)
+            config.baseForegroundColor = theme.uiTextColor
+            config.cornerStyle = .capsule
+            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 12)
+            button.configuration = config
+            button.accessibilityIdentifier = "reader-next-chapter-entry"
+            button.accessibilityLabel = "下一章"
+            button.addTarget(self, action: #selector(handleNextChapter), for: .touchUpInside)
+            view.addSubview(button)
+            nextChapterButton = button
+            view.setNeedsLayout()
+        } else if let button = nextChapterButton {
+            button.removeFromSuperview()
+            nextChapterButton = nil
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let button = nextChapterButton else {
+            return
+        }
+        let bounds = view.bounds
+        let maxWidth = max(44, bounds.width - 40)
+        let fitting = button.sizeThatFits(CGSize(width: maxWidth, height: 44))
+        let height = max(44, fitting.height)
+        let width = min(maxWidth, max(96, fitting.width))
+        let bottomInset = ReaderPageMetrics.bottom
+        let y = bounds.height - bottomInset + max(0, (bottomInset - height) / 2)
+        button.frame = CGRect(
+            x: bounds.midX - width / 2,
+            y: min(y, bounds.height - height - 2),
+            width: width,
+            height: height
+        )
+    }
+
+    @objc private func handleNextChapter() {
+        onNextPage?()
     }
 
     func updateParagraphs(
@@ -713,6 +796,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
 
 final class ReaderSpreadPageViewController: UIViewController {
     private let stack = UIStackView()
+    private var pageControllers: [ReaderPageViewController] = []
     let indices: [Int]
     private let onAnnotationTap: ((UUID) -> Void)?
 
@@ -726,6 +810,7 @@ final class ReaderSpreadPageViewController: UIViewController {
         hitFlash: ReaderHitFlash?,
         speechHighlight: ReadAloudSentence?,
         annotationHighlights: [AnnotationHighlight],
+        canGoNextChapter: Bool,
         onParagraphComment: ((Int) -> Void)?,
         onAnnotationSelection: ((NSRange) -> AnnotationSelection?)?,
         onAnnotationAction: ((AnnotationSelection, ReaderAnnotationAction) -> Void)?,
@@ -756,14 +841,23 @@ final class ReaderSpreadPageViewController: UIViewController {
                 hitFlash: hitFlash,
                 speechHighlight: speechHighlight,
                 annotationHighlights: annotationHighlights,
+                isLastPage: index == pages.count - 1,
+                canGoNextChapter: canGoNextChapter,
                 onParagraphComment: onParagraphComment
             )
             pageController.onAnnotationSelection = onAnnotationSelection
             pageController.onAnnotationAction = onAnnotationAction
             pageController.onAnnotationTap = onAnnotationTap
+            pageControllers.append(pageController)
             addChild(pageController)
             stack.addArrangedSubview(pageController.view)
             pageController.didMove(toParent: self)
+        }
+    }
+
+    func updateCanGoNextChapter(_ canGoNextChapter: Bool) {
+        for pageController in pageControllers {
+            pageController.updateCanGoNextChapter(canGoNextChapter)
         }
     }
 

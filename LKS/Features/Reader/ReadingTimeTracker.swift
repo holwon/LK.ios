@@ -125,6 +125,13 @@ final class ReadingTimeTracker {
         enqueue { await self.store.markChapterCompleted(bookID: currentBookID, chapterID: chapterID) }
     }
 
+    func markChapterVisited(_ chapterID: Int) {
+        guard let currentBookID = bookID, chapterID > 0 else {
+            return
+        }
+        enqueue { await self.store.markChapterVisited(bookID: currentBookID, chapterID: chapterID) }
+    }
+
     func stop() {
         guard state != .idle else {
             return

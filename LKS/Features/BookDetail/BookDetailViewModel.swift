@@ -134,6 +134,8 @@ final class BookDetailViewModel {
         do {
             let volumes = try await Self.fetchAllVolumes(api: api, bookID: bookID)
             sections = Self.makeSections(detailVolumes: book.volumes, fetchedVolumes: volumes)
+        } catch APIError.cancelled {
+            return
         } catch let error as APIError {
             catalogErrorMessage = error.userMessage
         } catch {
@@ -245,6 +247,8 @@ final class BookDetailViewModel {
             }
             try await updateLocalShelf(book: book, add: add, libraryStore: libraryStore)
             inShelf = add
+        } catch APIError.cancelled {
+            return
         } catch let error as APIError {
             actionErrorMessage = error.userMessage
         } catch {

@@ -269,6 +269,44 @@ final class BookDetailViewModelTests: XCTestCase {
         XCTAssertTrue(removedRecords.isEmpty)
     }
 
+    func testCancelledShelfActionKeepsStateWithoutError() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book())]
+        api.bookVolumesResponses = [.success(VolumePage(volumes: [], hasNext: false))]
+        api.readerBootstrapResponses = [.success(bootstrap(inShelf: false))]
+        api.toggleShelfError = APIError.cancelled
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        await viewModel.load(api: api, libraryStore: store)
+        await viewModel.toggleShelf(api: api, libraryStore: store, isGuest: false)
+
+        XCTAssertFalse(viewModel.inShelf)
+        XCTAssertNil(viewModel.actionErrorMessage)
+        let records = try await store.shelf()
+        XCTAssertTrue(records.isEmpty)
+    }
+
+    func testCancelledCatalogRetryShowsNoError() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book(volumes: [Volume(id: 1, title: "第一卷", chapterCount: 2)]))]
+        api.bookVolumesResponses = [.success(VolumePage(volumes: [], hasNext: false))]
+        api.readerBootstrapResponses = [.success(bootstrap(inShelf: false))]
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        await viewModel.load(api: api, libraryStore: store)
+
+        api.bookVolumesError = APIError.cancelled
+        await viewModel.retryCatalog(api: api)
+
+        XCTAssertNil(viewModel.catalogErrorMessage)
+    }
+
     private func makeLibraryStore() throws -> (LibraryStore, URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("LKSTests-\(UUID().uuidString)", isDirectory: true)

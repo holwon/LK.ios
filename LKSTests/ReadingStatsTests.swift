@@ -110,6 +110,22 @@ final class ReadingTimeTrackerTests: XCTestCase {
         XCTAssertEqual(raw.completedChapters.filter { $0 == "1338:324572" }.count, 1)
     }
 
+    func testMarkChapterVisitedDeduplicatesAndPersists() async throws {
+        let store = ReadingActivityStore(directory: directory, flushInterval: .seconds(60))
+        let tracker = ReadingTimeTracker(store: store, tickInterval: .seconds(60))
+
+        tracker.configure(bookID: 1338, bookTitle: "药火煅刀", coverURL: nil)
+        tracker.markChapterVisited(324572)
+        tracker.markChapterVisited(324572)
+        tracker.markChapterVisited(324573)
+        await tracker.settle()
+        await store.flush()
+
+        let raw = await store.snapshot()
+        XCTAssertEqual(raw.visitedChapters, ["1338:324572", "1338:324573"])
+        XCTAssertTrue(raw.completedChapters.isEmpty)
+    }
+
     func testIdlePauseStopsRecordingUntilInteraction() async throws {
         let store = ReadingActivityStore(directory: directory, flushInterval: .seconds(60))
         let tracker = ReadingTimeTracker(store: store, tickInterval: .milliseconds(20), idleTimeout: .milliseconds(60))

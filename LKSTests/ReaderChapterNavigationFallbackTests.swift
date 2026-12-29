@@ -11,15 +11,19 @@ final class ReaderChapterNavigationFallbackTests: XCTestCase {
             .success(VolumePage(volumes: [Volume(id: 10, title: "第一卷")], hasNext: true)),
             .success(VolumePage(volumes: [Volume(id: 11, title: "第二卷")], hasNext: false))
         ]
-        api.volumeChaptersResponses = [
-            .success(
-                ChapterPage(
-                    chapters: [chapter(101, volumeID: 10), chapter(102, volumeID: 10)],
-                    hasNext: true
-                )
-            ),
-            .success(ChapterPage(chapters: [chapter(103, volumeID: 10)], hasNext: false)),
-            .success(ChapterPage(chapters: [chapter(201, volumeID: 11)], hasNext: false))
+        api.volumeChaptersByVolume = [
+            10: [
+                .success(
+                    ChapterPage(
+                        chapters: [chapter(101, volumeID: 10), chapter(102, volumeID: 10)],
+                        hasNext: true
+                    )
+                ),
+                .success(ChapterPage(chapters: [chapter(103, volumeID: 10)], hasNext: false))
+            ],
+            11: [
+                .success(ChapterPage(chapters: [chapter(201, volumeID: 11)], hasNext: false))
+            ]
         ]
 
         let viewModel = ReaderViewModel(
@@ -35,7 +39,7 @@ final class ReaderChapterNavigationFallbackTests: XCTestCase {
         XCTAssertTrue(viewModel.canGoNext)
         XCTAssertEqual(api.bookVolumesCallCount, 2)
         XCTAssertEqual(
-            api.volumeChapterRequests.map { "\($0.volumeID)-\($0.page)" },
+            api.volumeChapterRequests.map { "\($0.volumeID)-\($0.page)" }.sorted(),
             ["10-1", "10-2", "11-1"]
         )
     }

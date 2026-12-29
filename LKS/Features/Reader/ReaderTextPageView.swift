@@ -40,7 +40,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         textView.textDragInteraction?.isEnabled = true
         textView.delegate = self
         addSubview(textView)
-        textView.translatesAutoresizingMaskIntoConstraints = false
+        textView.translatesAutoresizingMaskIntoConstraints = true
     }
 
     required init?(coder: NSCoder) {
@@ -500,7 +500,17 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
                 }
             }
             if index < page.lines.count - 1 {
-                attributed.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph]))
+                let newline = NSMutableAttributedString(
+                    attributedString: ReaderTypography.attributedString("\n", font: font)
+                )
+                newline.addAttributes(
+                    [
+                        .paragraphStyle: paragraph,
+                        .foregroundColor: theme.uiTextColor
+                    ],
+                    range: NSRange(location: 0, length: newline.length)
+                )
+                attributed.append(newline)
             }
             result.append(attributed)
         }

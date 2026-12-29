@@ -69,15 +69,6 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     ?? paragraph.anchorRange?.upperBound
                     ?? (baseAnchor + paragraph.text.unicodeScalars.count)
 
-                if usedHeight > 0 {
-                    let spacing = CGFloat(max(0, paragraph.spacingBefore))
-                    if usedHeight + spacing + baseLineHeight > contentHeight {
-                        flush()
-                    } else {
-                        usedHeight += spacing
-                    }
-                }
-
                 let emphasisRanges = Self.shiftEmphasis(
                     paragraph.emphasisRanges,
                     by: display.indentScalarCount
@@ -144,7 +135,6 @@ struct CoreTextPaginator: ReaderLayoutEngine {
                     }
                 }
 
-                usedHeight = min(contentHeight, usedHeight + CGFloat(max(0, paragraph.spacingAfter)))
                 anchorCursor = max(anchorCursor, maxAnchor + 1)
 
             case .image(let image):
@@ -181,35 +171,6 @@ struct CoreTextPaginator: ReaderLayoutEngine {
             pages.append(
                 ReaderPage(index: 0, lines: [], images: [], anchorRange: 0..<0, text: "")
             )
-        } else if pages.count > 1,
-                  let lastIndex = pages.indices.last,
-                  pages[lastIndex].images.isEmpty,
-                  pages[lastIndex].lines.count > 1 {
-            let last = pages[lastIndex]
-            let naturalHeight = last.lines.reduce(CGFloat(0)) { total, line in
-                total + (line.lineHeight ?? baseLineHeight)
-            }
-            let remaining = contentHeight - naturalHeight
-            if remaining > baseLineHeight * 0.5 {
-                let extra = remaining / CGFloat(last.lines.count - 1)
-                let expanded = last.lines.enumerated().map { position, line in
-                    ReaderLine(
-                        text: line.text,
-                        anchorRange: line.anchorRange,
-                        lineHeight: (line.lineHeight ?? baseLineHeight) + (position > 0 ? extra : 0),
-                        isJustified: line.isJustified,
-                        emphasisRanges: line.emphasisRanges
-                    )
-                }
-                pages[lastIndex] = ReaderPage(
-                    index: last.index,
-                    lines: expanded,
-                    images: last.images,
-                    anchorRange: last.anchorRange,
-                    text: last.text,
-                    topOffset: min(remaining * 0.12, baseLineHeight * 0.4)
-                )
-            }
         }
 
         return pages

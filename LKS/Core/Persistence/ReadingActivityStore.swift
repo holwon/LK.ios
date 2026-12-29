@@ -6,6 +6,7 @@ struct RawReadingActivity: Codable, Hashable, Sendable {
     var bookTitles: [Int: String] = [:]
     var bookCovers: [Int: String] = [:]
     var completedChapters: [String] = []
+    var visitedChapters: [String]? = nil
 }
 
 actor ReadingActivityStore {
@@ -71,6 +72,29 @@ actor ReadingActivityStore {
             return
         }
         raw.completedChapters.append(key)
+        scheduleFlush()
+    }
+
+    func markChapterVisited(bookID: Int, chapterID: Int) {
+        markChaptersVisited(bookID: bookID, chapterIDs: [chapterID])
+    }
+
+    func markChaptersVisited(bookID: Int, chapterIDs: [Int]) {
+        try? ensureLoaded()
+        var visited = raw.visitedChapters ?? []
+        var seen = Set(visited)
+        var added: [String] = []
+        for chapterID in chapterIDs where chapterID > 0 {
+            let key = "\(bookID):\(chapterID)"
+            if seen.insert(key).inserted {
+                added.append(key)
+            }
+        }
+        guard !added.isEmpty else {
+            return
+        }
+        visited.append(contentsOf: added)
+        raw.visitedChapters = visited
         scheduleFlush()
     }
 

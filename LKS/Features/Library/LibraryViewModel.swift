@@ -103,6 +103,8 @@ final class LibraryViewModel {
         if isLoggedIn {
             do {
                 try await api.toggleShelf(bookID: bookID, add: false)
+            } catch APIError.cancelled {
+                return
             } catch APIError.unauthorized {
                 return
             } catch let error as APIError {
@@ -131,6 +133,8 @@ final class LibraryViewModel {
         if isLoggedIn {
             do {
                 try await api.deleteHistory(bookID: bookID)
+            } catch APIError.cancelled {
+                return
             } catch APIError.unauthorized {
                 return
             } catch let error as APIError {
@@ -204,6 +208,7 @@ final class LibraryViewModel {
             history = Self.mergeHistory(local: history, remote: historyPage.books)
             try await store.saveShelf(shelf)
             try await store.saveHistory(history)
+        } catch APIError.cancelled {
         } catch APIError.unauthorized {
         } catch let error as APIError {
             errorMessage = error.userMessage

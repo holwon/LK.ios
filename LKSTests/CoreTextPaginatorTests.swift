@@ -169,8 +169,8 @@ final class CoreTextPaginatorTests: XCTestCase {
         XCTAssertEqual(pages[0].anchorRange, 0..<3)
     }
 
-    func testLastPageExpandsLineSpacingToFillContentHeight() {
-        let text = String(repeating: "末页排版应当均匀铺满可用高度，避免底部出现大片留白。", count: 26)
+    func testLastPageKeepsNaturalLineHeight() throws {
+        let text = String(repeating: "末页自然结束，不拉伸行距。", count: 26)
         let document = makeDocument(blocks: [
             .paragraph(paragraph(text, indentEm: 2, anchorRange: 0..<text.unicodeScalars.count))
         ])
@@ -179,14 +179,59 @@ final class CoreTextPaginatorTests: XCTestCase {
         let pages = CoreTextPaginator().paginate(document: document, settings: settings, size: viewport)
 
         XCTAssertGreaterThan(pages.count, 1)
-        let last = try? XCTUnwrap(pages.last)
+        let last = try XCTUnwrap(pages.last)
         let natural = settings.fontSize * settings.lineHeight
-        XCTAssertGreaterThan(last?.lines.count ?? 0, 1)
-        XCTAssertGreaterThan(last?.lines.last?.lineHeight ?? 0, natural)
+        XCTAssertGreaterThan(last.lines.count, 1)
+        XCTAssertEqual(last.lines.last?.lineHeight ?? 0, natural, accuracy: 0.01)
+        XCTAssertEqual(last.topOffset, 0, accuracy: 0.01)
         XCTAssertEqual(
             pages.flatMap { $0.lines.map(\.text) }.joined(),
             "\u{3000}\u{3000}" + text
         )
+    }
+
+
+    func testSinglePageChapterKeepsNaturalLineHeight() throws {
+        let text = "这是一段可以完整放进单页的短正文。"
+        let document = makeDocument(blocks: [
+            .paragraph(paragraph(text, indentEm: 2, anchorRange: 0..<text.unicodeScalars.count))
+        ])
+        let viewport = CGSize(width: 320, height: 480)
+        let pages = CoreTextPaginator().paginate(document: document, settings: settings, size: viewport)
+
+        XCTAssertEqual(pages.count, 1)
+        let page = try XCTUnwrap(pages.first)
+        let natural = settings.fontSize * settings.lineHeight
+        XCTAssertEqual(page.topOffset, 0, accuracy: 0.01)
+        XCTAssertTrue(page.lines.allSatisfy { abs(($0.lineHeight ?? natural) - natural) < 0.01 })
+    }
+
+    func testParagraphSpacingDoesNotReduceLinesPerPage() {
+        let paragraphText = "短段落测试。"
+        let paragraphLength = paragraphText.unicodeScalars.count
+        let blocks = (0..<40).map { index -> ReaderBlock in
+            let start = index * paragraphLength
+            return .paragraph(
+                ParagraphBlock(
+                    number: index + 1,
+                    text: paragraphText,
+                    indentEm: 2,
+                    spacingBefore: 0,
+                    spacingAfter: 12,
+                    anchorRange: start..<(start + paragraphLength)
+                )
+            )
+        }
+        let document = makeDocument(blocks: blocks)
+        let viewport = CGSize(width: 320, height: 480)
+        let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
+        let baseLineHeight = ReaderTypography.lineHeight(settings: settings, font: font)
+        let expectedLines = Int(floor(viewport.height / baseLineHeight))
+
+        let pages = CoreTextPaginator().paginate(document: document, settings: settings, size: viewport)
+
+        XCTAssertGreaterThan(pages.count, 1)
+        XCTAssertEqual(pages[0].lines.count, expectedLines)
     }
 
     private func makeDocument(blocks: [ReaderBlock]) -> ChapterDocument {

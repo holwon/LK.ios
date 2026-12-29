@@ -107,8 +107,9 @@ final class AppEnvironment {
     }
 
     static func uiTesting() -> AppEnvironment {
+        let arguments = ProcessInfo.processInfo.arguments
         #if DEBUG
-        if let fixture = SignInFixture(arguments: ProcessInfo.processInfo.arguments) {
+        if let fixture = SignInFixture(arguments: arguments) {
             let scope = "ui-testing-fixture-\(fixture.rawValue)-\(UUID().uuidString)"
             return make(
                 sessionStore: SessionStore(keychain: PreviewKeychainStore()),
@@ -119,13 +120,66 @@ final class AppEnvironment {
             )
         }
         #endif
-        let scope = "ui-testing-\(UUID().uuidString)"
+        let scope = argumentValue(after: "-ui-testing-scope", in: arguments)
+            ?? "ui-testing-\(UUID().uuidString)"
+        seedUITestState(scope: scope, arguments: arguments)
         let sessionStore = SessionStore(keychain: PreviewKeychainStore())
         return make(
             sessionStore: sessionStore,
             scope: scope,
             signInStateStore: SignInStateStore(scope: scope)
         )
+    }
+
+    private static func argumentValue(after flag: String, in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: flag),
+              arguments.indices.contains(index + 1)
+        else {
+            return nil
+        }
+        return arguments[index + 1]
+    }
+
+    private static func seedUITestState(scope: String, arguments: [String]) {
+        let store = FileStore.applicationSupport(scope: scope)
+        if let raw = argumentValue(after: "-ui-testing-seed-completed", in: arguments) {
+            var activity = (try? store.load(RawReadingActivity.self, from: "reading-stats.json"))
+                ?? RawReadingActivity()
+            activity.completedChapters = raw
+                .split(separator: ",")
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+            try? store.save(activity, to: "reading-stats.json")
+        }
+        if let raw = argumentValue(after: "-ui-testing-seed-progress", in: arguments) {
+            var records = (try? store.load([ReadingProgress].self, from: "progress.json")) ?? []
+            for item in raw.split(separator: ",") {
+                let parts = item.split(separator: ":").map(String.init)
+                guard parts.count >= 2,
+                      let bookID = Int(parts[0]),
+                      let chapterID = Int(parts[1])
+                else {
+                    continue
+                }
+                let volumeID = parts.count > 2 ? Int(parts[2]) ?? 0 : 0
+                let percent = parts.count > 3 ? Double(parts[3]) ?? 0 : 0
+                records.removeAll { $0.bookID == bookID }
+                records.append(
+                    ReadingProgress(
+                        bookID: bookID,
+                        chapterID: chapterID,
+                        volumeID: volumeID,
+                        coordinateVersion: "legacy-percentage-v1",
+                        bodyVersion: 0,
+                        textSha256: "",
+                        absoluteTextOffset: 0,
+                        progressPercent: percent,
+                        anchorAvailable: false,
+                        updatedAt: .now
+                    )
+                )
+            }
+            try? store.save(records, to: "progress.json")
+        }
     }
 
     private static func make(

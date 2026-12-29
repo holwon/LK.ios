@@ -71,7 +71,7 @@ struct ReaderView: View {
             }
         }
         .background(theme.backgroundColor.ignoresSafeArea())
-        .preferredColorScheme(theme == .dark ? .dark : .light)
+        .environment(\.colorScheme, theme == .dark ? .dark : .light)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .background(ReaderNavigationPopGestureEnabler(isZoomed: isPageZoomed))
@@ -96,6 +96,9 @@ struct ReaderView: View {
             rebuildPagination()
             applyDeepLinkIfNeeded()
             startReadingTimeIfNeeded()
+            if let newDocument {
+                timeTracker.markChapterVisited(newDocument.id)
+            }
             Task {
                 await reloadAnnotations()
             }
@@ -135,6 +138,7 @@ struct ReaderView: View {
                 Task {
                     await timeTracker.settle()
                     await environment.progressStore.flush()
+                    await environment.readingActivityStore.flush()
                 }
             case .active:
                 startReadingTimeIfNeeded()
@@ -161,6 +165,7 @@ struct ReaderView: View {
             Task {
                 await timeTracker.settle()
                 await environment.progressStore.flush()
+                await environment.readingActivityStore.flush()
             }
         }
         .sheet(isPresented: $isSettingsPresented) {
@@ -185,6 +190,7 @@ struct ReaderView: View {
                     jump(to: chapter)
                 }
             )
+            .preferredColorScheme(theme == .dark ? .dark : .light)
         }
         .sheet(item: $shareCardContent) { content in
             ShareCardPreviewView(content: content, imageCache: environment.imageCache)

@@ -455,26 +455,20 @@ final class ReaderViewModel {
         guard !volumes.isEmpty else {
             return nil
         }
+        let fetchedChapters = await Self.fetchChaptersConcurrently(
+            volumeIDs: volumes.map(\.id),
+            api: api
+        )
+        guard fetchedChapters.count == volumes.count else {
+            return nil
+        }
         var result: [Volume] = []
         for volume in volumes {
-            var chapters: [ChapterSummary] = []
-            var chapterPageNumber = 1
-            while chapterPageNumber <= 20 {
-                guard let page = try? await api.volumeChapters(
-                    volumeID: volume.id,
-                    page: chapterPageNumber,
-                    pageSize: 50
-                ) else {
-                    return nil
-                }
-                for chapter in page.chapters {
-                    chapters.append(chapter)
-                    chapterTitles[chapter.id] = chapter.title
-                }
-                guard page.hasNext else {
-                    break
-                }
-                chapterPageNumber += 1
+            guard let chapters = fetchedChapters[volume.id] else {
+                return nil
+            }
+            for chapter in chapters {
+                chapterTitles[chapter.id] = chapter.title
             }
             result.append(
                 Volume(
@@ -486,6 +480,59 @@ final class ReaderViewModel {
             )
         }
         return result
+    }
+
+    private static func fetchChaptersConcurrently(
+        volumeIDs: [Int],
+        api: any APIClient
+    ) async -> [Int: [ChapterSummary]] {
+        await withTaskGroup(of: (Int, [ChapterSummary]?).self) { group in
+            var results: [Int: [ChapterSummary]] = [:]
+            var iterator = volumeIDs.makeIterator()
+            let maxConcurrent = 6
+            func addNext() {
+                guard let volumeID = iterator.next() else {
+                    return
+                }
+                group.addTask {
+                    let chapters = await Self.fetchAllChapters(volumeID: volumeID, api: api)
+                    return (volumeID, chapters)
+                }
+            }
+            for _ in 0..<min(maxConcurrent, volumeIDs.count) {
+                addNext()
+            }
+            while let (volumeID, chapters) = await group.next() {
+                if let chapters {
+                    results[volumeID] = chapters
+                }
+                addNext()
+            }
+            return results
+        }
+    }
+
+    private static func fetchAllChapters(
+        volumeID: Int,
+        api: any APIClient
+    ) async -> [ChapterSummary]? {
+        var chapters: [ChapterSummary] = []
+        var pageNumber = 1
+        while pageNumber <= 20 {
+            guard let page = try? await api.volumeChapters(
+                volumeID: volumeID,
+                page: pageNumber,
+                pageSize: 50
+            ) else {
+                return nil
+            }
+            chapters.append(contentsOf: page.chapters)
+            guard page.hasNext else {
+                break
+            }
+            pageNumber += 1
+        }
+        return chapters
     }
 
     func loadSettings(store: ReaderSettingsStore, api: any APIClient, isLoggedIn: Bool) async {
