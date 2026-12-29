@@ -38,6 +38,15 @@ final class ReaderBookmarkUITests: XCTestCase {
         let sheet = app.descendants(matching: .any)["reader-contents-sheet"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 
+        let bookmarksTab = app.segmentedControls.buttons["书签"]
+        if bookmarksTab.waitForExistence(timeout: 3) {
+            bookmarksTab.tap()
+        } else {
+            let fallbackTab = app.buttons["书签"]
+            XCTAssertTrue(fallbackTab.waitForExistence(timeout: 3))
+            fallbackTab.tap()
+        }
+
         let rows = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'reader-bookmark-row-'")
         )
@@ -50,6 +59,53 @@ final class ReaderBookmarkUITests: XCTestCase {
         delete.tap()
 
         XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testJumpToChapterFromContentsCatalog() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        _ = try openReader(app)
+
+        let chapterTitle = app.staticTexts["reader-chapter-title"]
+        XCTAssertTrue(chapterTitle.waitForExistence(timeout: 10))
+        let currentTitle = chapterTitle.label
+
+        let contentsButton = app.buttons["reader-contents-button"]
+        XCTAssertTrue(contentsButton.waitForExistence(timeout: 5))
+        contentsButton.tap()
+
+        let sheet = app.descendants(matching: .any)["reader-contents-sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+
+        let rows = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'reader-toc-row-'")
+        )
+        guard rows.firstMatch.waitForExistence(timeout: 15) else {
+            throw XCTSkip("目录未加载出章节")
+        }
+
+        var targetRow: XCUIElement?
+        for index in 0..<rows.count {
+            let row = rows.element(boundBy: index)
+            if row.label != currentTitle {
+                targetRow = row
+                break
+            }
+        }
+        guard let targetRow else {
+            throw XCTSkip("目录只有当前章节")
+        }
+        let targetTitle = targetRow.label
+        targetRow.tap()
+
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        expectation(
+            for: NSPredicate(format: "label == %@", targetTitle),
+            evaluatedWith: chapterTitle
+        )
+        waitForExpectations(timeout: 20)
     }
 
     @MainActor

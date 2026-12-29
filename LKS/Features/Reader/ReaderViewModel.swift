@@ -78,6 +78,13 @@ final class ReaderViewModel {
         case failed(String)
     }
 
+    enum CatalogState: Equatable {
+        case idle
+        case loading
+        case loaded([Volume])
+        case failed
+    }
+
     let bookID: Int
     let bookTitle: String
     private(set) var authorName: String
@@ -104,7 +111,7 @@ final class ReaderViewModel {
     private var libraryStore: LibraryStore?
     private var volumeTitles: [Int: String] = [:]
     private var chapterTitles: [Int: String] = [:]
-    private var catalogChapterIDs: [Int]?
+    private(set) var catalogState: CatalogState = .idle
     private var inFlightChapters: [Int: Task<Void, Never>] = [:]
 
     init(target: ReaderTarget) {
@@ -356,20 +363,43 @@ final class ReaderViewModel {
         }
     }
 
-    func catalogChapterIDs(api: any APIClient) async -> [Int] {
-        if let cached = catalogChapterIDs, !cached.isEmpty {
-            return cached
+    func loadCatalog(api: any APIClient) async {
+        switch catalogState {
+        case .loading, .loaded:
+            return
+        case .idle, .failed:
+            break
         }
-        guard let fetched = await fetchCatalogChapterIDs(api: api), !fetched.isEmpty else {
+        catalogState = .loading
+        if let volumes = await fetchCatalog(api: api) {
+            catalogState = .loaded(volumes)
+        } else {
+            catalogState = Task.isCancelled ? .idle : .failed
+        }
+    }
+
+    func retryCatalog(api: any APIClient) async {
+        catalogState = .idle
+        await loadCatalog(api: api)
+    }
+
+    func catalogChapterIDs(api: any APIClient) async -> [Int] {
+        if case .loaded(let volumes) = catalogState {
+            return Self.chapterIDs(in: volumes)
+        }
+        guard let volumes = await fetchCatalog(api: api) else {
             return []
         }
-        catalogChapterIDs = fetched
-        return fetched
+        catalogState = .loaded(volumes)
+        return Self.chapterIDs(in: volumes)
     }
 
     func chapterTitlesByID(api: any APIClient) async -> [Int: String] {
-        if catalogChapterIDs == nil {
-            _ = await fetchCatalogChapterIDs(api: api)
+        if case .loaded = catalogState {
+            return chapterTitles
+        }
+        if let volumes = await fetchCatalog(api: api) {
+            catalogState = .loaded(volumes)
         }
         return chapterTitles
     }
@@ -379,11 +409,11 @@ final class ReaderViewModel {
             return
         }
         let catalog: [Int]
-        if let cachedCatalog = catalogChapterIDs {
-            catalog = cachedCatalog
-        } else if let fetchedCatalog = await fetchCatalogChapterIDs(api: api) {
-            catalogChapterIDs = fetchedCatalog
-            catalog = fetchedCatalog
+        if case .loaded(let volumes) = catalogState {
+            catalog = Self.chapterIDs(in: volumes)
+        } else if let volumes = await fetchCatalog(api: api) {
+            catalogState = .loaded(volumes)
+            catalog = Self.chapterIDs(in: volumes)
         } else {
             return
         }
@@ -398,8 +428,12 @@ final class ReaderViewModel {
         nextChapterID = index + 1 < catalog.count ? catalog[index + 1] : nil
     }
 
-    private func fetchCatalogChapterIDs(api: any APIClient) async -> [Int]? {
-        var volumeIDs: [Int] = []
+    private static func chapterIDs(in volumes: [Volume]) -> [Int] {
+        volumes.flatMap { $0.chapters.map(\.id) }
+    }
+
+    private func fetchCatalog(api: any APIClient) async -> [Volume]? {
+        var volumes: [Volume] = []
         var volumePageNumber = 1
         while volumePageNumber <= 20 {
             guard let page = try? await api.bookVolumes(
@@ -411,29 +445,30 @@ final class ReaderViewModel {
             }
             for volume in page.volumes {
                 volumeTitles[volume.id] = volume.title
-                volumeIDs.append(volume.id)
+                volumes.append(volume)
             }
             guard page.hasNext else {
                 break
             }
             volumePageNumber += 1
         }
-        guard !volumeIDs.isEmpty else {
+        guard !volumes.isEmpty else {
             return nil
         }
-        var chapterIDs: [Int] = []
-        for volumeID in volumeIDs {
+        var result: [Volume] = []
+        for volume in volumes {
+            var chapters: [ChapterSummary] = []
             var chapterPageNumber = 1
             while chapterPageNumber <= 20 {
                 guard let page = try? await api.volumeChapters(
-                    volumeID: volumeID,
+                    volumeID: volume.id,
                     page: chapterPageNumber,
                     pageSize: 50
                 ) else {
                     return nil
                 }
                 for chapter in page.chapters {
-                    chapterIDs.append(chapter.id)
+                    chapters.append(chapter)
                     chapterTitles[chapter.id] = chapter.title
                 }
                 guard page.hasNext else {
@@ -441,8 +476,16 @@ final class ReaderViewModel {
                 }
                 chapterPageNumber += 1
             }
+            result.append(
+                Volume(
+                    id: volume.id,
+                    title: volume.title,
+                    chapterCount: max(volume.chapterCount, chapters.count),
+                    chapters: chapters
+                )
+            )
         }
-        return chapterIDs.isEmpty ? nil : chapterIDs
+        return result
     }
 
     func loadSettings(store: ReaderSettingsStore, api: any APIClient, isLoggedIn: Bool) async {

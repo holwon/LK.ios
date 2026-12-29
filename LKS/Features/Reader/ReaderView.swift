@@ -174,10 +174,17 @@ struct ReaderView: View {
             }
         }
         .sheet(isPresented: $isContentsPresented) {
-            ReaderContentsSheet(viewModel: viewModel) { bookmark in
-                isContentsPresented = false
-                jump(to: bookmark)
-            }
+            ReaderContentsSheet(
+                viewModel: viewModel,
+                onSelectBookmark: { bookmark in
+                    isContentsPresented = false
+                    jump(to: bookmark)
+                },
+                onSelectChapter: { chapter in
+                    isContentsPresented = false
+                    jump(to: chapter)
+                }
+            )
         }
         .sheet(item: $shareCardContent) { content in
             ShareCardPreviewView(content: content, imageCache: environment.imageCache)
@@ -511,7 +518,7 @@ struct ReaderView: View {
                 .frame(width: barControlSize, height: barControlSize)
         }
         .accessibilityLabel("目录")
-        .accessibilityHint("查看书签列表")
+        .accessibilityHint("查看目录与书签")
         .accessibilityIdentifier("reader-contents-button")
     }
 
@@ -1531,6 +1538,17 @@ struct ReaderView: View {
                 api: environment.api,
                 restore: restore
             )
+        }
+    }
+
+    private func jump(to chapter: ChapterSummary) {
+        if chapter.id == viewModel.currentChapterID, viewModel.document != nil {
+            return
+        }
+        pauseReadAloudForManualInteraction()
+        pendingEntry = .start
+        Task {
+            await viewModel.loadChapter(chapterID: chapter.id, api: environment.api)
         }
     }
 
