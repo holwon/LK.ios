@@ -21,41 +21,12 @@ env:
   SCHEME: LKS
 
 jobs:
-  test:
-    name: Build & unit tests
+  build:
+    name: Test & build IPA
+    # Tests and packaging share one runner acquisition: each hosted macOS job
+    # queues separately and can time out while waiting for capacity.
     runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        run: xcodegen generate
-      - name: Pick iPhone simulator
-        id: sim
-        run: |
-          UDID=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone [^(]*\([0-9A-F-]{36}\)' | head -n1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-          if [[ -z "$UDID" ]]; then
-            echo "No available iPhone simulator found" >&2
-            exit 1
-          fi
-          echo "Using simulator $UDID"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-      - name: Run unit tests
-        run: |
-          xcodebuild test \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -only-testing:LKSTests
-
-  ipa:
-    name: Build unsigned IPA
-    needs: test
-    if: github.event_name != 'pull_request'
-    runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -75,7 +46,26 @@ jobs:
           VERSION="${VERSION:-1.0.0}"
           VERSION="${VERSION//\//-}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Pick iPhone simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone [^(]*\([0-9A-F-]{36}\)' | head -n1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          if [[ -z "$UDID" ]]; then
+            echo "No available iPhone simulator found" >&2
+            exit 1
+          fi
+          echo "Using simulator $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - name: Run unit tests
+        run: |
+          xcodebuild test \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -only-testing:LKSTests
       - name: Archive app (unsigned)
+        if: github.event_name != 'pull_request'
         run: |
           xcodebuild archive \
             -project "$PROJECT" \
@@ -92,6 +82,7 @@ jobs:
             DEVELOPMENT_TEAM=""
       - name: Package IPA
         id: package
+        if: github.event_name != 'pull_request'
         run: |
           APP="$RUNNER_TEMP/LKS.xcarchive/Products/Applications/LKS.app"
           test -d "$APP"
@@ -103,6 +94,7 @@ jobs:
           ls -lh "$IPA"
           echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
       - name: Upload IPA artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: LKS-${{ steps.version.outputs.version }}-build${{ github.run_number }}
