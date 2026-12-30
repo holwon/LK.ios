@@ -3,14 +3,13 @@ name: iOS
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -21,31 +20,16 @@ env:
   SCHEME: LKS
 
 jobs:
-  build:
-    name: Test & build IPA
-    # Tests and packaging share one runner acquisition: each hosted macOS job
-    # queues separately and can time out while waiting for capacity.
+  test:
+    name: Build & unit tests
     runs-on: macos-26
-    timeout-minutes: 45
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Resolve version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"([^"]+)".*/\1/p' project.yml | head -n1)
-          fi
-          VERSION="${VERSION:-1.0.0}"
-          VERSION="${VERSION//\//-}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Pick iPhone simulator
         id: sim
         run: |
@@ -64,65 +48,3 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -only-testing:LKSTests
-      - name: Archive app (unsigned)
-        if: github.event_name != 'pull_request'
-        run: |
-          xcodebuild archive \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/LKS.xcarchive" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM=""
-      - name: Package IPA
-        id: package
-        if: github.event_name != 'pull_request'
-        run: |
-          APP="$RUNNER_TEMP/LKS.xcarchive/Products/Applications/LKS.app"
-          test -d "$APP"
-          rm -rf "$RUNNER_TEMP/Payload"
-          mkdir -p "$RUNNER_TEMP/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/Payload/"
-          IPA="LKS-${{ steps.version.outputs.version }}.ipa"
-          (cd "$RUNNER_TEMP" && zip -qry "$GITHUB_WORKSPACE/$IPA" Payload)
-          ls -lh "$IPA"
-          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
-      - name: Upload IPA artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: LKS-${{ steps.version.outputs.version }}-build${{ github.run_number }}
-          path: ${{ steps.package.outputs.ipa }}
-          if-no-files-found: error
-          retention-days: 30
-      - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="$GITHUB_REF_NAME"
-          IPA="${{ steps.package.outputs.ipa }}"
-          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          ## 安装
-
-          本 Release 附带的 IPA 未签名，需要使用自己的 Apple ID 重签后安装：
-
-          - AltStore / SideStore / Sideloadly：导入 IPA 并使用 Apple ID 签名安装。
-          - 爱思助手等工具：连接 iPhone 后通过「IPA 签名 / 安装」导入。
-
-          ## 说明
-
-          - 需要 iOS 26.0 或更高版本。
-          - 数据来自轻之国度（lightnovel.fun）公开接口，仅供个人学习与阅读使用。
-          EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$IPA" --clobber
-          else
-            gh release create "$TAG" "$IPA" --title "LKS $TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
-          fi
