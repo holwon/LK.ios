@@ -793,7 +793,7 @@ final class ReaderViewModel {
         )
     }
 
-    func loadBookmarks(api: any APIClient? = nil, isLoggedIn: Bool = false) async {
+    func loadBookmarks(api: (any APIClient)? = nil, isLoggedIn: Bool = false) async {
         guard let bookmarkStore else {
             return
         }
@@ -929,7 +929,7 @@ final class ReaderViewModel {
     }
 
     @discardableResult
-    func deleteBookmark(id: UUID, api: any APIClient? = nil) async -> Bool {
+    func deleteBookmark(id: UUID, api: (any APIClient)? = nil) async -> Bool {
         guard let bookmarkStore else {
             return false
         }
