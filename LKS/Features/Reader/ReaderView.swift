@@ -21,6 +21,7 @@ struct ReaderView: View {
     @State private var isChromeVisible = true
     @State private var isSettingsPresented = false
     @State private var pageSize: CGSize = .zero
+    @State private var layoutAnchorOffset: Int?
     @State private var pendingEntry: ReaderChapterEntry = .start
     @State private var scrollPosition: Int?
     @State private var visibleAnchorOffset: Int?
@@ -93,6 +94,9 @@ struct ReaderView: View {
         }
         .onChange(of: viewModel.document) { _, newDocument in
             commitPendingChapterCompletion(excluding: newDocument?.id)
+            scrollPosition = nil
+            visibleAnchorOffset = nil
+            layoutAnchorOffset = nil
             rebuildPagination()
             applyDeepLinkIfNeeded()
             startReadingTimeIfNeeded()
@@ -109,15 +113,21 @@ struct ReaderView: View {
         .onChange(of: viewModel.nextChapterID) { _, _ in
             syncChapterNavigation()
         }
-        .onChange(of: displayMode) { _, _ in
+        .onChange(of: displayMode) { oldMode, newMode in
             isPageZoomed = false
             pauseReadAloudForManualInteraction()
+            syncAnchorAcrossModeChange(from: oldMode, to: newMode)
         }
         .onChange(of: viewModel.settings) { _, _ in
             pauseReadAloudForManualInteraction()
             rebuildPagination()
             preserveScrollPositionAfterSettingsChange()
             timeTracker.registerInteraction()
+        }
+        .onChange(of: isChromeVisible) { _, visible in
+            if !visible {
+                isSettingsPresented = false
+            }
         }
         .onChange(of: pagination.currentPageIndex) { _, _ in
             if readAloud.snapshot.state == .playing,
@@ -168,16 +178,6 @@ struct ReaderView: View {
                 await environment.readingActivityStore.flush()
             }
         }
-        .sheet(isPresented: $isSettingsPresented) {
-            ReaderSettingsSheet(settings: viewModel.settings) { newSettings in
-                viewModel.updateSettings(
-                    newSettings,
-                    store: environment.settingsStore,
-                    api: environment.api,
-                    isLoggedIn: environment.session != nil
-                )
-            }
-        }
         .sheet(isPresented: $isContentsPresented) {
             ReaderContentsSheet(
                 viewModel: viewModel,
@@ -214,9 +214,11 @@ struct ReaderView: View {
             )
         }
         .sheet(isPresented: $isAnnotationsPresented) {
-            AnnotationsView(bookID: viewModel.bookID, bookTitle: viewModel.bookTitle) { annotation in
-                isAnnotationsPresented = false
-                jump(to: annotation)
+            NavigationStack {
+                AnnotationsView(bookID: viewModel.bookID, bookTitle: viewModel.bookTitle) { annotation in
+                    isAnnotationsPresented = false
+                    jump(to: annotation)
+                }
             }
         }
         .sheet(isPresented: $isReadAloudPresented) {
@@ -230,6 +232,9 @@ struct ReaderView: View {
                 bookID: viewModel.bookID,
                 api: environment.api,
                 chapterCache: environment.chapterCache,
+                currentChapterID: viewModel.currentChapterID,
+                currentChapterTitle: viewModel.chapterTitle,
+                currentDocument: viewModel.document,
                 catalogProvider: {
                     async let chapterIDs = viewModel.catalogChapterIDs(api: environment.api)
                     async let titles = viewModel.chapterTitlesByID(api: environment.api)
@@ -294,45 +299,101 @@ struct ReaderView: View {
         dynamicTypeSize.isAccessibilitySize
     }
 
+    private var pageMetrics: ReaderPageMetrics {
+        let padding = max(8, CGFloat(viewModel.settings.fontSize) * 0.5)
+        return ReaderPageMetrics(top: padding, bottom: padding)
+    }
+
+    private func scrollViewport(in size: CGSize) -> CGRect {
+        let width = min(size.width, AdaptiveLayoutMetrics.scrollReaderMaxWidth)
+        let height = max(0, size.height - pageMetrics.top - pageMetrics.bottom)
+        return CGRect(
+            x: (size.width - width) / 2,
+            y: pageMetrics.top,
+            width: width,
+            height: height
+        )
+    }
+
     private var pagedReader: some View {
         pagedContent
-            .overlay(alignment: .top) {
-                if isChromeVisible || viewModel.isOfflineContent {
-                    VStack(spacing: 0) {
-                        if isChromeVisible {
-                            topBar(overlay: true)
-                                .padding(.horizontal, 8)
-                                .padding(.top, 6)
-                        }
-                        if viewModel.isOfflineContent {
-                            offlineBanner
-                        }
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    if isChromeVisible, viewModel.phase == .loaded, pagination.pageCount > 0 {
-                        bottomBar
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    if readAloud.snapshot.isMiniBarVisible {
-                        readAloudMiniBar
-                    }
-                }
-            }
+            .overlay(alignment: .top) { topChromeOverlay }
+            .overlay(alignment: .bottom) { bottomChromeOverlay(isScrollMode: false) }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
     }
 
     private var scrollReader: some View {
-        VStack(spacing: 0) {
-            topBar(overlay: false)
-            if viewModel.isOfflineContent {
-                offlineBanner
+        GeometryReader { proxy in
+            let viewport = scrollViewport(in: proxy.size)
+            ZStack(alignment: .topLeading) {
+                if viewModel.phase == .loaded {
+                    documentView
+                        .frame(width: viewport.width, height: viewport.height)
+                        .offset(x: viewport.minX, y: viewport.minY)
+                        .onTapGesture(coordinateSpace: .local) { location in
+                            handleScrollTap(
+                                x: location.x + viewport.minX,
+                                width: proxy.size.width
+                            )
+                        }
+                } else {
+                    content
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                }
+                topChromeOverlay
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                bottomChromeOverlay(isScrollMode: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
-            Divider()
-            content
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
+    }
+
+    @ViewBuilder
+    private var topChromeOverlay: some View {
+        if isChromeVisible || viewModel.isOfflineContent {
+            VStack(spacing: 0) {
+                if isChromeVisible {
+                    topBar
+                        .padding(.horizontal, 8)
+                        .padding(.top, 6)
+                }
+                if viewModel.isOfflineContent {
+                    offlineBanner
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private func bottomChromeOverlay(isScrollMode: Bool) -> some View {
+        VStack(spacing: 0) {
+            if isChromeVisible, viewModel.phase == .loaded,
+               isScrollMode || pagination.pageCount > 0 {
+                if isSettingsPresented {
+                    ReaderSettingsPanel(
+                        settings: viewModel.settings,
+                        theme: theme,
+                        onChange: { newSettings in
+                            viewModel.updateSettings(
+                                newSettings,
+                                store: environment.settingsStore,
+                                api: environment.api,
+                                isLoggedIn: environment.session != nil
+                            )
+                        },
+                        onClose: {
+                            isSettingsPresented = false
+                        }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    bottomPanel(isScrollMode: isScrollMode)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             if readAloud.snapshot.isMiniBarVisible {
                 readAloudMiniBar
             }
@@ -361,7 +422,7 @@ struct ReaderView: View {
 
     private var pagedContent: some View {
         GeometryReader { proxy in
-            let size = ReaderPageMetrics.layoutSize(for: proxy.size)
+            let size = proxy.size
             Group {
                 switch viewModel.phase {
                 case .loaded:
@@ -373,6 +434,7 @@ struct ReaderView: View {
                             currentPageIndex: pagination.currentPageIndex,
                             settings: viewModel.settings,
                             theme: theme,
+                            pageMetrics: pageMetrics,
                             canGoPreviousChapter: pagination.canGoPreviousChapter,
                             canGoNextChapter: pagination.canGoNextChapter,
                             imageCache: environment.imageCache,
@@ -394,7 +456,10 @@ struct ReaderView: View {
                                 openAnnotation(id: id)
                             },
                             isZoomed: $isPageZoomed,
-                            onPageChanged: { pagination.goToPage($0) },
+                            onPageChanged: { index in
+                                layoutAnchorOffset = nil
+                                pagination.goToPage(index)
+                            },
                             onBoundary: handleBoundary,
                             onToggleChrome: toggleChrome
                         )
@@ -418,7 +483,7 @@ struct ReaderView: View {
         }
     }
 
-    private func topBar(overlay: Bool) -> some View {
+    private var topBar: some View {
         let bar: AnyView = {
             if usesCompactReaderControls {
                 return AnyView(
@@ -434,24 +499,12 @@ struct ReaderView: View {
                 )
             }
             return AnyView(
-                VStack(spacing: 0) {
-                    HStack(spacing: 4) {
-                        closeButton
-                        chapterTitles
-                        Spacer(minLength: 4)
-                        bookmarkButton
-                        contentsButton
-                    }
-                    HStack(spacing: 8) {
-                        settingsButton
-                        readAloudButton
-                        searchBookButton
-                        volumeCommentsButton
-                        Spacer(minLength: 4)
-                        modeToggleButton
-                        previousChapterButton
-                        nextChapterButton
-                    }
+                HStack(spacing: 4) {
+                    closeButton
+                    chapterTitles
+                    Spacer(minLength: 4)
+                    bookmarkButton
+                    contentsButton
                 }
             )
         }()
@@ -459,16 +512,9 @@ struct ReaderView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
 
-        return Group {
-            if overlay {
-                GlassEffectContainer(spacing: 12) {
-                    AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
-                        paddedBar
-                    }
-                }
-            } else {
+        return GlassEffectContainer(spacing: 12) {
+            AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
                 paddedBar
-                    .background(theme.backgroundColor)
             }
         }
     }
@@ -487,19 +533,18 @@ struct ReaderView: View {
 
     private var chapterTitles: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !usesCompactReaderControls {
-                Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
+            Text(viewModel.bookTitle.isEmpty ? "阅读" : viewModel.bookTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text(viewModel.chapterTitle.isEmpty ? "加载中…" : viewModel.chapterTitle)
                 .font(LKSFont.chapterTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .accessibilityIdentifier("reader-chapter-title")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var bookmarkButton: some View {
@@ -534,7 +579,8 @@ struct ReaderView: View {
         } label: {
             Text("Aa")
                 .font(.body.weight(.semibold))
-                .frame(minWidth: barControlSize, minHeight: barControlSize)
+                .frame(width: barControlSize, height: barControlSize)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("阅读设置")
         .accessibilityIdentifier("reader-settings-button")
@@ -547,7 +593,8 @@ struct ReaderView: View {
         } label: {
             Text(displayMode == .paged ? "滚动" : "分页")
                 .font(.footnote.weight(.medium))
-                .frame(minWidth: barControlSize, minHeight: barControlSize)
+                .frame(width: barControlSize, height: barControlSize)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(displayMode == .paged ? "切换到滚动模式" : "切换到分页模式")
         .accessibilityIdentifier("reader-mode-toggle")
@@ -604,7 +651,7 @@ struct ReaderView: View {
             Button {
                 isBookSearchPresented = true
             } label: {
-                Label("搜索本书", systemImage: "magnifyingglass")
+                Label("搜索", systemImage: "magnifyingglass")
             }
             .accessibilityIdentifier("reader-search-book-menu-item")
 
@@ -680,7 +727,7 @@ struct ReaderView: View {
                     height: max(barControlSize, LKSSize.touchTarget)
                 )
         }
-        .accessibilityLabel("搜索本书")
+        .accessibilityLabel("搜索")
         .accessibilityIdentifier("reader-search-book-button")
     }
 
@@ -701,6 +748,21 @@ struct ReaderView: View {
         .accessibilityIdentifier("reader-volume-comments-button")
     }
 
+    private var annotationsButton: some View {
+        Button {
+            isAnnotationsPresented = true
+        } label: {
+            Image(systemName: "highlighter")
+                .font(.body.weight(.semibold))
+                .frame(
+                    width: max(barControlSize, LKSSize.touchTarget),
+                    height: max(barControlSize, LKSSize.touchTarget)
+                )
+        }
+        .accessibilityLabel("笔记与书摘")
+        .accessibilityIdentifier("reader-annotations-button")
+    }
+
     private func openVolumeComments() {
         guard let volumeID = viewModel.currentVolumeID else {
             return
@@ -709,48 +771,109 @@ struct ReaderView: View {
         isVolumeCommentsPresented = true
     }
 
-    private var bottomBar: some View {
+    private func bottomPanel(isScrollMode: Bool) -> some View {
         GlassEffectContainer(spacing: 12) {
             AdaptiveGlassPanel(cornerRadius: 22, fallbackColor: theme.backgroundColor) {
-                VStack(spacing: 8) {
-                    HStack {
-                        Text(pagination.pageNumberText)
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(theme.textColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .accessibilityLabel("页码")
-                            .accessibilityValue(pagination.pageNumberText)
-                            .accessibilityIdentifier("reader-page-label")
-                        Spacer()
-                        Text("\(Int((pagination.progress * 100).rounded()))%")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .accessibilityLabel("阅读进度")
-                            .accessibilityValue("\(Int((pagination.progress * 100).rounded()))%")
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        previousChapterButton
+                        if isScrollMode {
+                            scrollProgressLabel
+                        } else {
+                            pageJumpControl
+                        }
+                        nextChapterButton
                     }
-                    Slider(
-                        value: Binding(
-                            get: { pagination.sliderValue },
-                            set: { pagination.goToPage(Int($0.rounded())) }
-                        ),
-                        in: pagination.sliderRange,
-                        step: 1
-                    )
-                    .tint(LKSColor.primary)
-                    .disabled(pagination.pageCount <= 1)
-                    .accessibilityLabel("阅读进度")
-                    .accessibilityValue("第 \(pagination.currentPageIndex + 1) 页，共 \(max(pagination.pageCount, 1)) 页")
-                    .accessibilityIdentifier("reader-progress-slider")
+                    if !usesCompactReaderControls {
+                        HStack(spacing: 4) {
+                            settingsButton
+                            readAloudButton
+                            searchBookButton
+                            volumeCommentsButton
+                            annotationsButton
+                            Spacer(minLength: 2)
+                            modeToggleButton
+                        }
+                    }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
+    }
+
+    private var pageJumpControl: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(pagination.pageNumberText)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(theme.textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityLabel("页码")
+                    .accessibilityValue(pagination.pageNumberText)
+                    .accessibilityIdentifier("reader-page-label")
+                Spacer(minLength: 4)
+                Text("\(Int((pagination.progress * 100).rounded()))%")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityLabel("阅读进度")
+                    .accessibilityValue("\(Int((pagination.progress * 100).rounded()))%")
+            }
+            Slider(
+                value: Binding(
+                    get: { pagination.sliderValue },
+                    set: { value in
+                        layoutAnchorOffset = nil
+                        pagination.goToPage(Int(value.rounded()))
+                    }
+                ),
+                in: pagination.sliderRange,
+                step: 1
+            )
+            .tint(LKSColor.primary)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+            .disabled(pagination.pageCount <= 1)
+            .accessibilityLabel("章内页码")
+            .accessibilityValue(pagination.pageNumberText)
+            .accessibilityIdentifier("reader-progress-slider")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var scrollProgressLabel: some View {
+        let percent = Int((scrollProgress * 100).rounded())
+        return Text("本章进度 \(percent)%")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(theme.textColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("本章进度")
+            .accessibilityValue("\(percent)%")
+            .accessibilityIdentifier("reader-scroll-progress-label")
+    }
+
+    private var scrollProgress: Double {
+        guard let document = viewModel.document else {
+            return 0
+        }
+        if let anchor = document.anchor, anchor.charCount > 0,
+           let offset = visibleAnchorOffset
+            ?? scrollPosition.flatMap({ viewModel.anchorOffset(forBlockIndex: $0) }) {
+            return Double(min(max(offset, 0), anchor.charCount)) / Double(anchor.charCount)
+        }
+        let count = document.blocks.count
+        guard count > 1 else {
+            return 0
+        }
+        let index = min(max(scrollPosition ?? 0, 0), count - 1)
+        return Double(index) / Double(count - 1)
     }
 
     @ViewBuilder
@@ -783,11 +906,11 @@ struct ReaderView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, ReaderLayoutMetrics.horizontalInset(for: viewModel.settings.contentWidth))
-            .padding(.vertical, 16)
-            .frame(maxWidth: horizontalSizeClass == .regular ? AdaptiveLayoutMetrics.scrollReaderMaxWidth : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
         .scrollPosition(id: $scrollPosition, anchor: .top)
+        .accessibilityIdentifier("reader-scroll-view")
         .id(viewModel.currentChapterID)
         .onChange(of: scrollPosition) { _, newValue in
             guard let newValue else {
@@ -913,13 +1036,13 @@ struct ReaderView: View {
     }
 
     private var effectivePageSize: CGSize {
-        guard pageSize.width > 1, isSpreadLayout else {
-            return pageSize
+        guard pageSize.width > 1 else {
+            return .zero
         }
-        return CGSize(
-            width: AdaptiveLayoutMetrics.spreadPageWidth(for: pageSize.width),
-            height: pageSize.height
-        )
+        let width = isSpreadLayout
+            ? AdaptiveLayoutMetrics.spreadPageWidth(for: pageSize.width)
+            : pageSize.width
+        return pageMetrics.layoutSize(for: CGSize(width: width, height: pageSize.height))
     }
 
     private func updatePageSize(_ size: CGSize) {
@@ -938,6 +1061,27 @@ struct ReaderView: View {
         rebuildPagination()
     }
 
+    private func syncAnchorAcrossModeChange(from oldMode: ReaderDisplayMode, to newMode: ReaderDisplayMode) {
+        switch (oldMode, newMode) {
+        case (.paged, .scroll):
+            guard let anchor = pagination.currentPage?.anchorRange.lowerBound else {
+                return
+            }
+            visibleAnchorOffset = anchor
+            if let index = viewModel.anchorMap?.blockIndex(forAnchorOffset: anchor) {
+                scrollPosition = index
+            }
+        case (.scroll, .paged):
+            if let offset = visibleAnchorOffset
+                ?? scrollPosition.flatMap({ viewModel.anchorOffset(forBlockIndex: $0) }) {
+                layoutAnchorOffset = offset
+                pagination.goToAnchor(offset)
+            }
+        default:
+            break
+        }
+    }
+
     private func rebuildPagination() {
         guard let document = viewModel.document,
               pageSize.width > 1,
@@ -950,15 +1094,25 @@ struct ReaderView: View {
             size: effectivePageSize
         )
         let entry: ReaderChapterEntry
+        var anchorToKeep: Int?
         if pagination.chapterID == document.id {
-            entry = .preserve
+            if let anchor = layoutAnchorOffset ?? pagination.currentPage?.anchorRange.lowerBound {
+                entry = .restore(anchorOffset: anchor, progressPercent: 0)
+                anchorToKeep = anchor
+            } else {
+                entry = .preserve
+            }
         } else if let restore = viewModel.restoreEntry, restore.chapterID == document.id {
             entry = .restore(
                 anchorOffset: restore.anchorOffset,
                 progressPercent: restore.progressPercent
             )
+            anchorToKeep = restore.anchorOffset
         } else {
             entry = pendingEntry
+            if case .restore(let offset, _) = pendingEntry {
+                anchorToKeep = offset
+            }
         }
         pagination.configure(
             pages: pages,
@@ -967,6 +1121,7 @@ struct ReaderView: View {
             canGoNextChapter: viewModel.canGoNext,
             entry: entry
         )
+        layoutAnchorOffset = anchorToKeep
         pendingEntry = .start
     }
 
@@ -1021,6 +1176,14 @@ struct ReaderView: View {
             isChromeVisible.toggle()
         }
         timeTracker.registerInteraction()
+    }
+
+    private func handleScrollTap(x: CGFloat, width: CGFloat) {
+        guard viewModel.phase == .loaded,
+              ReaderTapZone.zone(forX: x, width: width) == .toggleChrome else {
+            return
+        }
+        toggleChrome()
     }
 
     private func startReadingTimeIfNeeded() {
@@ -1214,6 +1377,7 @@ struct ReaderView: View {
         readAloudSentence = sentence
         switch displayMode {
         case .paged:
+            layoutAnchorOffset = sentence.anchorRange.lowerBound
             pagination.goToAnchor(sentence.anchorRange.lowerBound)
         case .scroll:
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
@@ -1379,7 +1543,8 @@ struct ReaderView: View {
             page: page,
             settings: viewModel.settings,
             theme: theme,
-            paragraphs: viewModel.paragraphDescriptors
+            paragraphs: viewModel.paragraphDescriptors,
+            pageMetrics: pageMetrics
         )
         return AnnotationSelectionResolver.resolve(
             range: range,
@@ -1396,8 +1561,8 @@ struct ReaderView: View {
             return
         }
         switch action {
-        case .highlight, .note:
-            let annotation = Annotation(
+        case .note:
+            annotationEditor = Annotation(
                 bookID: viewModel.bookID,
                 chapterID: document.id,
                 volumeID: document.volumeID,
@@ -1415,13 +1580,6 @@ struct ReaderView: View {
                 color: .yellow,
                 createdAt: .now
             )
-            if action == .highlight {
-                Task {
-                    await saveAnnotation(annotation)
-                }
-            } else {
-                annotationEditor = annotation
-            }
         case .dictionary:
             guard UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: selection.quote) else {
                 showToast("系统词典暂无释义")
@@ -1521,6 +1679,7 @@ struct ReaderView: View {
         if viewModel.currentChapterID == chapterID, viewModel.document != nil {
             switch displayMode {
             case .paged:
+                layoutAnchorOffset = anchorOffset
                 pagination.goToAnchor(anchorOffset)
             case .scroll:
                 if let index = viewModel.anchorMap?.blockIndex(forAnchorOffset: anchorOffset) {
@@ -1567,6 +1726,7 @@ struct ReaderView: View {
         if viewModel.currentChapterID == bookmark.chapterID, viewModel.document != nil {
             switch displayMode {
             case .paged:
+                layoutAnchorOffset = bookmark.absoluteTextOffset
                 pagination.goToAnchor(bookmark.absoluteTextOffset)
             case .scroll:
                 if let index = viewModel.anchorMap?.blockIndex(forAnchorOffset: bookmark.absoluteTextOffset) {
@@ -1641,7 +1801,11 @@ struct ReaderView: View {
             return
         }
         let target: Int
-        if let restore = viewModel.restoreEntry, restore.chapterID == document.id {
+        if let anchor = visibleAnchorOffset,
+           let map = viewModel.anchorMap,
+           let index = map.blockIndex(forAnchorOffset: anchor) {
+            target = index
+        } else if let restore = viewModel.restoreEntry, restore.chapterID == document.id {
             if let offset = restore.anchorOffset,
                let map = viewModel.anchorMap,
                let index = map.blockIndex(forAnchorOffset: offset) {
@@ -1649,10 +1813,6 @@ struct ReaderView: View {
             } else {
                 target = blockIndex(forPercent: restore.progressPercent, count: document.blocks.count)
             }
-        } else if let anchor = visibleAnchorOffset,
-                  let map = viewModel.anchorMap,
-                  let index = map.blockIndex(forAnchorOffset: anchor) {
-            target = index
         } else {
             return
         }
@@ -1938,3 +2098,4 @@ private extension ReaderTheme {
         }
     }
 }
+

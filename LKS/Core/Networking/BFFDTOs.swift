@@ -633,6 +633,13 @@ enum BFFMappers {
     }
 
     static func blocks(_ dto: ChapterParagraphsDTO, anchorText: String? = nil) -> [ReaderBlock] {
+        let paragraphCommentCounts = Dictionary(
+            (dto.paragraphs ?? []).compactMap { paragraph -> (Int, Int)? in
+                guard let number = paragraph.paragraphNo else { return nil }
+                return (number, paragraph.commentCount?.value ?? 0)
+            },
+            uniquingKeysWith: { _, latest in latest }
+        )
         guard let nodes = dto.selectionNodes, !nodes.isEmpty else {
             return (dto.paragraphs ?? []).map { paragraph in
                 let raw = paragraph.paragraphText ?? paragraph.text ?? ""
@@ -671,6 +678,7 @@ enum BFFMappers {
                 guard let start, let end, end >= start else { return nil }
                 return start..<end
             }()
+            let paragraphCommentCount = node.nodeNo.flatMap { paragraphCommentCounts[$0] } ?? 0
             return .paragraph(ParagraphBlock(
                 number: node.nodeNo ?? 0,
                 text: parsed.text,
@@ -680,7 +688,7 @@ enum BFFMappers {
                 anchorRange: range,
                 emphasisRanges: parsed.emphasisRanges,
                 paragraphHash: node.selectionHash ?? node.paragraphHash,
-                commentCount: node.commentCount?.value ?? 0
+                commentCount: max(node.commentCount?.value ?? 0, paragraphCommentCount)
             ))
         }
     }

@@ -54,18 +54,34 @@ final class BookSearchViewModel {
 
     let bookID: Int
     private let chapterCache: ChapterCache?
+    private let currentChapterID: Int?
+    private let currentChapterTitle: String
+    private let currentDocument: ChapterDocument?
     private var api: (any APIClient)?
     private var catalog: [Int] = []
     private var titles: [Int: String] = [:]
+    private var catalogProvider: (() async -> (chapterIDs: [Int], titles: [Int: String]))?
     private var documents: [Int: ChapterDocument] = [:]
     private var debounceTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var generation = 0
     private var failedSet: Set<Int> = []
+    private(set) var scope: BookSearchScope
 
-    init(bookID: Int, chapterCache: ChapterCache?) {
+    init(
+        bookID: Int,
+        chapterCache: ChapterCache?,
+        currentChapterID: Int? = nil,
+        currentChapterTitle: String = "",
+        currentDocument: ChapterDocument? = nil,
+        scope: BookSearchScope = .currentChapter
+    ) {
         self.bookID = bookID
         self.chapterCache = chapterCache
+        self.currentChapterID = currentChapterID
+        self.currentChapterTitle = currentChapterTitle
+        self.currentDocument = currentDocument
+        self.scope = scope
     }
 
     var isSearching: Bool {
@@ -101,7 +117,13 @@ final class BookSearchViewModel {
                 if result.failedCount > 0, result.searchedCount == 0 {
                     return "全部章节加载失败，请检查网络后重试"
                 }
+                if scope == .currentChapter {
+                    return hasInput ? "本章没有找到「\(trimmedKeyword)」" : ""
+                }
                 return hasInput ? "没有找到「\(trimmedKeyword)」" : ""
+            }
+            if scope == .currentChapter {
+                return "本章共找到 \(result.totalHits) 处"
             }
             return "共找到 \(result.totalHits) 处"
         case .allFailed(let message):
@@ -124,6 +146,35 @@ final class BookSearchViewModel {
         self.api = api
         self.catalog = catalog
         self.titles = titles
+        catalogProvider = nil
+    }
+
+    func attach(
+        api: any APIClient,
+        catalogProvider: @escaping () async -> (chapterIDs: [Int], titles: [Int: String])
+    ) {
+        self.api = api
+        self.catalogProvider = catalogProvider
+    }
+
+    func setScope(_ newScope: BookSearchScope) {
+        guard scope != newScope else {
+            return
+        }
+        scope = newScope
+        generation += 1
+        debounceTask?.cancel()
+        searchTask?.cancel()
+        searchTask = nil
+        failedChapterIDs = []
+        failedSet = []
+        result = BookSearchResult()
+        progress = Progress(completed: 0, total: 0, hits: 0)
+        phase = .idle
+        guard hasInput else {
+            return
+        }
+        startSearch()
     }
 
     func updateKeyword(_ text: String) {
@@ -165,7 +216,7 @@ final class BookSearchViewModel {
     }
 
     func retryFailed() {
-        guard !failedChapterIDs.isEmpty else {
+        guard scope == .wholeBook, !failedChapterIDs.isEmpty else {
             return
         }
         failedSet = Set(failedChapterIDs)
@@ -173,9 +224,7 @@ final class BookSearchViewModel {
     }
 
     private func startSearch(retryingFailed: Bool = false) {
-        guard let api, !catalog.isEmpty else {
-            if retryingFailed { return }
-            phase = .done
+        guard hasInput else {
             return
         }
         generation += 1
@@ -188,11 +237,29 @@ final class BookSearchViewModel {
     }
 
     private func runSearch(generation currentGeneration: Int, retryingFailed: Bool) async {
+        if scope == .currentChapter {
+            guard currentGeneration == generation, !Task.isCancelled else {
+                return
+            }
+            runCurrentChapterSearch(generation: currentGeneration)
+            return
+        }
         guard let api else {
             return
         }
+        if catalog.isEmpty, let provider = catalogProvider {
+            phase = .searching
+            let resolved = await provider()
+            guard currentGeneration == generation, !Task.isCancelled else {
+                return
+            }
+            catalog = resolved.chapterIDs
+            titles = resolved.titles
+            catalogProvider = nil
+        }
         let targets = retryingFailed ? catalog.filter { failedSet.contains($0) } : catalog
         guard !targets.isEmpty else {
+            phase = .done
             return
         }
         phase = .searching
@@ -271,6 +338,35 @@ final class BookSearchViewModel {
             result = grouped
         }
         finishSearch(searched: result.searchedCount)
+    }
+
+    private func runCurrentChapterSearch(generation currentGeneration: Int) {
+        guard currentGeneration == generation else {
+            return
+        }
+        guard let document = currentDocument, let chapterID = currentChapterID else {
+            result = BookSearchResult()
+            progress = Progress(completed: 0, total: 0, hits: 0)
+            phase = .done
+            return
+        }
+        let title = currentChapterTitle.isEmpty ? document.title : currentChapterTitle
+        let hits = BookSearchEngine.search(
+            keyword: trimmedKeyword,
+            chapterID: chapterID,
+            chapterTitle: title,
+            document: document
+        )
+        result = BookSearchResult(
+            hitsByChapter: [
+                BookSearchChapterGroup(chapterID: chapterID, chapterTitle: title, hits: hits)
+            ],
+            searchedCount: 1,
+            skippedLockedCount: 0,
+            failedCount: 0
+        )
+        progress = Progress(completed: 1, total: 1, hits: hits.count)
+        phase = .done
     }
 
     private func loadCachedOutcomes(targets: [Int]) async -> [BookSearchEngine.ChapterOutcome] {

@@ -6,6 +6,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
     private var page: ReaderPage?
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
+    private var pageMetrics = ReaderPageMetrics.legacy
     private var paragraphs: [ReaderParagraphDescriptor] = []
     private var badgeControls: [Int: ParagraphBadgeControl] = [:]
     private var lineUTF16Ranges: [NSRange] = []
@@ -55,12 +56,15 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
-        paragraphs: [ReaderParagraphDescriptor] = []
+        paragraphs: [ReaderParagraphDescriptor] = [],
+        pageMetrics: ReaderPageMetrics = .legacy
     ) {
         let needsReload = self.page != page || self.settings != settings || self.theme != theme
+        let metricsChanged = self.pageMetrics != pageMetrics
         self.page = page
         self.settings = settings
         self.theme = theme
+        self.pageMetrics = pageMetrics
         self.paragraphs = paragraphs
         backgroundColor = theme.uiBackgroundColor
         textView.textColor = theme.uiTextColor
@@ -69,6 +73,9 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
             hitHighlightUTF16Range = Self.highlightUTF16Range(for: page, flash: hitFlash)
             reloadAttributedText()
             textView.accessibilityLabel = page.text
+        }
+        if metricsChanged {
+            setNeedsLayout()
         }
         updateBadges()
     }
@@ -165,7 +172,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let contentRect = bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let contentRect = bounds.inset(by: pageMetrics.contentInsets(for: settings.contentWidth))
         textView.frame = CGRect(
             x: contentRect.minX,
             y: contentRect.minY + min(page?.topOffset ?? 0, max(0, contentRect.height - 1)),
@@ -218,7 +225,7 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
             return
         }
         textView.layoutManager.ensureLayout(for: textView.textContainer)
-        let contentRect = bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let contentRect = bounds.inset(by: pageMetrics.contentInsets(for: settings.contentWidth))
         let textOrigin = textView.frame.origin
         for placement in placements {
             guard let control = badgeControls[placement.paragraphNo],
@@ -279,11 +286,9 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
         editMenuForTextIn range: NSRange,
         suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        var actions: [UIMenuElement] = []
+        var primaryActions: [UIMenuElement] = []
+        var secondaryActions: [UIMenuElement] = []
         if let selection = onAnnotationSelection?(range) {
-            let highlight = UIAction(title: "高亮", image: UIImage(systemName: "highlighter")) { [weak self] _ in
-                self?.onAnnotationAction?(selection, .highlight)
-            }
             let note = UIAction(title: "写笔记", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
                 self?.onAnnotationAction?(selection, .note)
             }
@@ -293,7 +298,8 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
             let share = UIAction(title: "分享摘录", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                 self?.onAnnotationAction?(selection, .shareExcerpt)
             }
-            actions.append(contentsOf: [highlight, note, dictionary, share])
+            primaryActions.append(note)
+            secondaryActions.append(contentsOf: [dictionary, share])
         }
         if let paragraphNo = paragraphNumber(forSelectedRange: range) {
             let action = UIAction(
@@ -302,12 +308,23 @@ final class ReaderTextPageView: UIView, UITextViewDelegate {
             ) { [weak self] _ in
                 self?.onParagraphComment?(paragraphNo)
             }
-            actions.append(action)
+            primaryActions.append(action)
         }
-        guard !actions.isEmpty else {
+        guard !primaryActions.isEmpty || !secondaryActions.isEmpty else {
             return nil
         }
-        return UIMenu(children: actions + suggestedActions)
+        var children = primaryActions
+        let moreActions = secondaryActions + suggestedActions
+        if !moreActions.isEmpty {
+            children.append(
+                UIMenu(
+                    title: "更多",
+                    image: UIImage(systemName: "ellipsis.circle"),
+                    children: moreActions
+                )
+            )
+        }
+        return UIMenu(children: children)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {

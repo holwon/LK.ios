@@ -179,6 +179,63 @@ final class BookDetailViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.readerTarget?.chapterID, 11)
     }
 
+    func testStartReadingTreatsZeroBootstrapChapterAsMissing() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book(defaultChapterID: 11))]
+        api.bookVolumesResponses = [.success(VolumePage(volumes: [], hasNext: false))]
+        api.readerBootstrapResponses = [
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: 0)),
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: 0))
+        ]
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        await viewModel.load(api: api, libraryStore: store)
+
+        XCTAssertEqual(viewModel.primaryActionTitle, "开始阅读")
+
+        await viewModel.startReading(api: api)
+
+        XCTAssertEqual(viewModel.readerTarget?.chapterID, 11)
+    }
+
+    func testLoggedInStartReadingPrefersLocalProgressChapter() async throws {
+        let (store, directory) = try makeLibraryStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let progressStore = ProgressStore(directory: directory.appendingPathComponent("progress", isDirectory: true))
+        try await progressStore.save(ReadingProgress(
+            bookID: 1,
+            chapterID: 77,
+            volumeID: 1,
+            coordinateVersion: "reading-text-v1",
+            bodyVersion: 1,
+            textSha256: "",
+            absoluteTextOffset: 0,
+            progressPercent: 12,
+            anchorAvailable: false,
+            updatedAt: .now
+        ))
+
+        let api = FakeAPIClient()
+        api.bookDetailResponses = [.success(book(defaultChapterID: 11))]
+        api.bookVolumesResponses = [.success(VolumePage(volumes: [], hasNext: false))]
+        api.readerBootstrapResponses = [
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: 0)),
+            .success(bootstrap(defaultChapterID: 11, lastChapterID: 0))
+        ]
+
+        let viewModel = BookDetailViewModel(bookID: 1)
+        await viewModel.load(api: api, libraryStore: store, progressStore: progressStore, isGuest: false)
+
+        XCTAssertEqual(viewModel.primaryActionTitle, "继续阅读")
+
+        await viewModel.startReading(api: api, progressStore: progressStore, isGuest: false)
+
+        XCTAssertEqual(viewModel.readerTarget?.chapterID, 77)
+    }
+
     func testGuestStartReadingResumesLocalProgressChapter() async throws {
         let (store, directory) = try makeLibraryStore()
         defer { try? FileManager.default.removeItem(at: directory) }

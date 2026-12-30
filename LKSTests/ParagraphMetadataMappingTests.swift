@@ -76,6 +76,60 @@ final class ParagraphMetadataMappingTests: XCTestCase {
         XCTAssertEqual(second.commentCount, 0)
     }
 
+    func testSelectionNodeCommentCountFallsBackToParagraphs() async throws {
+        MockURLProtocol.handler = { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("get-chapter-detail") {
+                return Self.response(json: Self.detailJSON)
+            }
+            if path.hasSuffix("get-chapter-paragraphs") {
+                return Self.response(json: """
+                {
+                  "code": 0,
+                  "data": {
+                    "chapter_id": 324572,
+                    "book_id": 33224,
+                    "chapter_no": 2,
+                    "selection_nodes": [
+                      {
+                        "node_no": 54,
+                        "node_type": "paragraph",
+                        "selection_start_offset": 0,
+                        "selection_end_offset": 3,
+                        "text_content": "第一段",
+                        "comment_count": 0
+                      },
+                      {
+                        "node_no": 55,
+                        "node_type": "paragraph",
+                        "selection_start_offset": 4,
+                        "selection_end_offset": 7,
+                        "text_content": "第二段",
+                        "comment_count": 3
+                      }
+                    ],
+                    "paragraphs": [
+                      { "paragraph_no": 54, "text": "第一段", "comment_count": 1 },
+                      { "paragraph_no": 55, "text": "第二段", "comment_count": 2 }
+                    ]
+                  }
+                }
+                """)
+            }
+            throw URLError(.badURL)
+        }
+
+        let document = try await makeClient().chapterParagraphs(bookID: 33224, chapterID: 324572)
+
+        guard case .paragraph(let first) = document.blocks[0],
+              case .paragraph(let second) = document.blocks[1]
+        else {
+            return XCTFail("应解析为两个段落")
+        }
+        XCTAssertEqual(first.commentCount, 1)
+        XCTAssertEqual(second.commentCount, 3)
+    }
+
     func testChapterParagraphsFallbackMapsParagraphMetadataAndBodyVersion() async throws {
         MockURLProtocol.handler = { request in
             let path = request.url?.path ?? ""

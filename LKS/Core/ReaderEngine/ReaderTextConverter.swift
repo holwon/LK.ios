@@ -2,21 +2,40 @@ import Foundation
 import UIKit
 
 enum ReaderChineseText {
-    private static let transform = StringTransform("Simplified-Traditional")
+    private static let toTraditional = StringTransform("Simplified-Traditional")
 
-    static func convert(_ text: String) -> String {
-        convertWithOffsets(text).text
+    static func convert(_ text: String, traditionalChinese: Bool) -> String {
+        convertWithOffsets(text, traditionalChinese: traditionalChinese).text
     }
 
-    static func convertWithOffsets(_ text: String) -> (text: String, sourceOffsets: [Int]) {
+    static func convertWithOffsets(
+        _ text: String,
+        traditionalChinese: Bool
+    ) -> (text: String, sourceOffsets: [Int]) {
+        let convertedText = convertText(text, traditionalChinese: traditionalChinese)
+        let sourceScalars = text.unicodeScalars
+        let convertedScalars = convertedText.unicodeScalars
+
+        if sourceScalars.count == convertedScalars.count {
+            var offsets = [0]
+            offsets.reserveCapacity(convertedText.utf16.count + 1)
+            for (index, scalar) in convertedScalars.enumerated() {
+                let utf16Count = scalar.utf16.count
+                let nextSourceOffset = index + 1
+                for unit in 1...utf16Count {
+                    offsets.append(unit == utf16Count ? nextSourceOffset : index)
+                }
+            }
+            return (convertedText, offsets)
+        }
+
         var pieces: [String] = []
         pieces.reserveCapacity(text.unicodeScalars.count)
         var offsets = [0]
         var sourceOffset = 0
 
         for scalar in text.unicodeScalars {
-            let character = String(scalar)
-            let converted = character.applyingTransform(transform, reverse: false) ?? character
+            let converted = convertText(String(scalar), traditionalChinese: traditionalChinese)
             pieces.append(converted)
             let convertedUTF16 = converted.utf16.count
             let nextSourceOffset = sourceOffset + 1
@@ -32,47 +51,46 @@ enum ReaderChineseText {
 
         return (pieces.joined(), offsets)
     }
+
+    private static func convertText(_ text: String, traditionalChinese: Bool) -> String {
+        if traditionalChinese {
+            return text.applyingTransform(toTraditional, reverse: false) ?? text
+        }
+        return ReaderChineseConverter.toSimplified(text)
+    }
 }
 
 struct ReaderDisplayText: Sendable {
     let source: String
     let display: String
     let indentScalarCount: Int
-    private let indentUTF16Count: Int
-    private let sourceOffsets: [Int]?
+    private let sourceOffsets: [Int]
 
     init(source: String, indentEm: Int, traditionalChinese: Bool) {
         self.source = source
         let needsIndent = indentEm > 0 && !source.hasPrefix("\u{3000}")
         let indent = needsIndent ? String(repeating: "\u{3000}", count: indentEm) : ""
         indentScalarCount = indent.unicodeScalars.count
-        indentUTF16Count = indent.utf16.count
 
-        if traditionalChinese {
-            let converted = ReaderChineseText.convertWithOffsets(source)
-            display = indent + converted.text
-            var offsets = [Int](repeating: 0, count: indentUTF16Count)
-            offsets.append(contentsOf: converted.sourceOffsets)
-            sourceOffsets = offsets
-        } else {
-            display = indent + source
-            sourceOffsets = nil
-        }
+        let converted = ReaderChineseText.convertWithOffsets(
+            source,
+            traditionalChinese: traditionalChinese
+        )
+        display = indent + converted.text
+        var offsets = [Int](repeating: 0, count: indent.utf16.count)
+        offsets.append(contentsOf: converted.sourceOffsets)
+        sourceOffsets = offsets
     }
 
     func sourceCodePointOffset(forDisplayUTF16 offset: Int) -> Int {
         let clamped = min(max(offset, 0), display.utf16.count)
-        if let sourceOffsets {
-            return sourceOffsets[min(clamped, sourceOffsets.count - 1)]
-        }
-        let local = max(0, clamped - indentUTF16Count)
-        return source.codePointOffset(fromUTF16: local) ?? source.unicodeScalars.count
+        return sourceOffsets[min(clamped, sourceOffsets.count - 1)]
     }
 }
 
 extension ParagraphBlock {
     func displayText(traditionalChinese: Bool) -> String {
-        let body = traditionalChinese ? ReaderChineseText.convert(text) : text
+        let body = ReaderChineseText.convert(text, traditionalChinese: traditionalChinese)
         guard indentEm > 0, !text.hasPrefix("\u{3000}") else {
             return body
         }

@@ -37,6 +37,21 @@ final class ReaderViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.phase, .loaded)
     }
 
+    func testZeroChapterIDFallsBackToBootstrapDefault() async {
+        let api = FakeAPIClient()
+        api.readerBootstrapResponses = [
+            .success(bootstrap(defaultChapterID: 21, lastChapterID: 0))
+        ]
+        api.chapterDetailResponses = [.success(detail(id: 21))]
+        api.chapterParagraphsResponses = [.success(document(id: 21, blocks: [paragraph("正文")]))]
+
+        let viewModel = ReaderViewModel(target: ReaderTarget(bookID: 1, bookTitle: "测试书", chapterID: 0))
+        await viewModel.load(api: api)
+
+        XCTAssertEqual(viewModel.currentChapterID, 21)
+        XCTAssertEqual(viewModel.phase, .loaded)
+    }
+
     func testExplicitChapterDoesNotCallBootstrap() async {
         let api = FakeAPIClient()
         api.chapterDetailResponses = [.success(detail(id: 33))]

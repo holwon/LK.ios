@@ -119,8 +119,8 @@ final class ReaderViewModel {
         bookTitle = target.bookTitle
         authorName = target.authorName
         coverURL = target.coverURL
-        requestedChapterID = target.chapterID
-        currentChapterID = target.chapterID
+        requestedChapterID = (target.chapterID ?? 0) > 0 ? target.chapterID : nil
+        currentChapterID = (target.chapterID ?? 0) > 0 ? target.chapterID : nil
     }
 
     var chapterTitle: String {
@@ -190,14 +190,15 @@ final class ReaderViewModel {
     func load(api: any APIClient, resume: ReadingProgress?) async {
         phase = .loading
         pendingRestore = resume
-        var chapterID = requestedChapterID
+        var chapterID = requestedChapterID.flatMap { $0 > 0 ? $0 : nil }
         if chapterID == nil, let resume, resume.chapterID > 0 {
             chapterID = resume.chapterID
         }
         if chapterID == nil {
             do {
                 let bootstrap = try await api.readerBootstrap(bookID: bookID)
-                chapterID = bootstrap.lastChapterID ?? bootstrap.defaultChapterID
+                chapterID = bootstrap.lastChapterID.flatMap { $0 > 0 ? $0 : nil }
+                    ?? bootstrap.defaultChapterID.flatMap { $0 > 0 ? $0 : nil }
                 if resume == nil, let chapterID, let percent = bootstrap.lastProgressPercent {
                     pendingRestore = ReadingProgress(
                         bookID: bookID,

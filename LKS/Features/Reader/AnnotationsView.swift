@@ -100,7 +100,7 @@ struct AnnotationsView: View {
             if annotations.isEmpty {
                 EmptyStateView(
                     title: "还没有笔记",
-                    message: "在阅读时选中文字，即可高亮或写笔记",
+                    message: "在阅读时选中文字，即可写笔记或发表段评",
                     systemImage: "highlighter"
                 )
             }
@@ -127,7 +127,7 @@ struct AnnotationsView: View {
             if grouped.isEmpty {
                 EmptyStateView(
                     title: "还没有笔记",
-                    message: "在阅读时选中文字，即可高亮或写笔记",
+                    message: "在阅读时选中文字，即可写笔记或发表段评",
                     systemImage: "highlighter"
                 )
             }

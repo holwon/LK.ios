@@ -4,6 +4,9 @@ struct BookSearchView: View {
     let bookID: Int
     let api: any APIClient
     let chapterCache: ChapterCache?
+    let currentChapterID: Int?
+    let currentChapterTitle: String
+    let currentDocument: ChapterDocument?
     let catalogProvider: () async -> (chapterIDs: [Int], titles: [Int: String])
     let onSelect: (BookSearchHit) -> Void
 
@@ -15,10 +18,11 @@ struct BookSearchView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 searchBar
+                scopePicker
                 statusArea
                 results
             }
-            .navigationTitle("搜索本书")
+            .navigationTitle("搜索")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -36,12 +40,14 @@ struct BookSearchView: View {
             guard model == nil else {
                 return
             }
-            let resolved = await catalogProvider()
             let searchModel = BookSearchViewModel(
                 bookID: bookID,
-                chapterCache: chapterCache
+                chapterCache: chapterCache,
+                currentChapterID: currentChapterID,
+                currentChapterTitle: currentChapterTitle,
+                currentDocument: currentDocument
             )
-            searchModel.attach(api: api, catalog: resolved.chapterIDs, titles: resolved.titles)
+            searchModel.attach(api: api, catalogProvider: catalogProvider)
             model = searchModel
         }
     }
@@ -77,6 +83,24 @@ struct BookSearchView: View {
         .background(LKSColor.surfaceContainer, in: Capsule())
         .padding(.horizontal, LKSSpacing.screenMargin)
         .padding(.top, LKSSpacing.md)
+    }
+
+    private var scopePicker: some View {
+        Picker(
+            "搜索范围",
+            selection: Binding(
+                get: { model?.scope ?? .currentChapter },
+                set: { model?.setScope($0) }
+            )
+        ) {
+            Text("本章").tag(BookSearchScope.currentChapter)
+            Text("全书").tag(BookSearchScope.wholeBook)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, LKSSpacing.screenMargin)
+        .padding(.top, LKSSpacing.sm)
+        .accessibilityLabel("搜索范围")
+        .accessibilityIdentifier("book-search-scope")
     }
 
     @ViewBuilder
@@ -171,7 +195,7 @@ struct BookSearchView: View {
 
     private func emptyTitle(_ model: BookSearchViewModel) -> String {
         if model.trimmedKeyword.isEmpty {
-            return "搜索本书"
+            return model.scope == .currentChapter ? "搜索本章" : "搜索本书"
         }
         if model.isSearching {
             return "正在搜索"
@@ -184,13 +208,16 @@ struct BookSearchView: View {
 
     private func emptyMessage(_ model: BookSearchViewModel) -> String {
         if model.trimmedKeyword.isEmpty {
-            return "输入关键词开始搜索本书全文"
+            return model.scope == .currentChapter ? "输入关键词开始搜索本章" : "输入关键词开始搜索本书全文"
         }
         if model.isSearching {
-            return "正在跨章节检索，请稍候"
+            return model.scope == .currentChapter ? "正在检索本章，请稍候" : "正在跨章节检索，请稍候"
         }
         if model.result.searchedCount == 0, model.result.failedCount > 0 {
             return "章节加载失败，可点击重试"
+        }
+        if model.scope == .currentChapter {
+            return "本章没有找到「\(model.trimmedKeyword)」，可切换到全书搜索"
         }
         return "没有找到「\(model.trimmedKeyword)」，换个关键词试试"
     }

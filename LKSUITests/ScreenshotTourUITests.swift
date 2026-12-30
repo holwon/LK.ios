@@ -129,7 +129,7 @@ final class ScreenshotTourUITests: XCTestCase {
                         let settings = app.buttons["reader-settings-button"]
                         if settings.waitForExistence(timeout: 5) {
                             settings.tap()
-                            if app.descendants(matching: .any)["reader-settings-sheet"].waitForExistence(timeout: 5) {
+                            if app.descendants(matching: .any)["reader-settings-panel"].waitForExistence(timeout: 5) {
                                 pause(0.8)
                                 let picker = app.segmentedControls["reader-theme-picker"]
                                 if picker.exists {
@@ -313,7 +313,7 @@ final class ScreenshotTourUITests: XCTestCase {
                     let settings = app.buttons["reader-settings-button"]
                     if settings.waitForExistence(timeout: 5) {
                         settings.tap()
-                        if app.descendants(matching: .any)["reader-settings-sheet"].waitForExistence(timeout: 5) {
+                        if app.descendants(matching: .any)["reader-settings-panel"].waitForExistence(timeout: 5) {
                             pause(0.8)
                             let picker = app.segmentedControls["reader-theme-picker"]
                             if picker.exists {

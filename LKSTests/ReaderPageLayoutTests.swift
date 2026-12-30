@@ -4,11 +4,26 @@ import XCTest
 @MainActor
 final class ReaderPageLayoutTests: XCTestCase {
     func testPageContentRectMatchesPaginationHeight() {
-        let metricsSize = ReaderPageMetrics.layoutSize(for: CGSize(width: 390, height: 844))
-        let insets = ReaderPageMetrics.contentInsets(for: .standard)
+        let metrics = ReaderPageMetrics.legacy
+        let metricsSize = metrics.layoutSize(for: CGSize(width: 390, height: 844))
+        let insets = metrics.contentInsets(for: .standard)
 
-        XCTAssertEqual(insets.top + insets.bottom, ReaderPageMetrics.top + ReaderPageMetrics.bottom)
-        XCTAssertEqual(metricsSize.height, 844 - ReaderPageMetrics.top - ReaderPageMetrics.bottom)
+        XCTAssertEqual(insets.top + insets.bottom, metrics.top + metrics.bottom)
+        XCTAssertEqual(metricsSize.height, 844 - metrics.top - metrics.bottom)
+    }
+
+
+    func testDynamicMetricsDeriveSingleContentRect() {
+        let metrics = ReaderPageMetrics(top: 70.8, bottom: 139.8)
+        let container = CGSize(width: 402, height: 778)
+        let layout = metrics.layoutSize(for: container)
+        let insets = metrics.contentInsets(for: .standard)
+
+        XCTAssertEqual(layout.height, container.height - metrics.top - metrics.bottom, accuracy: 0.01)
+        XCTAssertEqual(insets.top, metrics.top, accuracy: 0.01)
+        XCTAssertEqual(insets.bottom, metrics.bottom, accuracy: 0.01)
+        XCTAssertEqual(insets.left, 20)
+        XCTAssertEqual(insets.right, 20)
     }
 
     func testAttributedTextPreservesBoldAndLineCount() {
@@ -40,7 +55,7 @@ final class ReaderPageLayoutTests: XCTestCase {
             traditionalChinese: false
         )
         let screen = CGSize(width: 393, height: 852)
-        let layoutSize = ReaderPageMetrics.layoutSize(for: screen)
+        let layoutSize = ReaderPageMetrics.legacy.layoutSize(for: screen)
         let document = makeDocument(paragraphCount: 40)
         let pages = CoreTextPaginator(justifiesLines: true).paginate(
             document: document,
@@ -51,7 +66,7 @@ final class ReaderPageLayoutTests: XCTestCase {
 
         let page = try XCTUnwrap(pages.first)
         let view = makeConfiguredTextPage(page: page, settings: settings, screen: screen)
-        let contentRect = view.bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let contentRect = view.bounds.inset(by: ReaderPageMetrics.legacy.contentInsets(for: settings.contentWidth))
         let layoutManager = view.textView.layoutManager
         layoutManager.ensureLayout(for: view.textView.textContainer)
         var lastFragment = CGRect.zero
@@ -78,7 +93,7 @@ final class ReaderPageLayoutTests: XCTestCase {
             traditionalChinese: false
         )
         let screen = CGSize(width: 393, height: 852)
-        let layoutSize = ReaderPageMetrics.layoutSize(for: screen)
+        let layoutSize = ReaderPageMetrics.legacy.layoutSize(for: screen)
         let document = makeDocument(paragraphCount: 40)
         let pages = CoreTextPaginator(justifiesLines: true).paginate(
             document: document,
@@ -87,7 +102,7 @@ final class ReaderPageLayoutTests: XCTestCase {
         )
         let page = try XCTUnwrap(pages.first)
         let view = makeConfiguredTextPage(page: page, settings: settings, screen: screen)
-        let contentRect = view.bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+        let contentRect = view.bounds.inset(by: ReaderPageMetrics.legacy.contentInsets(for: settings.contentWidth))
         let layoutManager = view.textView.layoutManager
         layoutManager.ensureLayout(for: view.textView.textContainer)
         let font = ReaderTypography.font(size: CGFloat(settings.fontSize))
@@ -124,7 +139,7 @@ final class ReaderPageLayoutTests: XCTestCase {
             traditionalChinese: false
         )
         let screen = CGSize(width: 393, height: 852)
-        let layoutSize = ReaderPageMetrics.layoutSize(for: screen)
+        let layoutSize = ReaderPageMetrics.legacy.layoutSize(for: screen)
         let document = makeDocument(paragraphCount: 40)
         let pages = CoreTextPaginator(justifiesLines: true).paginate(
             document: document,

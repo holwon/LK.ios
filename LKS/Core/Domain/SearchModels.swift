@@ -14,6 +14,18 @@ struct HotSearchItem: Identifiable, Hashable, Sendable {
     }
 }
 
+enum BookSearchScope: String, CaseIterable, Sendable {
+    case currentChapter
+    case wholeBook
+
+    var title: String {
+        switch self {
+        case .currentChapter: "本章"
+        case .wholeBook: "全书"
+        }
+    }
+}
+
 struct BookSearchHit: Hashable, Sendable {
     let chapterID: Int
     let chapterTitle: String

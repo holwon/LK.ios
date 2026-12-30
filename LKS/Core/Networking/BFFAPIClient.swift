@@ -162,10 +162,10 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         let book = dto.book ?? dto.bookSummary
         return ReaderBootstrap(
             bookID: book?.bookId ?? bookID,
-            defaultChapterID: dto.readTarget?.chapterId ?? book?.defaultChapterId,
-            defaultVolumeID: dto.readTarget?.volumeId ?? book?.defaultVolumeId ?? dto.defaultVolume?.volumeId,
+            defaultChapterID: positiveID(dto.readTarget?.chapterId ?? book?.defaultChapterId),
+            defaultVolumeID: positiveID(dto.readTarget?.volumeId ?? book?.defaultVolumeId ?? dto.defaultVolume?.volumeId),
             inShelf: dto.libraryState?.inShelf?.value ?? false,
-            lastChapterID: dto.libraryState?.history?.chapterId,
+            lastChapterID: positiveID(dto.libraryState?.history?.chapterId),
             lastProgressPercent: dto.libraryState?.history?.progressPercent
         )
     }
@@ -179,7 +179,7 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         let dto = try decode(LibraryStateDTO.self, from: data)
         return LibraryState(
             inShelf: dto.inShelf?.value ?? false,
-            lastChapterID: dto.history?.chapterId,
+            lastChapterID: positiveID(dto.history?.chapterId),
             lastProgressPercent: dto.history?.progressPercent
         )
     }
@@ -460,6 +460,13 @@ final class BFFAPIClient: APIClient, @unchecked Sendable {
         } catch {
             throw APIError.network(error.localizedDescription)
         }
+    }
+
+    private func positiveID(_ value: Int?) -> Int? {
+        guard let value, value > 0 else {
+            return nil
+        }
+        return value
     }
 
     func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {

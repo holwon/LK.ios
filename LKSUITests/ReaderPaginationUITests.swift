@@ -39,12 +39,18 @@ final class ReaderPaginationUITests: XCTestCase {
         textView.coordinate(withNormalizedOffset: nonBlank).press(forDuration: 1.5)
         sleep(1)
 
-        let copy = app.menuItems.matching(
+        if app.menuItems["更多"].waitForExistence(timeout: 3) {
+            app.menuItems["更多"].tap()
+        }
+        let copy = app.buttons.matching(
             NSPredicate(format: "label CONTAINS '拷贝' OR label CONTAINS '复制' OR label CONTAINS 'Copy'")
         ).firstMatch
         if !copy.waitForExistence(timeout: 3) {
             textView.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.15)).press(forDuration: 1.5)
             sleep(1)
+            if app.menuItems["更多"].waitForExistence(timeout: 2) {
+                app.menuItems["更多"].tap()
+            }
         }
         guard copy.waitForExistence(timeout: 3) else {
             throw XCTSkip("首屏正文长按未命中文字")
@@ -95,7 +101,7 @@ final class ReaderPaginationUITests: XCTestCase {
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
         settingsButton.tap()
 
-        let sheet = app.descendants(matching: .any)["reader-settings-sheet"]
+        let sheet = app.descendants(matching: .any)["reader-settings-panel"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 
         let value = app.staticTexts["reader-font-size-value"]

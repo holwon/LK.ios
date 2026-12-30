@@ -1,21 +1,18 @@
 import CoreText
 import UIKit
 
-enum ReaderPageMetrics {
-    static var top: CGFloat {
-        UIFontMetrics(forTextStyle: .body).scaledValue(for: 44)
-    }
+struct ReaderPageMetrics: Equatable, Sendable {
+    let top: CGFloat
+    let bottom: CGFloat
 
-    static var bottom: CGFloat {
-        UIFontMetrics(forTextStyle: .body).scaledValue(for: 52)
-    }
+    static let legacy = ReaderPageMetrics(top: 86, bottom: 136)
 
-    static func contentInsets(for width: ReaderWidth) -> UIEdgeInsets {
+    func contentInsets(for width: ReaderWidth) -> UIEdgeInsets {
         let horizontal = ReaderLayoutMetrics.horizontalInset(for: width)
         return UIEdgeInsets(top: top, left: horizontal, bottom: bottom, right: horizontal)
     }
 
-    static func layoutSize(for size: CGSize) -> CGSize {
+    func layoutSize(for size: CGSize) -> CGSize {
         CGSize(width: max(0, size.width), height: max(0, size.height - top - bottom))
     }
 }
@@ -32,6 +29,7 @@ final class ReaderPageView: UIView {
     private var page: ReaderPage?
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
+    private var pageMetrics = ReaderPageMetrics.legacy
     private var imageCache: ImageCache?
     private var loadedImages: [Int: UIImage] = [:]
     private var imageTasks: [Int: Task<Void, Never>] = [:]
@@ -61,12 +59,14 @@ final class ReaderPageView: UIView {
         settings: ReaderSettings,
         theme: ReaderTheme,
         imageCache: ImageCache?,
-        paragraphs: [ReaderParagraphDescriptor] = []
+        paragraphs: [ReaderParagraphDescriptor] = [],
+        pageMetrics: ReaderPageMetrics = .legacy
     ) {
         let needsReload = self.page != page || self.settings != settings
         self.page = page
         self.settings = settings
         self.theme = theme
+        self.pageMetrics = pageMetrics
         self.imageCache = imageCache
         self.paragraphs = paragraphs
         backgroundColor = theme.uiBackgroundColor
@@ -208,13 +208,13 @@ final class ReaderPageView: UIView {
         return isImageOnly
             ? bounds.inset(
                 by: UIEdgeInsets(
-                    top: ReaderPageMetrics.top * 0.4,
+                    top: pageMetrics.top * 0.4,
                     left: 12,
-                    bottom: ReaderPageMetrics.bottom * 0.6,
+                    bottom: pageMetrics.bottom * 0.6,
                     right: 12
                 )
             )
-            : bounds.inset(by: ReaderPageMetrics.contentInsets(for: settings.contentWidth))
+            : bounds.inset(by: pageMetrics.contentInsets(for: settings.contentWidth))
     }
 
     static func highlightUTF16Range(for page: ReaderPage?, flash: ReaderHitFlash?) -> NSRange? {

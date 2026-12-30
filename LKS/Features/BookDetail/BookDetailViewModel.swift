@@ -48,7 +48,8 @@ final class BookDetailViewModel {
     }
 
     var primaryActionTitle: String {
-        (bootstrap?.lastChapterID ?? localResumeChapterID) == nil ? "开始阅读" : "继续阅读"
+        let resumeID = Self.positiveID(bootstrap?.lastChapterID) ?? Self.positiveID(localResumeChapterID)
+        return resumeID == nil ? "开始阅读" : "继续阅读"
     }
 
     func isExpanded(_ volumeID: Int) -> Bool {
@@ -83,8 +84,7 @@ final class BookDetailViewModel {
             let book = try await api.bookDetail(bookID: bookID)
 
             let localShelf = (try? await libraryStore.shelf()) ?? []
-            if isGuest,
-               let progressStore,
+            if let progressStore,
                let progress = try? await progressStore.progress(bookID: bookID),
                progress.chapterID > 0 {
                 localResumeChapterID = progress.chapterID
@@ -192,9 +192,10 @@ final class BookDetailViewModel {
             }
         }
 
-        var chapterID = bootstrap?.lastChapterID ?? bootstrap?.defaultChapterID ?? book?.defaultChapterID
-        if isGuest,
-           let progressStore,
+        var chapterID = Self.positiveID(bootstrap?.lastChapterID)
+            ?? Self.positiveID(bootstrap?.defaultChapterID)
+            ?? Self.positiveID(book?.defaultChapterID)
+        if let progressStore,
            let progress = try? await progressStore.progress(bookID: bookID),
            progress.chapterID > 0 {
             chapterID = progress.chapterID
@@ -205,7 +206,7 @@ final class BookDetailViewModel {
            !firstSection.isLoadingChapters {
             await loadChapterPage(volumeID: firstSection.volumeID, page: 1, api: api)
         }
-        chapterID = chapterID ?? firstReadableChapterID()
+        chapterID = Self.positiveID(chapterID) ?? Self.positiveID(firstReadableChapterID())
 
         guard let book, let chapterID else {
             actionErrorMessage = "暂无可阅读章节"
@@ -218,6 +219,13 @@ final class BookDetailViewModel {
             authorName: book.authorName,
             coverURL: book.coverURL
         )
+    }
+
+    private static func positiveID(_ value: Int?) -> Int? {
+        guard let value, value > 0 else {
+            return nil
+        }
+        return value
     }
 
     func openChapter(_ chapter: ChapterSummary) {

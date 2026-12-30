@@ -70,7 +70,7 @@ struct BookSearchViewModelTests {
         }
         api.chapterDetailDelayNanoseconds = 20_000_000
 
-        let model = BookSearchViewModel(bookID: 1, chapterCache: cache)
+        let model = BookSearchViewModel(bookID: 1, chapterCache: cache, scope: .wholeBook)
         model.attach(api: api, catalog: catalog, titles: [:])
         model.updateKeyword("命中")
         try? await Task.sleep(for: .milliseconds(450))
@@ -94,7 +94,7 @@ struct BookSearchViewModelTests {
         api.chapterDetailByID[3] = makeDetail(id: 3)
         api.chapterDetailErrors[3] = APIError.network("临时失败")
 
-        let model = BookSearchViewModel(bookID: 1, chapterCache: nil)
+        let model = BookSearchViewModel(bookID: 1, chapterCache: nil, scope: .wholeBook)
         model.attach(api: api, catalog: catalog, titles: [:])
         model.updateKeyword("命中")
         try? await Task.sleep(for: .milliseconds(400))
@@ -126,7 +126,7 @@ struct BookSearchViewModelTests {
         api.chapterDetailErrors[1] = APIError.network("失败")
         api.chapterDetailErrors[2] = APIError.network("失败")
 
-        let model = BookSearchViewModel(bookID: 1, chapterCache: nil)
+        let model = BookSearchViewModel(bookID: 1, chapterCache: nil, scope: .wholeBook)
         model.attach(api: api, catalog: catalog, titles: [:])
         model.updateKeyword("命中")
         try? await Task.sleep(for: .milliseconds(400))
@@ -137,5 +137,89 @@ struct BookSearchViewModelTests {
             #expect(model.phase == .idle)
             #expect(model.result.hitsByChapter.isEmpty)
         }
+    }
+
+    @Test func defaultsToCurrentChapterWithoutLoadingCatalog() async {
+        let api = FakeAPIClient()
+        let catalog = [1, 2, 3]
+        for id in catalog {
+            api.chapterDetailByID[id] = makeDetail(id: id)
+            api.chapterParagraphsByID[id] = makeDocument(id: id, text: "命中 \(id)")
+        }
+        let counter = CallCounter()
+        let document = makeDocument(id: 1, text: "本章命中，别章也有命中")
+        let model = BookSearchViewModel(
+            bookID: 1,
+            chapterCache: nil,
+            currentChapterID: 1,
+            currentChapterTitle: "第1章",
+            currentDocument: document
+        )
+        model.attach(api: api, catalogProvider: {
+            await counter.increment()
+            return (catalog, [:])
+        })
+
+        #expect(model.scope == .currentChapter)
+        model.updateKeyword("命中")
+        try? await Task.sleep(for: .milliseconds(400))
+        let calls = await counter.value
+        await MainActor.run {
+            #expect(calls == 0)
+            #expect(model.phase == .done)
+            #expect(model.result.hitsByChapter.count == 1)
+            #expect(model.result.hitsByChapter.first?.chapterID == 1)
+            #expect(model.result.searchedCount == 1)
+            #expect(model.result.totalHits == 2)
+        }
+    }
+
+    @Test func switchingToWholeBookLoadsCatalogLazily() async {
+        let api = FakeAPIClient()
+        let catalog = [1, 2]
+        for id in catalog {
+            api.chapterDetailByID[id] = makeDetail(id: id)
+            api.chapterParagraphsByID[id] = makeDocument(id: id, text: "命中 \(id)")
+        }
+        let counter = CallCounter()
+        let model = BookSearchViewModel(
+            bookID: 1,
+            chapterCache: nil,
+            currentChapterID: 1,
+            currentChapterTitle: "第1章",
+            currentDocument: makeDocument(id: 1, text: "命中一")
+        )
+        model.attach(api: api, catalogProvider: {
+            await counter.increment()
+            return (catalog, [:])
+        })
+
+        model.updateKeyword("命中")
+        try? await Task.sleep(for: .milliseconds(400))
+        await MainActor.run {
+            #expect(model.result.hitsByChapter.map(\.chapterID) == [1])
+            model.setScope(.wholeBook)
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+        let calls = await counter.value
+        await MainActor.run {
+            #expect(calls == 1)
+            #expect(model.scope == .wholeBook)
+            #expect(model.phase == .done)
+            #expect(model.result.hitsByChapter.map(\.chapterID) == [1, 2])
+            #expect(model.result.searchedCount == 2)
+        }
+    }
+}
+
+private actor CallCounter {
+    private var count = 0
+
+    func increment() {
+        count += 1
+    }
+
+    var value: Int {
+        count
     }
 }

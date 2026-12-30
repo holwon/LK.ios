@@ -31,15 +31,21 @@ struct LKSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environment(environment)
-                .environment(sessionManager)
-                .task {
-                    guard !environment.isSignInFixtureMode else {
-                        return
+            if ProcessInfo.processInfo.arguments.contains("-reader-geometry-prototype") {
+                ReaderGeometryPrototypeRootView()
+            } else if ProcessInfo.processInfo.arguments.contains("-reader-prototype") {
+                ReaderPrototypeRootView()
+            } else {
+                RootTabView()
+                    .environment(environment)
+                    .environment(sessionManager)
+                    .task {
+                        guard !environment.isSignInFixtureMode else {
+                            return
+                        }
+                        await sessionManager.restore()
                     }
-                    await sessionManager.restore()
-                }
+            }
         }
     }
 }

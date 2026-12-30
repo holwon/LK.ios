@@ -6,6 +6,29 @@ enum ReaderChapterDirection: Sendable {
     case next
 }
 
+enum ReaderTapZone: Equatable, Sendable {
+    case previousPage
+    case toggleChrome
+    case nextPage
+
+    static let leftFraction: CGFloat = 0.25
+    static let rightFraction: CGFloat = 0.75
+
+    static func zone(forX x: CGFloat, width: CGFloat) -> ReaderTapZone {
+        guard width > 0 else {
+            return .toggleChrome
+        }
+        let ratio = x / width
+        if ratio < leftFraction {
+            return .previousPage
+        }
+        if ratio > rightFraction {
+            return .nextPage
+        }
+        return .toggleChrome
+    }
+}
+
 struct ReaderPagerView: UIViewControllerRepresentable {
     let chapterID: Int
     let layoutVersion: Int
@@ -13,6 +36,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
     let currentPageIndex: Int
     let settings: ReaderSettings
     let theme: ReaderTheme
+    let pageMetrics: ReaderPageMetrics
     let canGoPreviousChapter: Bool
     let canGoNextChapter: Bool
     let imageCache: ImageCache?
@@ -36,6 +60,9 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
         controller.onParagraphComment = onParagraphComment
+        controller.onAnnotationSelection = onAnnotationSelection
+        controller.onAnnotationAction = onAnnotationAction
+        controller.onAnnotationTap = onAnnotationTap
         controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
@@ -44,6 +71,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             currentPageIndex: currentPageIndex,
             settings: settings,
             theme: theme,
+            pageMetrics: pageMetrics,
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
@@ -61,6 +89,9 @@ struct ReaderPagerView: UIViewControllerRepresentable {
         controller.onBoundary = onBoundary
         controller.onToggleChrome = onToggleChrome
         controller.onParagraphComment = onParagraphComment
+        controller.onAnnotationSelection = onAnnotationSelection
+        controller.onAnnotationAction = onAnnotationAction
+        controller.onAnnotationTap = onAnnotationTap
         controller.onZoomChanged = { isZoomed = $0 }
         controller.apply(
             chapterID: chapterID,
@@ -69,6 +100,7 @@ struct ReaderPagerView: UIViewControllerRepresentable {
             currentPageIndex: currentPageIndex,
             settings: settings,
             theme: theme,
+            pageMetrics: pageMetrics,
             canGoPreviousChapter: canGoPreviousChapter,
             canGoNextChapter: canGoNextChapter,
             imageCache: imageCache,
@@ -93,6 +125,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
     private var pages: [ReaderPage] = []
     private var settings = ReaderSettings()
     private var theme: ReaderTheme = .white
+    private var pageMetrics = ReaderPageMetrics.legacy
     private var imageCache: ImageCache?
     private var canGoPreviousChapter = false
     private var canGoNextChapter = false
@@ -183,6 +216,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         currentPageIndex: Int,
         settings: ReaderSettings,
         theme: ReaderTheme,
+        pageMetrics: ReaderPageMetrics,
         canGoPreviousChapter: Bool,
         canGoNextChapter: Bool,
         imageCache: ImageCache?,
@@ -198,6 +232,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
         self.pages = pages
         self.settings = settings
         self.theme = theme
+        self.pageMetrics = pageMetrics
         self.canGoPreviousChapter = canGoPreviousChapter
         self.canGoNextChapter = canGoNextChapter
         self.imageCache = imageCache
@@ -240,6 +275,11 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 guard let pageController = controller as? ReaderPageViewController else {
                     continue
                 }
+                pageController.updateLayout(
+                    settings: settings,
+                    theme: theme,
+                    pageMetrics: pageMetrics
+                )
                 pageController.updateParagraphs(
                     paragraphs,
                     onParagraphComment: onParagraphComment
@@ -251,6 +291,11 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
             }
             for controller in viewControllers ?? [] {
                 if let spread = controller as? ReaderSpreadPageViewController {
+                    spread.updateLayout(
+                        settings: settings,
+                        theme: theme,
+                        pageMetrics: pageMetrics
+                    )
                     spread.updateCanGoNextChapter(canGoNextChapter)
                 }
             }
@@ -365,11 +410,12 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
             return
         }
         let x = recognizer.location(in: view).x
-        if x < width * 0.3 {
+        switch ReaderTapZone.zone(forX: x, width: width) {
+        case .previousPage:
             turnPage(forward: false)
-        } else if x > width * 0.7 {
+        case .nextPage:
             turnPage(forward: true)
-        } else {
+        case .toggleChrome:
             onToggleChrome?()
         }
     }
@@ -416,6 +462,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                     pages: pages,
                     settings: settings,
                     theme: theme,
+                    pageMetrics: pageMetrics,
                     imageCache: imageCache,
                     paragraphs: paragraphs,
                     hitFlash: hitFlash,
@@ -439,6 +486,7 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
                 page: pages[index],
                 settings: settings,
                 theme: theme,
+                pageMetrics: pageMetrics,
                 imageCache: imageCache,
                 paragraphs: paragraphs,
                 hitFlash: hitFlash,
@@ -451,6 +499,9 @@ final class ReaderPagerController: UIPageViewController, UIGestureRecognizerDele
             controller.onPreviousPage = { [weak self] in self?.turnPage(forward: false) }
             controller.onNextPage = { [weak self] in self?.turnPage(forward: true) }
             controller.onToggleChrome = { [weak self] in self?.onToggleChrome?() }
+            controller.onAnnotationSelection = onAnnotationSelection
+            controller.onAnnotationAction = onAnnotationAction
+            controller.onAnnotationTap = onAnnotationTap
             return controller
         case .previousChapter:
             return ReaderBoundaryPageViewController(
@@ -583,8 +634,9 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
     var onNextPage: (() -> Void)?
     var onToggleChrome: (() -> Void)?
     private let page: ReaderPage
-    private let settings: ReaderSettings
-    private let theme: ReaderTheme
+    private var settings: ReaderSettings
+    private var theme: ReaderTheme
+    private var pageMetrics: ReaderPageMetrics
     private let imageCache: ImageCache?
     private let usesTextView: Bool
     private var paragraphs: [ReaderParagraphDescriptor]
@@ -605,6 +657,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         page: ReaderPage,
         settings: ReaderSettings,
         theme: ReaderTheme,
+        pageMetrics: ReaderPageMetrics = .legacy,
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash?,
@@ -618,6 +671,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         pageIndex = page.index
         self.settings = settings
         self.theme = theme
+        self.pageMetrics = pageMetrics
         self.imageCache = imageCache
         self.paragraphs = paragraphs
         self.hitFlash = hitFlash
@@ -642,7 +696,13 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
             textPageView.frame = view.bounds
             textPageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             textPageView.onParagraphComment = onParagraphComment
-            textPageView.configure(page: page, settings: settings, theme: theme, paragraphs: paragraphs)
+            textPageView.configure(
+                page: page,
+                settings: settings,
+                theme: theme,
+                paragraphs: paragraphs,
+                pageMetrics: pageMetrics
+            )
             textPageView.applyHitFlash(hitFlash)
             textPageView.applySpeechHighlight(speechHighlight)
             textPageView.onAnnotationSelection = onAnnotationSelection
@@ -662,7 +722,8 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
                 settings: settings,
                 theme: theme,
                 imageCache: imageCache,
-                paragraphs: paragraphs
+                paragraphs: paragraphs,
+                pageMetrics: pageMetrics
             )
             pageView.applyHitFlash(hitFlash)
             pageView.applySpeechHighlight(speechHighlight)
@@ -734,7 +795,7 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
         let fitting = button.sizeThatFits(CGSize(width: maxWidth, height: 44))
         let height = max(44, fitting.height)
         let width = min(maxWidth, max(96, fitting.width))
-        let bottomInset = ReaderPageMetrics.bottom
+        let bottomInset = pageMetrics.bottom
         let y = bounds.height - bottomInset + max(0, (bottomInset - height) / 2)
         button.frame = CGRect(
             x: bounds.midX - width / 2,
@@ -746,6 +807,42 @@ final class ReaderPageViewController: UIViewController, UIGestureRecognizerDeleg
 
     @objc private func handleNextChapter() {
         onNextPage?()
+    }
+
+    func updateLayout(
+        settings: ReaderSettings,
+        theme: ReaderTheme,
+        pageMetrics: ReaderPageMetrics
+    ) {
+        guard self.settings != settings
+            || self.theme != theme
+            || self.pageMetrics != pageMetrics
+        else {
+            return
+        }
+        self.settings = settings
+        self.theme = theme
+        self.pageMetrics = pageMetrics
+        view.backgroundColor = theme.uiBackgroundColor
+        if usesTextView {
+            textPageView.configure(
+                page: page,
+                settings: settings,
+                theme: theme,
+                paragraphs: paragraphs,
+                pageMetrics: pageMetrics
+            )
+        } else {
+            pageView.configure(
+                page: page,
+                settings: settings,
+                theme: theme,
+                imageCache: imageCache,
+                paragraphs: paragraphs,
+                pageMetrics: pageMetrics
+            )
+        }
+        view.setNeedsLayout()
     }
 
     func updateParagraphs(
@@ -805,6 +902,7 @@ final class ReaderSpreadPageViewController: UIViewController {
         pages: [ReaderPage],
         settings: ReaderSettings,
         theme: ReaderTheme,
+        pageMetrics: ReaderPageMetrics,
         imageCache: ImageCache?,
         paragraphs: [ReaderParagraphDescriptor],
         hitFlash: ReaderHitFlash?,
@@ -836,6 +934,7 @@ final class ReaderSpreadPageViewController: UIViewController {
                 page: pages[index],
                 settings: settings,
                 theme: theme,
+                pageMetrics: pageMetrics,
                 imageCache: imageCache,
                 paragraphs: paragraphs,
                 hitFlash: hitFlash,
@@ -852,6 +951,20 @@ final class ReaderSpreadPageViewController: UIViewController {
             addChild(pageController)
             stack.addArrangedSubview(pageController.view)
             pageController.didMove(toParent: self)
+        }
+    }
+
+    func updateLayout(
+        settings: ReaderSettings,
+        theme: ReaderTheme,
+        pageMetrics: ReaderPageMetrics
+    ) {
+        for pageController in pageControllers {
+            pageController.updateLayout(
+                settings: settings,
+                theme: theme,
+                pageMetrics: pageMetrics
+            )
         }
     }
 
