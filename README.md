@@ -46,7 +46,7 @@ RUN_UI_TESTS=1 ./scripts/verify.sh
 ./scripts/install-device.sh
 ```
 
-脚本会自动识别已连接的真机，使用自动签名构建并安装；7 天到期前重新运行即可续签，App 数据通常保留。若有多台设备，可通过 `DEVICE_ID=<UDID>` 指定；也可用 `DEVELOPMENT_TEAM=<TeamID>` 直接传入团队 ID。免费个人团队同时最多安装 3 个自签 App，且不能使用 TestFlight 或上架 App Store。
+脚本会自动识别已连接的真机，使用自动签名以 Release 配置构建并安装；7 天到期前重新运行即可续签，App 数据通常保留。若有多台设备，可通过 `DEVICE_ID=<UDID>` 指定；也可用 `DEVELOPMENT_TEAM=<TeamID>` 直接传入团队 ID。免费个人团队同时最多安装 3 个自签 App，且不能使用 TestFlight 或上架 App Store。
 
 ## 功能
 

@@ -5,12 +5,17 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 SCHEME="${SCHEME:-LKS}"
-CONFIGURATION="${CONFIGURATION:-Debug}"
+CONFIGURATION="${CONFIGURATION:-Release}"
 DERIVED="${DERIVED:-/tmp/lks-device-dd}"
 BUNDLE_ID="${BUNDLE_ID:-app.lks.reader}"
 
+if [[ "$CONFIGURATION" != "Release" ]]; then
+  echo "真机安装只允许 Release 配置（当前 CONFIGURATION=$CONFIGURATION）。" >&2
+  exit 1
+fi
+
 if [[ -z "${DEVICE_ID:-}" ]]; then
-  DEVICE_ID="$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /connected/ {print $2; exit}')"
+  DEVICE_ID="$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && !/unavailable/ {print $2; exit}')"
 fi
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
